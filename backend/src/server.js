@@ -3,6 +3,8 @@ import helmet from 'helmet';
 import cors from 'cors';
 import cookieParser from 'cookie-parser';
 import { env } from './config/env.js';
+import { corsOptions, isAllowedOrigin } from './config/cors.js';
+import { apiRateLimiter } from './middleware/rateLimiter.js';
 import { testConnection } from './config/db.js';
 import { logger } from './utils/logger.js';
 import { errorHandler } from './middleware/errorHandler.js';
@@ -14,6 +16,7 @@ import adminRoutes from './routes/adminRoutes.js';
 import agentRoutes from './routes/agentRoutes.js';
 import notificationRoutes from './routes/notificationRoutes.js';
 import interestRoutes from './routes/interestRoutes.js';
+import uploadRoutes from './routes/uploadRoutes.js';
 import { getTodayIST } from './utils/dateUtils.js';
 import { initRealtimeService } from './services/realtimeService.js';
 
@@ -62,88 +65,15 @@ app.use(
   })
 );
 
-// CORS Configuration
-const isDev = env.NODE_ENV === 'development';
-const configuredOrigins = env.FRONTEND_ORIGIN
-  ? env.FRONTEND_ORIGIN.split(',').map((o) => o.trim())
-  : [];
-
-const allowedOrigins = [
-  ...configuredOrigins,
-  'https://chitsys-frontend.vercel.app',
-  'http://localhost:5173',
-  'http://localhost:5174',
-  'http://localhost:5175',
-  'http://127.0.0.1:5173',
-  'http://127.0.0.1:5174',
-  'http://127.0.0.1:5175',
-];
-
-const corsOptions = {
-  origin: (origin, callback) => {
-    // Allow requests with no origin (e.g., mobile apps, curl, or server-to-server)
-    if (!origin) {
-      return callback(null, true);
-    }
-
-    // Allow any origin if wildcard is set in FRONTEND_ORIGIN
-    if (configuredOrigins.includes('*') || env.FRONTEND_ORIGIN === '*') {
-      return callback(null, true);
-    }
-
-    // In development mode, allow any localhost or 127.0.0.1 port
-    if (isDev && /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)) {
-      return callback(null, true);
-    }
-
-    // Automatically allow any Vercel deployment domain (*.vercel.app)
-    try {
-      const parsedUrl = new URL(origin);
-      if (parsedUrl.hostname.endsWith('.vercel.app')) {
-        return callback(null, true);
-      }
-    } catch (e) {
-      // Ignore URL parse errors
-    }
-
-    if (allowedOrigins.includes(origin)) {
-      return callback(null, true);
-    }
-
-    logger.warn(`CORS rejected origin: ${origin}`);
-    return callback(null, false);
-  },
-  credentials: true,
-  methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-  allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With', 'Accept', 'Origin', 'Cache-Control', 'Pragma'],
-  exposedHeaders: ['set-cookie', 'x-server-time', 'Date'],
-};
-
-// Fail-safe CORS preflight & header middleware before all routes
+// Fail-safe CORS preflight & header middleware using strict origin allowlist
 app.use((req, res, next) => {
   const origin = req.headers.origin;
-  if (origin) {
-    let allowed = false;
-    if (origin.includes('localhost') || origin.includes('127.0.0.1')) {
-      allowed = true;
-    } else if (allowedOrigins.includes(origin)) {
-      allowed = true;
-    } else {
-      try {
-        const parsed = new URL(origin);
-        if (parsed.hostname.endsWith('.vercel.app')) {
-          allowed = true;
-        }
-      } catch (_) {}
-    }
-
-    if (allowed || configuredOrigins.includes('*') || env.FRONTEND_ORIGIN === '*') {
-      res.setHeader('Access-Control-Allow-Origin', origin);
-      res.setHeader('Access-Control-Allow-Credentials', 'true');
-      res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
-      res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Requested-With, Accept, Origin, Cache-Control, Pragma');
-      res.setHeader('Access-Control-Expose-Headers', 'set-cookie, x-server-time, Date');
-    }
+  if (origin && isAllowedOrigin(origin)) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
+    res.setHeader('Access-Control-Allow-Credentials', 'true');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Requested-With, Accept, Origin, Cache-Control, Pragma');
+    res.setHeader('Access-Control-Expose-Headers', 'set-cookie, x-server-time, Date');
   }
 
   if (req.method === 'OPTIONS') {
@@ -153,6 +83,7 @@ app.use((req, res, next) => {
 });
 
 app.use(cors(corsOptions));
+app.use('/api', apiRateLimiter);
 
 
 
@@ -207,6 +138,7 @@ app.use(['/api/admin', '/admin'], adminRoutes);
 app.use(['/api/agent', '/agent'], agentRoutes);
 app.use(['/api/notifications', '/notifications'], notificationRoutes);
 app.use(['/api/interest', '/interest'], interestRoutes);
+app.use(['/api/upload', '/upload'], uploadRoutes);
 
 
 // Serve frontend static assets (Vite production build)

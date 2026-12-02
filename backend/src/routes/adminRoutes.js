@@ -20,7 +20,9 @@ import { listAuctions, conductAuction, updateAuctionPayout, getAuctionSummary, g
 import { getRouteTrackingOverview, logAgentStopActivity, populateRouteStopsFromMembers } from '../controllers/trackingController.js';
 import { listDaySubmissionsForAdmin, approveAndCloseDaySubmission, unlockDaySubmissionForAdmin, remindAgentUnsubmittedShift } from '../controllers/daySubmissionController.js';
 import { requireAuth } from '../middleware/authMiddleware.js';
+import { requireBusiness } from '../middleware/businessMiddleware.js';
 import { requireRole } from '../middleware/roleMiddleware.js';
+import { sensitiveActionRateLimiter } from '../middleware/rateLimiter.js';
 import { listLeaves, createLeave, reviewLeave, listCoverageHistory } from '../controllers/leaveController.js';
 import {
   listCollectionEditRequestsForAdmin,
@@ -31,8 +33,10 @@ import { listHolidays, declareHoliday, deleteHoliday } from '../controllers/holi
 
 const router = Router();
 
-// Apply auth and admin-only role guard
+// Apply auth, strict ChitFund business isolation, and admin-only role guard
 router.use(requireAuth);
+router.use(requireBusiness('CHITFUND'));
+router.use(requireBusiness('CHITFUND'));
 router.use(requireRole('SUPER_ADMIN', 'ADMIN'));
 
 // Dashboard Overview, Audit & Reports
@@ -45,7 +49,7 @@ router.get('/reports', getReportsAnalytics);
 router.get('/commissions', getAdminCommissionsAndProfile);
 router.post('/commissions/withdraw', recordCommissionWithdrawal);
 router.put('/profile', updateAdminProfile);
-router.put('/security/password', updateAdminPassword);
+router.put('/security/password', sensitiveActionRateLimiter, updateAdminPassword);
 
 // Company & Government Holidays Management
 router.get('/holidays', listHolidays);

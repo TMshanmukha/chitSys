@@ -107,56 +107,36 @@ export async function authenticateUser({
     throw new Error('Invalid credentials. Please try with correct credentials.');
   }
 
-  // Business Segregation for Collection Agents
-  // Admin accounts (SUPER_ADMIN / ADMIN) have shared authority across both systems.
-  // Collection agents with assigned_business = 'ALL' or active role profiles are permitted in their designated portals.
-  if (user.role === 'COLLECTION_AGENT') {
-    const requestedBusiness = (business || 'chitfund').toLowerCase();
-    let assignedBusiness = (user.assigned_business || 'CHITFUND').toUpperCase();
+  // Strict Business Segregation across BOTH Admins and Collection Agents
+  // Only SUPER_ADMIN or accounts explicitly set to assigned_business = 'ALL' can log into both portals.
+  const requestedBusiness = (business || 'chitfund').toLowerCase();
+  const assignedBusiness = (user.assigned_business || 'CHITFUND').toUpperCase();
 
-    // Check if user has an active interest_user_profile
-    let hasActiveInterestProfile = false;
-    try {
-      const [[iProfile]] = await pool.query(
-        'SELECT id, is_active FROM interest_user_profiles WHERE user_id = ? LIMIT 1',
-        [user.id]
-      );
-      if (iProfile && iProfile.is_active) {
-        hasActiveInterestProfile = true;
-        if (assignedBusiness === 'CHITFUND') {
-          // Auto-promote to ALL so user has valid dual access
-          await pool.query("UPDATE users SET assigned_business = 'ALL' WHERE id = ?", [user.id]);
-          assignedBusiness = 'ALL';
-        }
-      }
-    } catch (_) {}
+  if (user.role !== 'SUPER_ADMIN' && assignedBusiness !== 'ALL') {
+    if (requestedBusiness === 'interest' && assignedBusiness !== 'INTEREST') {
+      await recordAuditLog({
+        userId: user.id,
+        action: 'CROSS_BUSINESS_ACCESS_BLOCKED',
+        resource: 'AUTH',
+        details: { attemptedPortal: 'FinLend Pro', assignedBusiness, role: user.role },
+        ipAddress,
+        userAgent,
+        status: 'WARNING',
+      });
+      throw new Error('Invalid credentials. Please try with correct credentials.');
+    }
 
-    if (assignedBusiness !== 'ALL') {
-      if (requestedBusiness === 'interest' && assignedBusiness === 'CHITFUND' && !hasActiveInterestProfile) {
-        await recordAuditLog({
-          userId: user.id,
-          action: 'CROSS_BUSINESS_ACCESS_BLOCKED',
-          resource: 'AUTH',
-          details: { attemptedPortal: 'FinLend Pro', assignedBusiness },
-          ipAddress,
-          userAgent,
-          status: 'WARNING',
-        });
-        throw new Error('Invalid credentials. Please try with correct credentials.');
-      }
-
-      if (requestedBusiness === 'chitfund' && assignedBusiness === 'INTEREST') {
-        await recordAuditLog({
-          userId: user.id,
-          action: 'CROSS_BUSINESS_ACCESS_BLOCKED',
-          resource: 'AUTH',
-          details: { attemptedPortal: 'ChitFund Pro', assignedBusiness },
-          ipAddress,
-          userAgent,
-          status: 'WARNING',
-        });
-        throw new Error('Invalid credentials. Please try with correct credentials.');
-      }
+    if (requestedBusiness === 'chitfund' && assignedBusiness !== 'CHITFUND') {
+      await recordAuditLog({
+        userId: user.id,
+        action: 'CROSS_BUSINESS_ACCESS_BLOCKED',
+        resource: 'AUTH',
+        details: { attemptedPortal: 'ChitFund Pro', assignedBusiness, role: user.role },
+        ipAddress,
+        userAgent,
+        status: 'WARNING',
+      });
+      throw new Error('Invalid credentials. Please try with correct credentials.');
     }
   }
 
@@ -212,6 +192,8 @@ export async function authenticateUser({
       username: user.username,
       role: user.role,
       assigned_business: user.assigned_business || 'CHITFUND',
+      photo_url: user.photo_url || null,
+      gender: user.gender || null,
       created_at: user.created_at,
     },
     token,

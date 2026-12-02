@@ -24,6 +24,7 @@ import { useRealtimeSync } from '../../context/RealtimeContext';
 import { formatCurrency, formatDate, getServerDate, getServerYMD } from '../../utils/interestUtils';
 import QuickCollectSheet from '../../components/interest-ui/QuickCollectSheet';
 import NewLoanModal from '../../components/interest-ui/NewLoanModal';
+import UserAvatar from '../../components/UserAvatar';
 
 export default function FinLendHomePage() {
   const { user } = useAuth();
@@ -562,13 +563,13 @@ export default function FinLendHomePage() {
                       onClick={() => navigate(`/interest/customers/${loan.customer_id}`)}
                       className="flex items-center gap-3 min-w-0 cursor-pointer flex-1"
                     >
-                      <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 flex items-center justify-center font-black text-sm shrink-0 border border-indigo-200/60 dark:border-indigo-800/40 overflow-hidden">
-                        {loan.customer_photo ? (
-                          <img src={loan.customer_photo} alt={loan.customer_name} className="w-full h-full object-cover" />
-                        ) : (
-                          initial
-                        )}
-                      </div>
+                      <UserAvatar
+                        photoUrl={loan.customer_photo}
+                        name={loan.customer_name}
+                        gender={loan.customer_gender || loan.gender}
+                        sizeClass="w-10 h-10 sm:w-11 sm:h-11"
+                        roundedClass="rounded-xl"
+                      />
                       <div className="min-w-0">
                         <div className="font-bold text-sm text-slate-900 dark:text-white truncate font-heading hover:text-indigo-600 dark:hover:text-indigo-400">
                           {loan.customer_name}

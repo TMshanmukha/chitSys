@@ -4,6 +4,7 @@ import { useNotifications } from '../context/NotificationContext';
 import { useAuth } from '../context/AuthContext';
 import { formatDate, formatDateTime as formatAppDateTime } from '../utils/dateUtils';
 import { cleanNotificationTitle, cleanNotificationText } from '../utils/notificationFormatter';
+import ConfirmModal from '../components/ConfirmModal';
 import {
   Bell,
   CheckCheck,
@@ -53,6 +54,7 @@ export default function NotificationsPage() {
 
   const [searchQuery, setSearchQuery] = useState('');
   const [activeCategory, setActiveCategory] = useState('ALL'); // 'ALL' | 'UNREAD' | 'AUCTION' | 'COLLECTION' | 'ROUTE' | 'SCHEME'
+  const [showClearConfirm, setShowClearConfirm] = useState(false);
 
   // Format timestamps standardized to DD-MM-YYYY
   const formatDateTime = (timestamp) => {
@@ -298,11 +300,7 @@ export default function NotificationsPage() {
           {notifications.length > 0 && (
             <button
               type="button"
-              onClick={() => {
-                if (window.confirm('Are you sure you want to clear all notifications?')) {
-                  clearAll();
-                }
-              }}
+              onClick={() => setShowClearConfirm(true)}
               className="px-3.5 py-2 rounded-xl bg-rose-50 dark:bg-rose-950/60 hover:bg-rose-100 dark:hover:bg-rose-900/50 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800 text-xs font-semibold shadow-xs transition-all flex items-center gap-1.5 cursor-pointer"
             >
               <Trash2 className="w-3.5 h-3.5" />
@@ -604,6 +602,20 @@ export default function NotificationsPage() {
           })
         )}
       </div>
+
+      <ConfirmModal
+        isOpen={showClearConfirm}
+        onClose={() => setShowClearConfirm(false)}
+        onConfirm={async () => {
+          setShowClearConfirm(false);
+          await clearAll();
+        }}
+        title="Clear All Notifications?"
+        message="This will permanently clear your notification feed. Unread alerts will be removed."
+        confirmLabel="Yes, Clear Feed"
+        variant="danger"
+        icon={Trash2}
+      />
     </div>
   );
 }

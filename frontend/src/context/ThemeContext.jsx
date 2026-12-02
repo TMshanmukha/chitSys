@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
+import { updateNativeStatusBar } from '../utils/nativeApp';
 
 const ThemeContext = createContext(null);
 
@@ -14,7 +15,8 @@ export function ThemeProvider({ children }) {
 
   useEffect(() => {
     const root = document.documentElement;
-    if (theme === 'dark') {
+    const isDarkTheme = theme === 'dark';
+    if (isDarkTheme) {
       root.classList.add('dark');
       root.setAttribute('data-theme', 'dark');
       root.style.colorScheme = 'dark';
@@ -26,6 +28,9 @@ export function ThemeProvider({ children }) {
     try {
       localStorage.setItem('chitfund_theme', theme);
     } catch (e) {}
+
+    // Synchronize native mobile status bar style
+    updateNativeStatusBar(isDarkTheme);
   }, [theme]);
 
   const toggleTheme = () => {

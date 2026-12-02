@@ -72,6 +72,8 @@ export async function me(req, res) {
       role: req.user.role,
       assigned_business: req.user.assigned_business || 'ALL',
       phone: req.user.phone,
+      photo_url: req.user.photo_url || null,
+      gender: req.user.gender || null,
       last_login_at: req.user.last_login_at,
       created_at: req.user.created_at,
       interest_profile: interestProfile,

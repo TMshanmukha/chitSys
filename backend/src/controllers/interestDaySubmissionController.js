@@ -259,13 +259,21 @@ export async function submitInterestDayWork(req, res) {
       data: { id: submissionId, agent_id: agentId, work_date: workDate },
     });
 
-    // Notify all active Owners/Admins
+    // Notify only active FinLend Owners/Managers & SUPER_ADMINs
     const [admins] = await pool.query(
-      `SELECT id FROM users WHERE role IN ('SUPER_ADMIN', 'ADMIN') AND is_active = 1`
+      `SELECT DISTINCT u.id
+       FROM users u
+       LEFT JOIN interest_user_profiles p ON u.id = p.user_id
+       WHERE u.is_active = 1
+         AND (
+           u.role = 'SUPER_ADMIN'
+           OR (COALESCE(p.is_active, 1) = 1 AND (u.assigned_business IN ('INTEREST', 'ALL') OR p.role IN ('OWNER', 'MANAGER')))
+         )`
     );
     for (const adm of admins) {
       await createNotification({
         userId: adm.id,
+        business: 'interest',
         title: 'FinLend Day Work Submitted',
         message: `${req.user.full_name} submitted day collections for ${workDate}. Cash to handover: ₹${dayData.cashCollected.toLocaleString('en-IN')}.`,
         type: 'DAY_SUBMISSION',
@@ -467,6 +475,7 @@ export async function approveInterestDaySubmission(req, res) {
     // Notify Agent
     await createNotification({
       userId: sub.agent_id,
+      business: 'interest',
       title: 'FinLend Day Submission Approved ✓',
       message: `Your day collection report for ${sub.submission_date.toISOString?.().slice(0, 10) || sub.submission_date} was approved. Verified Cash: ₹${finalCash.toLocaleString('en-IN')}.`,
       type: 'DAY_APPROVAL',
@@ -518,6 +527,7 @@ export async function rejectInterestDaySubmission(req, res) {
     // Notify Agent
     await createNotification({
       userId: sub.agent_id,
+      business: 'interest',
       title: 'Day Submission Needs Review',
       message: `Admin requested correction for your day submission on ${sub.submission_date}: ${admin_notes || 'Cash discrepancy'}.`,
       type: 'DAY_REJECTION',

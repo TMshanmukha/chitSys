@@ -419,7 +419,7 @@ export default function LeaveManagementPage() {
                   .filter((u) => u.role === 'COLLECTION_AGENT')
                   .map((u) => (
                     <option key={u.id} value={u.id}>
-                      {u.full_name} (@{u.username})
+                      {u.full_name} · @{u.username}
                     </option>
                   ))}
               </select>
@@ -929,7 +929,7 @@ export default function LeaveManagementPage() {
                                     .filter((u) => u.id !== l.agent_id && (u.is_active === 1 || u.is_active === true))
                                     .map((u) => (
                                       <option key={u.id} value={u.id}>
-                                        {u.full_name} ({u.role === 'SUPER_ADMIN' || u.role === 'ADMIN' ? 'Admin' : 'Agent'})
+                                        {u.full_name} · {u.role === 'SUPER_ADMIN' || u.role === 'ADMIN' ? 'Admin' : 'Agent'}
                                       </option>
                                     ))}
                                 </select>
@@ -1002,7 +1002,7 @@ export default function LeaveManagementPage() {
                                     .filter((u) => Number(u.id) !== Number(l.agent_id))
                                     .map((u) => (
                                       <option key={u.id} value={u.id}>
-                                        {u.full_name} ({u.role === 'COLLECTION_AGENT' ? 'Agent' : 'Admin'})
+                                        {u.full_name} · {u.role === 'COLLECTION_AGENT' ? 'Agent' : 'Admin'}
                                       </option>
                                     ))}
                                 </select>
@@ -1172,15 +1172,15 @@ export default function LeaveManagementPage() {
                   </div>
                 </div>
 
-                {/* 4 Financial Status Cards for this Chit Scheme (Matching User Design) */}
+                {/* 4 Financial Status Cards for this Chit Scheme */}
                 <div className="p-4 grid grid-cols-2 lg:grid-cols-4 gap-3 bg-white dark:bg-slate-900 border-b border-slate-100 dark:border-slate-800">
-                  {/* Card 1: Expected Target */}
-                  <div className="p-3.5 rounded-2xl bg-white dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 shadow-2xs min-w-0">
-                    <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 block truncate">
-                      Expected Target
+                  {/* Card 1: Total Collected */}
+                  <div className="p-3.5 rounded-2xl bg-blue-50/70 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800/60 shadow-2xs min-w-0">
+                    <span className="text-[11px] font-bold text-blue-800 dark:text-blue-300 block truncate">
+                      Total Collected
                     </span>
-                    <span className="text-base sm:text-lg font-black text-slate-900 dark:text-white mt-0.5 block font-mono tracking-tight truncate">
-                      ₹{Number(row.expected_target || (Number(row.installment_amount || 0) * (row.total_tasks || 0))).toLocaleString('en-IN')}
+                    <span className="text-base sm:text-lg font-black text-blue-600 dark:text-blue-400 mt-0.5 block font-mono tracking-tight truncate">
+                      ₹{(Number(row.cash_collected || 0) + Number(row.upi_collected || 0)).toLocaleString('en-IN')}
                     </span>
                   </div>
 
@@ -1205,13 +1205,13 @@ export default function LeaveManagementPage() {
                     </span>
                   </div>
 
-                  {/* Card 4: Pending Amount */}
+                  {/* Card 4: Paid Subscribers */}
                   <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 shadow-2xs min-w-0">
                     <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 block truncate">
-                      Pending Amount
+                      Paid Subscribers
                     </span>
-                    <span className="text-base sm:text-lg font-black text-rose-600 dark:text-rose-400 mt-0.5 block font-mono tracking-tight truncate">
-                      ₹{Number(row.pending_amount !== undefined ? row.pending_amount : Math.max(0, (Number(row.expected_target || 0) - (Number(row.cash_collected || 0) + Number(row.upi_collected || 0))))).toLocaleString('en-IN')}
+                    <span className="text-base sm:text-lg font-black text-slate-900 dark:text-white mt-0.5 block font-mono tracking-tight truncate">
+                      {row.completed_tasks} Paid ({row.total_tasks} Total)
                     </span>
                   </div>
                 </div>

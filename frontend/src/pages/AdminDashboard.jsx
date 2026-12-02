@@ -210,24 +210,24 @@ export default function AdminDashboard() {
       </div>
 
       {/* ======================================================== */}
-      {/* ROW 1: TODAY TARGET | COLLECTED (CASH / UPI) | PENDING   */}
+      {/* ROW 1: COLLECTED | PENDING ADVANCES | COLLECTION STATS   */}
       {/* ======================================================== */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 sm:gap-5">
-        {/* Card 1: Today Target */}
+        {/* Card 1: Total Collected */}
         <div className="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs hover:shadow-md transition-all">
           <div className="flex items-center justify-between">
             <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider font-heading">
-              Today Target
+              Today&apos;s Receipts
             </span>
             <div className="w-9 h-9 rounded-xl bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
-              <Target className="w-4 h-4" />
+              <Wallet className="w-4 h-4" />
             </div>
           </div>
           <div className="mt-3">
             <div className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white font-mono tracking-tight">
-              {loading ? '...' : `₹${expectedTarget.toLocaleString('en-IN')}`}
+              {loading ? '...' : `₹${todayTotal.toLocaleString('en-IN')}`}
             </div>
-
+            <div className="text-[11px] text-slate-400 mt-1">Flexible any-amount collections</div>
           </div>
         </div>
 
@@ -235,7 +235,7 @@ export default function AdminDashboard() {
         <div className="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs hover:shadow-md transition-all">
           <div className="flex items-center justify-between">
             <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider font-heading">
-              Collected
+              Cash &amp; UPI Split
             </span>
             <div className="w-9 h-9 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
               <Wallet className="w-4 h-4" />
@@ -262,11 +262,11 @@ export default function AdminDashboard() {
           </div>
         </div>
 
-        {/* Card 3: Pending */}
+        {/* Card 3: Admin Recoveries Pending */}
         <div className="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs hover:shadow-md transition-all">
           <div className="flex items-center justify-between">
             <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider font-heading">
-              Pending
+              Pending Recoveries
             </span>
             <div className="w-9 h-9 rounded-xl bg-amber-50 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
               <AlertCircle className="w-4 h-4" />
@@ -274,7 +274,7 @@ export default function AdminDashboard() {
           </div>
           <div className="mt-3">
             <div className="text-2xl sm:text-3xl font-black text-amber-600 dark:text-amber-400 font-mono tracking-tight">
-              {loading ? '...' : `₹${(data?.totalPendingAdvances > 0 ? Number(data.totalPendingAdvances) : Math.max(0, expectedTarget - todayTotal)).toLocaleString('en-IN')}`}
+              {loading ? '...' : `₹${Number(data?.totalPendingAdvances || 0).toLocaleString('en-IN')}`}
             </div>
 
           </div>

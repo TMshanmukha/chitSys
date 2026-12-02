@@ -230,8 +230,8 @@ export default function AgentDayClosingPage() {
     summary.totalNormalCollected !== undefined
       ? summary.totalNormalCollected
       : (data?.totalNormalCollected !== undefined
-          ? data.totalNormalCollected
-          : Math.max(0, effectiveTotalCollected - effectiveAdvanceCollected))
+        ? data.totalNormalCollected
+        : Math.max(0, effectiveTotalCollected - effectiveAdvanceCollected))
   );
 
   const effectiveStopsVisited = Number(data?.totalStopsVisited || 0);
@@ -261,7 +261,7 @@ export default function AgentDayClosingPage() {
                   Day Closing
                 </span>
                 <span className="text-[11px] sm:text-xs text-slate-400 font-mono truncate">
-                  {user?.full_name} (@{user?.username})
+                  {user?.full_name}{user?.username ? ` · @${user.username}` : ''}
                 </span>
               </div>
               <h1 className="text-lg sm:text-2xl lg:text-3xl font-extrabold tracking-tight text-white font-heading leading-tight break-words">
@@ -361,19 +361,19 @@ export default function AgentDayClosingPage() {
       {data?.isSubmitted && !data?.hasAdditionalWork && (
         <div
           className={`p-4 sm:p-5 rounded-3xl border shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${isApproved
-              ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-300 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200'
-              : isDiscrepancy
-                ? 'bg-rose-50 dark:bg-rose-950/40 border-rose-300 dark:border-rose-800 text-rose-900 dark:text-rose-200'
-                : 'bg-amber-50 dark:bg-amber-950/40 border-amber-300 dark:border-amber-800 text-amber-900 dark:text-amber-200'
+            ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-300 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200'
+            : isDiscrepancy
+              ? 'bg-rose-50 dark:bg-rose-950/40 border-rose-300 dark:border-rose-800 text-rose-900 dark:text-rose-200'
+              : 'bg-amber-50 dark:bg-amber-950/40 border-amber-300 dark:border-amber-800 text-amber-900 dark:text-amber-200'
             }`}
         >
           <div className="flex items-start sm:items-center gap-3">
             <div
               className={`p-2.5 sm:p-3 rounded-2xl shrink-0 ${isApproved
-                  ? 'bg-emerald-200 dark:bg-emerald-900 text-emerald-800 dark:text-emerald-200'
-                  : isDiscrepancy
-                    ? 'bg-rose-200 dark:bg-rose-900 text-rose-800 dark:text-rose-200'
-                    : 'bg-amber-200 dark:bg-amber-900 text-amber-800 dark:text-amber-200'
+                ? 'bg-emerald-200 dark:bg-emerald-900 text-emerald-800 dark:text-emerald-200'
+                : isDiscrepancy
+                  ? 'bg-rose-200 dark:bg-rose-900 text-rose-800 dark:text-rose-200'
+                  : 'bg-amber-200 dark:bg-amber-900 text-amber-800 dark:text-amber-200'
                 }`}
             >
               {isApproved ? (
@@ -447,58 +447,57 @@ export default function AgentDayClosingPage() {
 
         </div>
 
-        {/* Stops Visited vs Pending */}
+        {/* Receipts & Subscribers Collected */}
         <div className="p-4 sm:p-5 rounded-3xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-900/60 shadow-sm space-y-1 overflow-hidden">
           <div className="flex items-center justify-between text-emerald-700 dark:text-emerald-300">
-            <span className="text-[11px] sm:text-xs font-bold uppercase tracking-wider font-heading">Stops Visited</span>
+            <span className="text-[11px] sm:text-xs font-bold uppercase tracking-wider font-heading">Receipts Recorded</span>
             <CheckSquare className="w-4 h-4 text-emerald-600" />
           </div>
           <div className="text-xl sm:text-2xl lg:text-3xl font-black text-emerald-600 dark:text-emerald-400 font-heading truncate">
-            {effectiveStopsVisited} / {effectiveTotalStops}
+            {data?.totalReceipts || 0} Receipts
           </div>
           <p className="text-[11px] text-emerald-700 dark:text-emerald-400 truncate">
-            {effectiveStopsPending} stops remaining
+            {Math.max(0, effectiveStopsVisited - adminPaidCount)} subscriber{Math.max(0, effectiveStopsVisited - adminPaidCount) === 1 ? '' : 's'} collected today
             {adminPaidCount > 0 && (
               <span className="ml-1 text-purple-600 dark:text-purple-400 font-bold">
-                (⚡ {adminPaidCount} Paid to Admin)
+                (⚡ {adminPaidCount} at Office)
               </span>
             )}
           </p>
         </div>
       </div>
 
-      {/* Visual Analytics & Breakdown Graphs */}
-      <section className="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-6">
-        {/* Progress Towards Target */}
+      {/* Visual Analytics & Payment Split */}
+      <section className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6">
+        {/* Flexible Collection Activity Summary */}
         <div className="p-4 sm:p-6 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm space-y-3">
           <div className="flex items-center justify-between">
             <h2 className="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-white font-heading">
-              Daily Target Completion
+              Shift Collection Activity
             </h2>
-            <span className="text-xs font-black px-2 py-0.5 rounded-full bg-blue-100 dark:bg-blue-950 text-blue-700 dark:text-blue-300">
-              {targetCompletionPercent}%
+            <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-blue-100 dark:bg-blue-950 text-blue-700 dark:text-blue-300">
+              Flexible Multi-Date
             </span>
           </div>
 
-          <div className="space-y-2">
-            <div className="w-full h-3 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
-              <div
-                className="h-full rounded-full bg-gradient-to-r from-blue-600 to-emerald-500 transition-all duration-500"
-                style={{
-                  width: `${targetCompletionPercent}%`,
-                }}
-              />
-            </div>
-            <div className="flex justify-between text-[11px] text-slate-500 font-mono pt-1">
-              <span>Today's Collection: <strong className="text-emerald-600 dark:text-emerald-400 font-bold">₹{effectiveNormalCollected.toLocaleString('en-IN')}</strong></span>
-              <span>Target: ₹{effectiveAgentTarget.toLocaleString('en-IN')}</span>
-            </div>
-            {effectiveAdvanceCollected > 0 && (
-              <div className="text-[10px] text-teal-600 dark:text-teal-400 font-semibold flex items-center justify-between pt-0.5 border-t border-slate-100 dark:border-slate-800">
-                <span>Advance Collected (Separate):</span>
-                <span>+ ₹{effectiveAdvanceCollected.toLocaleString('en-IN')} (Total Inflow: ₹{effectiveTotalCollected.toLocaleString('en-IN')})</span>
+          <div className="space-y-2.5 text-xs">
+            <div className="grid grid-cols-2 gap-2">
+              <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/70 dark:border-slate-700">
+                <span className="text-[10px] text-slate-500 dark:text-slate-400 font-bold block">Regular Installments</span>
+                <span className="font-black text-slate-900 dark:text-white font-mono">
+                  ₹{effectiveNormalCollected.toLocaleString('en-IN')}
+                </span>
               </div>
-            )}
+              <div className="p-2.5 rounded-xl bg-teal-50/70 dark:bg-teal-950/40 border border-teal-200/80 dark:border-teal-800">
+                <span className="text-[10px] text-teal-700 dark:text-teal-300 font-bold block">Advance / Multi-Date</span>
+                <span className="font-black text-teal-700 dark:text-teal-300 font-mono">
+                  ₹{effectiveAdvanceCollected.toLocaleString('en-IN')}
+                </span>
+              </div>
+            </div>
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
+              Any amount collected from any subscriber across any number of dates is summed into your shift handover total above.
+            </p>
           </div>
         </div>
 
@@ -539,34 +538,9 @@ export default function AgentDayClosingPage() {
             </div>
           </div>
         </div>
-
-        {/* Task Progress */}
-        <div className="p-4 sm:p-6 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm space-y-3">
-          <div className="flex items-center justify-between">
-            <h2 className="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-white font-heading">
-              Route Stop Performance
-            </h2>
-            <span className="text-xs font-black px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300">
-              {effectiveTotalStops > 0 ? Math.round((effectiveStopsVisited / effectiveTotalStops) * 100) : 100}% Visited
-            </span>
-          </div>
-
-          <div className="space-y-2">
-            <div className="w-full h-3 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
-              <div
-                className="h-full rounded-full bg-emerald-500 transition-all duration-500"
-                style={{ width: `${effectiveTotalStops > 0 ? Math.round((effectiveStopsVisited / effectiveTotalStops) * 100) : 100}%` }}
-              />
-            </div>
-            <div className="flex justify-between text-[11px] text-slate-500 font-mono pt-1">
-              <span>{effectiveStopsVisited} stops done</span>
-              <span>{effectiveStopsPending} stops left</span>
-            </div>
-          </div>
-        </div>
       </section>
 
-      {/* Admin Collection Notice Box (Directly below the 3 Analytics Boxes) */}
+      {/* Admin Collection Notice Box (Directly below the Analytics Boxes) */}
       {adminTotalCollected > 0 && (
         <div className="p-4 sm:p-5 rounded-3xl bg-gradient-to-r from-purple-50 to-indigo-50/70 dark:from-purple-950/40 dark:to-indigo-950/30 border border-purple-200 dark:border-purple-800 text-purple-950 dark:text-purple-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs animate-fadeIn">
           <div className="flex items-start sm:items-center gap-3.5 min-w-0">
@@ -583,14 +557,14 @@ export default function AgentDayClosingPage() {
                 </span>
               </div>
               <p className="text-xs text-purple-700 dark:text-purple-300 mt-0.5 leading-relaxed">
-                Admin collected this installment directly at head office for this shift. Your active route stops are reduced by {adminPaidCount} stop{adminPaidCount > 1 ? 's' : ''}, and this ₹{adminTotalCollected.toLocaleString('en-IN')} is deducted from your daily target and physical cash handover.
+                Admin collected this amount directly at head office for this date. It is excluded from your Agent Cash Handover count.
               </p>
             </div>
           </div>
           <div className="text-left sm:text-right shrink-0 pt-2 sm:pt-0 border-t sm:border-t-0 border-purple-200/60 dark:border-purple-800/60">
-            <span className="text-[10px] uppercase font-bold text-purple-600 dark:text-purple-400 block">Deducted from Target</span>
+            <span className="text-[10px] uppercase font-bold text-purple-600 dark:text-purple-400 block">Excluded from Handover</span>
             <span className="font-black text-base sm:text-lg text-purple-700 dark:text-purple-300 font-mono">
-              -₹{adminTotalCollected.toLocaleString('en-IN')}
+              ₹{adminTotalCollected.toLocaleString('en-IN')}
             </span>
           </div>
         </div>
@@ -624,11 +598,11 @@ export default function AgentDayClosingPage() {
               const chitAdminCollected = Number(chit.adminCollected || 0) > 0
                 ? Number(chit.adminCollected)
                 : (chit.paidMembers || []).filter((m) => Boolean(
-                    m.completedByAdmin || 
-                    (m.statusLabel && m.statusLabel.includes('Admin')) || 
-                    (m.completedBy && m.completedBy.toLowerCase().includes('admin')) ||
-                    (m.paidByNotice && m.paidByNotice.toLowerCase().includes('admin'))
-                  )).reduce((sum, m) => sum + Number(m.adminAmount || (m.completedByAdmin && !m.agentAmount ? m.amount : 0) || (m.paidByNotice?.includes('Admin') ? m.amount : 0) || 0), 0);
+                  m.completedByAdmin ||
+                  (m.statusLabel && m.statusLabel.includes('Admin')) ||
+                  (m.completedBy && m.completedBy.toLowerCase().includes('admin')) ||
+                  (m.paidByNotice && m.paidByNotice.toLowerCase().includes('admin'))
+                )).reduce((sum, m) => sum + Number(m.adminAmount || (m.completedByAdmin && !m.agentAmount ? m.amount : 0) || (m.paidByNotice?.includes('Admin') ? m.amount : 0) || 0), 0);
 
               const chitAgentCollected = chit.agentCollected != null
                 ? Number(chit.agentCollected)
@@ -711,11 +685,10 @@ export default function AgentDayClosingPage() {
                             chit.paidMembers.map((m, idx) => (
                               <div
                                 key={idx}
-                                className={`p-2 rounded-xl text-xs flex items-center justify-between gap-2 ${
-                                  m.completedByAdmin
-                                    ? 'bg-purple-50/60 dark:bg-purple-950/30 border border-purple-200 dark:border-purple-900'
-                                    : 'bg-emerald-50/60 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-900'
-                                }`}
+                                className={`p-2 rounded-xl text-xs flex items-center justify-between gap-2 ${m.completedByAdmin
+                                  ? 'bg-purple-50/60 dark:bg-purple-950/30 border border-purple-200 dark:border-purple-900'
+                                  : 'bg-emerald-50/60 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-900'
+                                  }`}
                               >
                                 <div className="min-w-0">
                                   <div className="flex items-center gap-1.5 flex-wrap">

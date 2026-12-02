@@ -1,10 +1,32 @@
 import axios from 'axios';
 import { setServerTime, initServerTimeSync } from '../utils/dateUtils';
 
-// Both frontend and backend share the same domain on Vercel (/api/*),
-// and Vite proxies /api to http://127.0.0.1:5000 in local development.
+const PRODUCTION_FALLBACK_API = 'https://chitfund-backend-vb2t.onrender.com/api';
+
+const isCapacitorPlatform = () => {
+  if (typeof window === 'undefined') return false;
+  return (
+    window.location.protocol === 'capacitor:' ||
+    window.location.protocol === 'ionic:' ||
+    (window.location.hostname === 'localhost' && !window.location.port) ||
+    Boolean(window.Capacitor?.isNativePlatform?.())
+  );
+};
+
+const resolveApiBase = () => {
+  const envUrl = import.meta.env.VITE_API_BASE_URL;
+  if (envUrl && typeof envUrl === 'string' && envUrl.startsWith('http')) {
+    return envUrl;
+  }
+  if (isCapacitorPlatform()) {
+    return PRODUCTION_FALLBACK_API;
+  }
+  return envUrl || '/api';
+};
+
+// Configured for Web, Vercel proxy, and Capacitor Android/iOS Native Apps
 const api = axios.create({
-  baseURL: import.meta.env.VITE_API_BASE_URL || '/api',
+  baseURL: resolveApiBase(),
   withCredentials: true,
   headers: {
     'Content-Type': 'application/json',
@@ -20,6 +42,14 @@ api.interceptors.request.use((config) => {
     }
   } catch (e) {
     // Ignore storage errors in restrictive environments
+  }
+  // Allow browser to set multipart/form-data boundary cleanly for FormData payloads
+  if (typeof FormData !== 'undefined' && config.data instanceof FormData && config.headers) {
+    if (typeof config.headers.delete === 'function') {
+      config.headers.delete('Content-Type');
+    } else {
+      delete config.headers['Content-Type'];
+    }
   }
   return config;
 });

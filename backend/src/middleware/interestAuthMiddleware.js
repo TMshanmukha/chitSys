@@ -1,5 +1,6 @@
 import pool from '../config/db.js';
 import { logger } from '../utils/logger.js';
+import { hasBusinessAccess } from './businessScopeMiddleware.js';
 
 export const DEFAULT_ROLE_PERMISSIONS = {
   OWNER: {
@@ -49,14 +50,25 @@ export async function attachInterestProfile(req, res, next) {
       return res.status(401).json({ success: false, message: 'Authentication required' });
     }
 
+    // Strict business isolation: block ChitFund-only accounts regardless of role
+    if (!hasBusinessAccess(req.user, 'INTEREST')) {
+      return res.status(403).json({
+        success: false,
+        message: 'Access denied: Your account does not have FinLend Pro access.',
+      });
+    }
+
     const [[profile]] = await pool.query(
       `SELECT * FROM interest_user_profiles WHERE user_id = ? LIMIT 1`,
       [req.user.id]
     );
 
     if (!profile) {
-      // Auto-provision OWNER profile for system SUPER_ADMIN / ADMIN
-      if (req.user.role === 'SUPER_ADMIN' || req.user.role === 'ADMIN') {
+      // Only auto-provision OWNER profile for SUPER_ADMIN or ADMINs explicitly authorized for INTEREST/ALL
+      if (
+        req.user.role === 'SUPER_ADMIN' ||
+        (req.user.role === 'ADMIN' && hasBusinessAccess(req.user, 'INTEREST'))
+      ) {
         const defaultPerms = JSON.stringify(DEFAULT_ROLE_PERMISSIONS.OWNER);
         await pool.query(
           `INSERT INTO interest_user_profiles (user_id, role, permissions, is_active, must_change_password)
@@ -120,8 +132,8 @@ export async function attachInterestProfile(req, res, next) {
  */
 export function requireInterestRole(...allowedRoles) {
   return (req, res, next) => {
-    // Platform administrators always have full access
-    if (req.user?.role === 'SUPER_ADMIN' || req.user?.role === 'ADMIN') {
+    // Only SUPER_ADMIN bypasses granular FinLend role checks (MANAGER cannot bypass OWNER guards)
+    if (req.user?.role === 'SUPER_ADMIN') {
       return next();
     }
 
@@ -129,7 +141,7 @@ export function requireInterestRole(...allowedRoles) {
       return res.status(403).json({ success: false, message: 'FinLend profile not attached' });
     }
 
-    if (allowedRoles.includes(req.interestUser.role)) {
+    if (req.interestUser.role === 'OWNER' || allowedRoles.includes(req.interestUser.role)) {
       return next();
     }
 

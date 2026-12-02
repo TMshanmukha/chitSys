@@ -687,7 +687,7 @@ export default function FinLendAdminDaySubmissionsPage() {
                         {c.customer_name || 'Borrower'}
                       </div>
                       <div className="text-[11px] text-slate-400 font-mono">
-                        #{c.loan_account_number || 'Loan'} · Receipt #{c.receipt_number || c.id}
+                        #{c.loan_account_number || 'Loan'}{c.receipt_number ? ` · Receipt #${c.receipt_number}` : ''}
                       </div>
                     </div>
                     <div className="text-right">

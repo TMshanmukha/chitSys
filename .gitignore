@@ -26,3 +26,11 @@ build/
 
 backend/.env
 scratch/
+
+# Mobile builds, signing secrets & local design temp
+*.apk
+*.keystore
+*.jks
+.stitch/
+chitfund_mobile_app/build/
+chitfund_mobile_app/.dart_tool/

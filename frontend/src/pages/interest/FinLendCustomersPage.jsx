@@ -12,14 +12,13 @@ import {
   CheckCircle2,
   AlertCircle,
   FileText,
-  Camera,
-  Image as ImageIcon,
-  Trash2,
   Edit3,
 } from 'lucide-react';
 import api from '../../api/client';
 import { useRealtimeSync } from '../../context/RealtimeContext';
 import ModalPortal from '../../components/ModalPortal';
+import UserAvatar from '../../components/UserAvatar';
+import PhotoPickerField from '../../components/PhotoPickerField';
 import { formatCurrency, formatDate } from '../../utils/interestUtils';
 
 export default function FinLendCustomersPage() {
@@ -36,7 +35,7 @@ export default function FinLendCustomersPage() {
   const [savingCustomer, setSavingCustomer] = useState(false);
   const [formError, setFormError] = useState('');
   const [showKycFields, setShowKycFields] = useState(false);
-  const [photoPreview, setPhotoPreview] = useState('');
+  const [photoUploading, setPhotoUploading] = useState(false);
   const [formData, setFormData] = useState({
     full_name: '',
     phone: '',
@@ -45,6 +44,7 @@ export default function FinLendCustomersPage() {
     aadhaar_number: '',
     pan_number: '',
     photo_url: '',
+    gender: '',
   });
 
   // Edit Customer Modal State
@@ -53,7 +53,7 @@ export default function FinLendCustomersPage() {
   const [updatingCustomer, setUpdatingCustomer] = useState(false);
   const [editFormError, setEditFormError] = useState('');
   const [editShowKycFields, setEditShowKycFields] = useState(false);
-  const [editPhotoPreview, setEditPhotoPreview] = useState('');
+  const [editPhotoUploading, setEditPhotoUploading] = useState(false);
   const [editFormData, setEditFormData] = useState({
     full_name: '',
     phone: '',
@@ -63,6 +63,7 @@ export default function FinLendCustomersPage() {
     aadhaar_number: '',
     pan_number: '',
     photo_url: '',
+    gender: '',
     status: 'ACTIVE',
   });
 
@@ -78,33 +79,17 @@ export default function FinLendCustomersPage() {
       aadhaar_number: c.aadhaar_number || '',
       pan_number: c.pan_number || '',
       photo_url: c.photo_url || '',
+      gender: c.gender || '',
       status: c.status || 'ACTIVE',
     });
-    setEditPhotoPreview(c.photo_url || '');
     setEditFormError('');
     setEditShowKycFields(Boolean(c.aadhaar_number || c.pan_number || c.alternate_phone));
     setIsEditOpen(true);
   };
 
-  const handleEditPhotoUpload = (e) => {
-    const file = e.target.files?.[0];
-    if (file) {
-      if (file.size > 5 * 1024 * 1024) {
-        setEditFormError('Image size should be less than 5MB');
-        return;
-      }
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        setEditPhotoPreview(reader.result);
-        setEditFormData((prev) => ({ ...prev, photo_url: reader.result }));
-      };
-      reader.readAsDataURL(file);
-    }
-  };
-
   const handleUpdateCustomer = async (e) => {
     e.preventDefault();
-    if (!editingCustomer?.id) return;
+    if (!editingCustomer?.id || editPhotoUploading) return;
     setEditFormError('');
 
     if (!editFormData.full_name.trim()) {
@@ -130,22 +115,6 @@ export default function FinLendCustomersPage() {
       setEditFormError(err.response?.data?.message || 'Failed to update customer details.');
     } finally {
       setUpdatingCustomer(false);
-    }
-  };
-
-  const handlePhotoUpload = (e) => {
-    const file = e.target.files?.[0];
-    if (file) {
-      if (file.size > 5 * 1024 * 1024) {
-        setFormError('Image size should be less than 5MB');
-        return;
-      }
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        setPhotoPreview(reader.result);
-        setFormData((prev) => ({ ...prev, photo_url: reader.result }));
-      };
-      reader.readAsDataURL(file);
     }
   };
 
@@ -202,12 +171,13 @@ export default function FinLendCustomersPage() {
       return;
     }
 
+    if (photoUploading) return;
+
     try {
       setSavingCustomer(true);
       const res = await api.post('/interest/customers', formData);
       if (res.data?.success) {
         setIsAddOpen(false);
-        setPhotoPreview('');
         setFormData({
           full_name: '',
           phone: '',
@@ -216,6 +186,7 @@ export default function FinLendCustomersPage() {
           aadhaar_number: '',
           pan_number: '',
           photo_url: '',
+          gender: '',
         });
         await loadCustomers(true);
         if (res.data.data?.id) {
@@ -303,16 +274,17 @@ export default function FinLendCustomersPage() {
                 className="rounded-2xl bg-white dark:bg-[#0c1220] border border-slate-200/80 dark:border-white/10 p-4 flex items-center justify-between gap-3 shadow-xs hover:border-indigo-400/60 dark:hover:border-indigo-500/40 hover:-translate-y-0.5 transition-all cursor-pointer group"
               >
                 <div className="flex items-center gap-3.5 min-w-0">
-                  <div className="w-11 h-11 rounded-xl bg-gradient-to-tr from-indigo-500/10 to-purple-500/10 dark:from-indigo-950/60 dark:to-purple-950/60 text-indigo-600 dark:text-indigo-400 flex items-center justify-center font-black text-base shrink-0 border border-indigo-200/60 dark:border-indigo-800/40 font-heading group-hover:scale-105 transition-transform">
-                    {initial}
-                  </div>
+                  <UserAvatar
+                    photoUrl={c.photo_url}
+                    name={c.full_name}
+                    gender={c.gender}
+                    sizeClass="w-11 h-11"
+                    roundedClass="rounded-xl"
+                  />
                   <div className="min-w-0">
                     <div className="flex items-center gap-2">
                       <span className="font-extrabold text-sm sm:text-base text-slate-900 dark:text-white truncate font-heading group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors">
                         {c.full_name}
-                      </span>
-                      <span className="text-[10px] px-1.5 py-0.5 rounded font-mono font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400">
-                        {c.customer_code}
                       </span>
                     </div>
 
@@ -386,7 +358,7 @@ export default function FinLendCustomersPage() {
       {/* Add Customer Modal */}
       {isAddOpen && (
         <ModalPortal id="finlend-add-customer-modal" isOpen={isAddOpen} onClose={() => setIsAddOpen(false)} preventBackdropClose={true}>
-          <div 
+          <div
             onClick={(e) => e.stopPropagation()}
             className="w-full max-w-md rounded-3xl bg-white dark:bg-[#0c1220] border border-slate-200/80 dark:border-white/10 shadow-2xl p-5 sm:p-6 space-y-4 my-auto animate-scaleUp"
           >
@@ -416,59 +388,18 @@ export default function FinLendCustomersPage() {
             )}
 
             <form onSubmit={handleCreateCustomer} className="space-y-3.5">
-              {/* Photo Input (Storage or Direct Camera) */}
-              <div className="flex items-center gap-3.5 p-3 rounded-2xl bg-slate-50 dark:bg-slate-900/50 border border-slate-200/80 dark:border-white/10">
-                <div className="relative w-14 h-14 rounded-2xl bg-slate-200 dark:bg-slate-800 flex items-center justify-center overflow-hidden shrink-0 border border-slate-300 dark:border-slate-700">
-                  {photoPreview ? (
-                    <img src={photoPreview} alt="Customer" className="w-full h-full object-cover" />
-                  ) : (
-                    <Camera className="w-6 h-6 text-slate-400" />
-                  )}
-                </div>
-                <div className="flex-1 space-y-1.5">
-                  <span className="text-xs font-bold text-slate-700 dark:text-slate-300 block">
-                    Customer Photo
-                  </span>
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <label className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 text-[11px] font-bold cursor-pointer hover:bg-indigo-100 transition-colors">
-                      <ImageIcon className="w-3.5 h-3.5" />
-                      <span>Upload</span>
-                      <input
-                        type="file"
-                        accept="image/*"
-                        onChange={handlePhotoUpload}
-                        className="hidden"
-                      />
-                    </label>
-
-                    <label className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 text-[11px] font-bold cursor-pointer hover:bg-emerald-100 transition-colors">
-                      <Camera className="w-3.5 h-3.5" />
-                      <span>Camera</span>
-                      <input
-                        type="file"
-                        accept="image/*"
-                        capture="environment"
-                        onChange={handlePhotoUpload}
-                        className="hidden"
-                      />
-                    </label>
-
-                    {photoPreview && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setPhotoPreview('');
-                          setFormData((prev) => ({ ...prev, photo_url: '' }));
-                        }}
-                        className="p-1.5 rounded-lg text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40 text-[11px] font-bold cursor-pointer"
-                        title="Remove photo"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    )}
-                  </div>
-                </div>
-              </div>
+              {/* Photo Upload & Gender Selector */}
+              <PhotoPickerField
+                label="Customer Photo"
+                value={formData.photo_url}
+                name={formData.full_name}
+                gender={formData.gender}
+                folder="chitsys/customers"
+                onChange={(url) => setFormData((prev) => ({ ...prev, photo_url: url }))}
+                onGenderChange={(g) => setFormData((prev) => ({ ...prev, gender: g }))}
+                onError={setFormError}
+                onUploadingChange={setPhotoUploading}
+              />
 
               <div>
                 <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
@@ -557,7 +488,7 @@ export default function FinLendCustomersPage() {
               <div className="pt-2">
                 <button
                   type="submit"
-                  disabled={savingCustomer}
+                  disabled={savingCustomer || photoUploading}
                   className="w-full py-3 px-4 rounded-xl text-sm font-extrabold bg-indigo-600 hover:bg-indigo-500 text-white shadow-md shadow-indigo-600/20 transition-all font-heading cursor-pointer disabled:opacity-50"
                 >
                   {savingCustomer ? 'Registering...' : 'Save & Open Passbook'}
@@ -571,7 +502,7 @@ export default function FinLendCustomersPage() {
       {/* Edit Customer Modal */}
       {isEditOpen && editingCustomer && (
         <ModalPortal id="finlend-edit-customer-modal" isOpen={isEditOpen} onClose={() => setIsEditOpen(false)} preventBackdropClose={true}>
-          <div 
+          <div
             onClick={(e) => e.stopPropagation()}
             className="w-full max-w-md rounded-3xl bg-white dark:bg-[#0c1220] border border-slate-200/80 dark:border-white/10 shadow-2xl p-5 sm:p-6 space-y-4 my-auto animate-scaleUp max-h-[90vh] overflow-y-auto"
           >
@@ -581,9 +512,6 @@ export default function FinLendCustomersPage() {
                   <h2 className="text-lg font-black text-slate-900 dark:text-white font-heading">
                     Edit Customer
                   </h2>
-                  <span className="text-[10px] px-2 py-0.5 rounded font-mono font-bold bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 border border-indigo-200 dark:border-indigo-800">
-                    {editingCustomer.customer_code}
-                  </span>
                 </div>
                 <p className="text-xs text-slate-500 dark:text-slate-400">
                   Update borrower details and contact info
@@ -606,59 +534,18 @@ export default function FinLendCustomersPage() {
             )}
 
             <form onSubmit={handleUpdateCustomer} className="space-y-3.5">
-              {/* Photo Input */}
-              <div className="flex items-center gap-3.5 p-3 rounded-2xl bg-slate-50 dark:bg-slate-900/50 border border-slate-200/80 dark:border-white/10">
-                <div className="relative w-14 h-14 rounded-2xl bg-slate-200 dark:bg-slate-800 flex items-center justify-center overflow-hidden shrink-0 border border-slate-300 dark:border-slate-700">
-                  {editPhotoPreview ? (
-                    <img src={editPhotoPreview} alt="Customer" className="w-full h-full object-cover" />
-                  ) : (
-                    <Camera className="w-6 h-6 text-slate-400" />
-                  )}
-                </div>
-                <div className="flex-1 space-y-1.5">
-                  <span className="text-xs font-bold text-slate-700 dark:text-slate-300 block">
-                    Customer Photo
-                  </span>
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <label className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 text-[11px] font-bold cursor-pointer hover:bg-indigo-100 transition-colors">
-                      <ImageIcon className="w-3.5 h-3.5" />
-                      <span>Upload</span>
-                      <input
-                        type="file"
-                        accept="image/*"
-                        onChange={handleEditPhotoUpload}
-                        className="hidden"
-                      />
-                    </label>
-
-                    <label className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 text-[11px] font-bold cursor-pointer hover:bg-emerald-100 transition-colors">
-                      <Camera className="w-3.5 h-3.5" />
-                      <span>Camera</span>
-                      <input
-                        type="file"
-                        accept="image/*"
-                        capture="environment"
-                        onChange={handleEditPhotoUpload}
-                        className="hidden"
-                      />
-                    </label>
-
-                    {editPhotoPreview && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setEditPhotoPreview('');
-                          setEditFormData((prev) => ({ ...prev, photo_url: '' }));
-                        }}
-                        className="p-1.5 rounded-lg text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40 text-[11px] font-bold cursor-pointer"
-                        title="Remove photo"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    )}
-                  </div>
-                </div>
-              </div>
+              {/* Photo Upload & Gender Selector */}
+              <PhotoPickerField
+                label="Customer Photo"
+                value={editFormData.photo_url}
+                name={editFormData.full_name}
+                gender={editFormData.gender}
+                folder="chitsys/customers"
+                onChange={(url) => setEditFormData((prev) => ({ ...prev, photo_url: url }))}
+                onGenderChange={(g) => setEditFormData((prev) => ({ ...prev, gender: g }))}
+                onError={setEditFormError}
+                onUploadingChange={setEditPhotoUploading}
+              />
 
               <div>
                 <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
@@ -796,7 +683,7 @@ export default function FinLendCustomersPage() {
                 </button>
                 <button
                   type="submit"
-                  disabled={updatingCustomer}
+                  disabled={updatingCustomer || editPhotoUploading}
                   className="flex-1 py-2.5 px-4 rounded-xl text-xs sm:text-sm font-extrabold bg-indigo-600 hover:bg-indigo-500 text-white shadow-md shadow-indigo-600/20 transition-all font-heading cursor-pointer disabled:opacity-50"
                 >
                   {updatingCustomer ? 'Saving...' : 'Save Changes'}

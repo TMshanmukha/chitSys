@@ -33,6 +33,11 @@ const envSchema = z.object({
   BOOTSTRAP_ADMIN_PASSWORD: z.string().default('admin'),
   BOOTSTRAP_ADMIN_FULLNAME: z.string().default('Main Administrator'),
   BOOTSTRAP_ADMIN_PHONE: z.string().default('9876543210'),
+
+  CLOUDINARY_CLOUD_NAME: z.string().optional().default(''),
+  CLOUDINARY_API_KEY: z.string().optional().default(''),
+  CLOUDINARY_API_SECRET: z.string().optional().default(''),
+  CLOUDINARY_FOLDER: z.string().optional().default('chitsys/avatars'),
 });
 
 const parsed = envSchema.safeParse(process.env);

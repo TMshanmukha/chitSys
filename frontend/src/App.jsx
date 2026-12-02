@@ -50,8 +50,12 @@ import InterestAgentPortalPage from './pages/interest/InterestAgentPortalPage';
 
 import ScrollToTop from './components/ScrollToTop';
 import ErrorBoundary from './components/ErrorBoundary';
+import Toast from './components/Toast';
+import { initNativeApp } from './utils/nativeApp';
 
 export default function App() {
+  const [globalToast, setGlobalToast] = React.useState(null);
+
   React.useEffect(() => {
     try {
       const link = document.querySelector("link[rel*='icon']") || document.createElement('link');
@@ -60,6 +64,21 @@ export default function App() {
       link.href = '/favicon.svg?v=finlend_pro_20261106';
       document.getElementsByTagName('head')[0].appendChild(link);
     } catch (_) {}
+
+    // Initialize Capacitor native mobile interactions (Back button, Splash, StatusBar)
+    initNativeApp();
+
+    const handleToastEvent = (e) => {
+      if (e?.detail?.message) {
+        setGlobalToast({
+          title: e.detail.title || 'Notice',
+          message: e.detail.message,
+          type: e.detail.type || 'info',
+        });
+      }
+    };
+    window.addEventListener('chitsys:toast', handleToastEvent);
+    return () => window.removeEventListener('chitsys:toast', handleToastEvent);
   }, []);
 
   return (
@@ -68,6 +87,7 @@ export default function App() {
         <RealtimeProvider>
           <NotificationProvider>
           <ErrorBoundary>
+            {globalToast && <Toast {...globalToast} onClose={() => setGlobalToast(null)} />}
             <BrowserRouter>
               {/* Automatic smooth window move to top on every page transition */}
               <ScrollToTop />

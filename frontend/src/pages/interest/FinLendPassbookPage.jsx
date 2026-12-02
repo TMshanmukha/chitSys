@@ -20,13 +20,12 @@ import {
   Layers,
   Edit3,
   X,
-  Camera,
-  Image as ImageIcon,
-  Trash2,
 } from 'lucide-react';
 import api from '../../api/client';
 import { useRealtimeSync } from '../../context/RealtimeContext';
 import { formatCurrency, formatDate, formatTime, getServerYMD } from '../../utils/interestUtils';
+import UserAvatar from '../../components/UserAvatar';
+import PhotoPickerField from '../../components/PhotoPickerField';
 import QuickCollectSheet from '../../components/interest-ui/QuickCollectSheet';
 import NewLoanModal from '../../components/interest-ui/NewLoanModal';
 import ModalPortal from '../../components/ModalPortal';
@@ -80,7 +79,7 @@ export default function FinLendPassbookPage() {
   const [isEditCustomerOpen, setIsEditCustomerOpen] = useState(false);
   const [updatingCust, setUpdatingCust] = useState(false);
   const [editCustError, setEditCustError] = useState('');
-  const [editCustPhotoPreview, setEditCustPhotoPreview] = useState('');
+  const [editCustUploading, setEditCustUploading] = useState(false);
   const [editShowKyc, setEditShowKyc] = useState(false);
   const [editCustForm, setEditCustForm] = useState({
     full_name: '',
@@ -91,6 +90,7 @@ export default function FinLendPassbookPage() {
     aadhaar_number: '',
     pan_number: '',
     photo_url: '',
+    gender: '',
     status: 'ACTIVE',
   });
 
@@ -106,33 +106,17 @@ export default function FinLendPassbookPage() {
       aadhaar_number: c.aadhaar_number || '',
       pan_number: c.pan_number || '',
       photo_url: c.photo_url || '',
+      gender: c.gender || '',
       status: c.status || 'ACTIVE',
     });
-    setEditCustPhotoPreview(c.photo_url || '');
     setEditCustError('');
     setEditShowKyc(Boolean(c.aadhaar_number || c.pan_number || c.alternate_phone));
     setIsEditCustomerOpen(true);
   };
 
-  const handleEditCustPhotoUpload = (e) => {
-    const file = e.target.files?.[0];
-    if (file) {
-      if (file.size > 5 * 1024 * 1024) {
-        setEditCustError('Image size should be less than 5MB');
-        return;
-      }
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        setEditCustPhotoPreview(reader.result);
-        setEditCustForm((prev) => ({ ...prev, photo_url: reader.result }));
-      };
-      reader.readAsDataURL(file);
-    }
-  };
-
   const handleSaveCustomerEdit = async (e) => {
     e.preventDefault();
-    if (!id) return;
+    if (!id || editCustUploading) return;
     setEditCustError('');
 
     if (!editCustForm.full_name.trim()) {
@@ -244,7 +228,7 @@ export default function FinLendPassbookPage() {
   // WhatsApp Share Passbook Summary
   const handleShareWhatsApp = () => {
     const text = `*FINLEND PRO - BORROWER PASSBOOK*
-Customer: ${customer.full_name} (${customer.customer_code})
+Customer: ${customer.full_name}
 Phone: ${customer.phone}
 Total Amount Taken: ₹${summary.totalTaken.toLocaleString('en-IN')}
 Total Amount Paid: ₹${summary.totalPaid.toLocaleString('en-IN')}
@@ -328,17 +312,18 @@ For repayments or balance settlement, contact your loan manager.`;
       {/* 2. Customer Profile Banner */}
       <div className="rounded-3xl bg-white dark:bg-[#0c1220] border border-slate-200/80 dark:border-white/10 p-5 sm:p-6 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="flex items-center gap-4">
-          <div className="w-14 h-14 rounded-2xl bg-gradient-to-tr from-indigo-600 to-purple-600 text-white flex items-center justify-center font-black text-xl shadow-md font-heading shrink-0">
-            {(customer.full_name || 'C').charAt(0).toUpperCase()}
-          </div>
+          <UserAvatar
+            photoUrl={customer.photo_url}
+            name={customer.full_name}
+            gender={customer.gender}
+            sizeClass="w-16 h-16"
+            roundedClass="rounded-2xl"
+          />
           <div>
             <div className="flex items-center gap-2 flex-wrap">
               <h1 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white font-heading">
                 {customer.full_name}
               </h1>
-              <span className="text-xs px-2.5 py-0.5 rounded-md font-mono font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400">
-                {customer.customer_code}
-              </span>
             </div>
             <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">
               📱 {customer.phone} {customer.city ? `• 📍 ${customer.city}` : ''}
@@ -985,9 +970,6 @@ For repayments or balance settlement, contact your loan manager.`;
                   <h2 className="text-lg font-black text-slate-900 dark:text-white font-heading">
                     Edit Customer
                   </h2>
-                  <span className="text-[10px] px-2 py-0.5 rounded font-mono font-bold bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 border border-indigo-200 dark:border-indigo-800">
-                    {customer.customer_code}
-                  </span>
                 </div>
                 <p className="text-xs text-slate-500 dark:text-slate-400">
                   Update borrower details and contact info
@@ -1010,59 +992,18 @@ For repayments or balance settlement, contact your loan manager.`;
             )}
 
             <form onSubmit={handleSaveCustomerEdit} className="space-y-3.5">
-              {/* Photo Input */}
-              <div className="flex items-center gap-3.5 p-3 rounded-2xl bg-slate-50 dark:bg-slate-900/50 border border-slate-200/80 dark:border-white/10">
-                <div className="relative w-14 h-14 rounded-2xl bg-slate-200 dark:bg-slate-800 flex items-center justify-center overflow-hidden shrink-0 border border-slate-300 dark:border-slate-700">
-                  {editCustPhotoPreview ? (
-                    <img src={editCustPhotoPreview} alt="Customer" className="w-full h-full object-cover" />
-                  ) : (
-                    <Camera className="w-6 h-6 text-slate-400" />
-                  )}
-                </div>
-                <div className="flex-1 space-y-1.5">
-                  <span className="text-xs font-bold text-slate-700 dark:text-slate-300 block">
-                    Customer Photo
-                  </span>
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <label className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 text-[11px] font-bold cursor-pointer hover:bg-indigo-100 transition-colors">
-                      <ImageIcon className="w-3.5 h-3.5" />
-                      <span>Upload</span>
-                      <input
-                        type="file"
-                        accept="image/*"
-                        onChange={handleEditCustPhotoUpload}
-                        className="hidden"
-                      />
-                    </label>
-
-                    <label className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 text-[11px] font-bold cursor-pointer hover:bg-emerald-100 transition-colors">
-                      <Camera className="w-3.5 h-3.5" />
-                      <span>Camera</span>
-                      <input
-                        type="file"
-                        accept="image/*"
-                        capture="environment"
-                        onChange={handleEditCustPhotoUpload}
-                        className="hidden"
-                      />
-                    </label>
-
-                    {editCustPhotoPreview && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setEditCustPhotoPreview('');
-                          setEditCustForm((prev) => ({ ...prev, photo_url: '' }));
-                        }}
-                        className="p-1.5 rounded-lg text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40 text-[11px] font-bold cursor-pointer"
-                        title="Remove photo"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    )}
-                  </div>
-                </div>
-              </div>
+              {/* Photo Upload & Gender Selector */}
+              <PhotoPickerField
+                label="Customer Photo"
+                value={editCustForm.photo_url}
+                name={editCustForm.full_name}
+                gender={editCustForm.gender}
+                folder="chitsys/customers"
+                onChange={(url) => setEditCustForm((prev) => ({ ...prev, photo_url: url }))}
+                onGenderChange={(g) => setEditCustForm((prev) => ({ ...prev, gender: g }))}
+                onError={setEditCustError}
+                onUploadingChange={setEditCustUploading}
+              />
 
               <div>
                 <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
@@ -1200,7 +1141,7 @@ For repayments or balance settlement, contact your loan manager.`;
                 </button>
                 <button
                   type="submit"
-                  disabled={updatingCust}
+                  disabled={updatingCust || editCustUploading}
                   className="flex-1 py-2.5 px-4 rounded-xl text-xs sm:text-sm font-extrabold bg-indigo-600 hover:bg-indigo-500 text-white shadow-md shadow-indigo-600/20 transition-all font-heading cursor-pointer disabled:opacity-50"
                 >
                   {updatingCust ? 'Saving...' : 'Save Changes'}

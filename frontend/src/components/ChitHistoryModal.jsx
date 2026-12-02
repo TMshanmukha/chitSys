@@ -749,7 +749,7 @@ export default function ChitHistoryModal({ groupId, isOpen, onClose }) {
                                     {isPrized && <span title="Prized Subscriber">🏆</span>}
                                   </div>
                                   <div className="text-[11px] text-slate-400 font-mono">
-                                    {m.phone} · {m.member_code}
+                                    {m.phone || '—'}
                                   </div>
                                 </td>
                                 <td className="py-2.5 px-3">

@@ -370,7 +370,15 @@ export default function RouteTrackingPage() {
       setLogNotes('');
       await loadTracking(false);
     } catch (err) {
-      alert(err.response?.data?.message || 'Failed to update stop status');
+      window.dispatchEvent(
+        new CustomEvent('chitsys:toast', {
+          detail: {
+            title: 'Update Failed',
+            message: err.response?.data?.message || 'Failed to update stop status',
+            type: 'error',
+          },
+        })
+      );
     } finally {
       setSubmittingLog(false);
     }
@@ -679,21 +687,9 @@ export default function RouteTrackingPage() {
 
           </div>
 
-          {/* Grand Executive Summary KPI Strip (Ordered: Target Expected -> Total Inflow -> Cash on Hand -> UPI / Digital -> Pending Amount -> Work Volume) */}
-          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3 sm:gap-4">
-            {/* 1. Target Expected */}
-            <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs">
-              <div className="flex items-center justify-between text-slate-600 dark:text-slate-300 mb-1">
-                <span className="text-[11px] font-bold uppercase tracking-wider">Target Expected</span>
-                <TrendingUp className="w-4 h-4 text-blue-500" />
-              </div>
-              <div className="text-lg sm:text-xl font-extrabold text-slate-900 dark:text-white">
-                ₹{Number(ledgerData.summary?.grandTarget || 0).toLocaleString('en-IN')}
-              </div>
-              <span className="text-[10px] text-slate-400 block mt-0.5">Daily routes + Monthly targets</span>
-            </div>
-
-            {/* 2. Total Inflow */}
+          {/* Grand Executive Summary KPI Strip */}
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+            {/* 1. Total Inflow */}
             <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-blue-200 dark:border-blue-800/60 shadow-xs">
               <div className="flex items-center justify-between text-blue-600 dark:text-blue-400 mb-1">
                 <span className="text-[11px] font-bold uppercase tracking-wider">Total Inflow</span>
@@ -729,19 +725,7 @@ export default function RouteTrackingPage() {
               <span className="text-[10px] text-slate-400 block mt-0.5">UPI, QR & direct bank transfers</span>
             </div>
 
-            {/* 5. Total Pending */}
-            <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-amber-200 dark:border-amber-800/60 shadow-xs">
-              <div className="flex items-center justify-between text-amber-600 dark:text-amber-400 mb-1">
-                <span className="text-[11px] font-bold uppercase tracking-wider">Pending Amount</span>
-                <Clock className="w-4 h-4" />
-              </div>
-              <div className="text-lg sm:text-xl font-extrabold text-amber-600 dark:text-amber-400">
-                ₹{Number(ledgerData.summary?.grandPending || 0).toLocaleString('en-IN')}
-              </div>
-              <span className="text-[10px] text-slate-400 block mt-0.5">{ledgerData.summary?.averageCompletionPercent || 0}% overall efficiency</span>
-            </div>
-
-            {/* 6. Receipts & Active Agents (Work Volume) */}
+            {/* 4. Receipts & Active Agents (Work Volume) */}
             <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs">
               <div className="flex items-center justify-between text-slate-600 dark:text-slate-300 mb-1">
                 <span className="text-[11px] font-bold uppercase tracking-wider">Work Volume</span>
@@ -855,19 +839,9 @@ export default function RouteTrackingPage() {
                       )}
                     </div>
 
-                    {/* Financial Metrics Strip (Standardized Order: Target -> Total Collected -> Cash -> UPI -> Pending) */}
-                    <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
-                      {/* 1. Target Expected */}
-                      <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/60">
-                        <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">
-                          Target Expected
-                        </span>
-                        <div className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white mt-0.5">
-                          ₹{Number(agent.targetExpected || 0).toLocaleString('en-IN')}
-                        </div>
-                      </div>
-
-                      {/* 2. Total Collected */}
+                    {/* Financial Metrics Strip (Total Collected -> Cash -> UPI -> Receipts) */}
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                      {/* 1. Total Collected */}
                       <div className="p-3 rounded-xl bg-blue-50/60 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-800/50">
                         <span className="text-[10px] font-bold text-blue-700 dark:text-blue-400 uppercase tracking-wider block">
                           Total Collected
@@ -877,7 +851,7 @@ export default function RouteTrackingPage() {
                         </div>
                       </div>
 
-                      {/* 3. Cash on Hand */}
+                      {/* 2. Cash on Hand */}
                       <div className="p-3 rounded-xl bg-emerald-50/60 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/50">
                         <span className="text-[10px] font-bold text-emerald-700 dark:text-emerald-400 uppercase tracking-wider block">
                           Cash on Hand
@@ -887,7 +861,7 @@ export default function RouteTrackingPage() {
                         </div>
                       </div>
 
-                      {/* 4. UPI / Digital Inflow */}
+                      {/* 3. UPI / Digital Inflow */}
                       <div className="p-3 rounded-xl bg-purple-50/60 dark:bg-purple-950/30 border border-purple-200 dark:border-purple-800/50">
                         <span className="text-[10px] font-bold text-purple-700 dark:text-purple-400 uppercase tracking-wider block">
                           UPI / Digital Inflow
@@ -897,33 +871,25 @@ export default function RouteTrackingPage() {
                         </div>
                       </div>
 
-                      {/* 5. Pending Amount */}
-                      <div className="p-3 rounded-xl bg-amber-50/60 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/50 col-span-2 sm:col-span-1">
-                        <span className="text-[10px] font-bold text-amber-700 dark:text-amber-400 uppercase tracking-wider block">
-                          Pending Amount
+                      {/* 4. Subscribers Collected */}
+                      <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/60">
+                        <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">
+                          Collection Activity
                         </span>
-                        <div className="text-sm sm:text-base font-extrabold text-amber-600 dark:text-amber-400 mt-0.5">
-                          ₹{Number(agent.pendingAmount || 0).toLocaleString('en-IN')}
+                        <div className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white mt-0.5">
+                          {agent.receiptsCount} Receipts
                         </div>
                       </div>
                     </div>
 
-                    {/* Progress Bar & Coverage */}
-                    <div className="space-y-1.5">
-                      <div className="flex items-center justify-between text-xs font-semibold">
-                        <span className="text-slate-600 dark:text-slate-300">
-                          {agent.completionPercent}% Target Achieved
-                        </span>
-                        <span className="text-slate-500 dark:text-slate-400">
-                          {agent.visitedSubscribersCount} of {agent.totalSubscribersCount} subscribers visited ({agent.receiptsCount} receipts)
-                        </span>
-                      </div>
-                      <div className="w-full h-2 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
-                        <div
-                          className="h-full bg-gradient-to-r from-blue-500 to-emerald-500 rounded-full transition-all duration-500"
-                          style={{ width: `${Math.min(100, agent.completionPercent)}%` }}
-                        />
-                      </div>
+                    {/* Subscriber & Receipt Summary */}
+                    <div className="flex items-center justify-between text-xs font-semibold">
+                      <span className="text-slate-600 dark:text-slate-300">
+                        Flexible Any-Amount Collection
+                      </span>
+                      <span className="text-slate-500 dark:text-slate-400">
+                        {agent.visitedSubscribersCount} subscriber{agent.visitedSubscribersCount === 1 ? '' : 's'} collected ({agent.receiptsCount} receipts)
+                      </span>
                     </div>
 
                     {/* Assigned Routes Section */}
@@ -1340,9 +1306,9 @@ export default function RouteTrackingPage() {
                                                   </span>
                                                 </div>
                                                 <div className="text-right">
-                                                  <span className="text-slate-400 block text-[10px]">Route Target</span>
-                                                  <span className="font-mono font-bold text-slate-900 dark:text-white">
-                                                    ₹{Number(r.expectedTarget || 0).toLocaleString('en-IN')}
+                                                  <span className="text-slate-400 block text-[10px]">Collected</span>
+                                                  <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400">
+                                                    ₹{collectedAmt.toLocaleString('en-IN')}
                                                   </span>
                                                 </div>
                                               </div>
@@ -1590,7 +1556,6 @@ export default function RouteTrackingPage() {
                             <span className="font-bold text-slate-900 dark:text-white text-base">
                               {sub.agent_name || 'Agent'}
                             </span>
-                            <span className="text-xs text-slate-400 font-mono">(ID: #{sub.agent_id})</span>
                             {sub.agent_phone && (
                               <span className="text-xs text-slate-500 dark:text-slate-400 flex items-center gap-1 font-medium">
                                 <Phone className="w-3 h-3 text-slate-400" />
@@ -3174,7 +3139,6 @@ export default function RouteTrackingPage() {
                   <span className="font-bold text-slate-900 dark:text-white">
                     {approvalModalSubmission.agent_name}
                   </span>
-                  <span className="text-slate-400 font-mono">(ID: #{approvalModalSubmission.agent_id})</span>
                   {approvalModalSubmission.agent_phone && (
                     <span className="text-slate-500">· Ph: {approvalModalSubmission.agent_phone}</span>
                   )}

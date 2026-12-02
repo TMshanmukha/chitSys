@@ -240,7 +240,9 @@ export async function createGroup(req, res, next) {
     }
 
     // If member_ids are provided, atomically enroll all members into this chit scheme
-    const memberIds = Array.isArray(req.body.member_ids) ? req.body.member_ids : [];
+    const memberIds = Array.isArray(req.body.member_ids)
+      ? [...new Set(req.body.member_ids.map((v) => parseInt(v, 10)).filter((n) => Number.isInteger(n) && n > 0))]
+      : [];
     if (memberIds.length > 0) {
       for (let i = 0; i < memberIds.length; i++) {
         const memberId = memberIds[i];
@@ -465,7 +467,9 @@ export async function updateGroup(req, res, next) {
     }
 
     // Update enrolled members if member_ids provided
-    const memberIds = Array.isArray(req.body.member_ids) ? req.body.member_ids : [];
+    const memberIds = Array.isArray(req.body.member_ids)
+      ? [...new Set(req.body.member_ids.map((v) => parseInt(v, 10)).filter((n) => Number.isInteger(n) && n > 0))]
+      : [];
     if (memberIds.length > 0) {
       // Check if any removed members have active collections
       const [membersWithColls] = await pool.execute(

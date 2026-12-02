@@ -15,6 +15,7 @@ import {
   CalendarDays,
 } from 'lucide-react';
 import ConfirmModal from './ConfirmModal';
+import MobileBottomNav from './MobileBottomNav';
 
 const AGENT_PAGE_TITLES = {
   '/agent/tasks': "Today's Tasks",
@@ -131,12 +132,15 @@ export default function AgentLayout() {
         </header>
 
         {/* Page Content Outlet with Crash Protection */}
-        <main className="flex-1 px-3 sm:px-6 lg:px-6 pb-12 max-w-7xl w-full mx-auto relative z-10 animate-pageSlideIn">
+        <main className="flex-1 px-3 sm:px-6 lg:px-6 pb-24 lg:pb-12 max-w-7xl w-full mx-auto relative z-10 animate-pageSlideIn">
           <ErrorBoundary>
             <Outlet />
           </ErrorBoundary>
         </main>
       </div>
+
+      {/* Sticky Mobile 4-Tab Bottom Navigation Bar (Thumb-friendly, Play Store Fintech Style) */}
+      <MobileBottomNav onToggleSidebar={() => setSidebarOpen(!sidebarOpen)} />
 
       {/* Logout Confirmation Modal */}
       <ConfirmModal

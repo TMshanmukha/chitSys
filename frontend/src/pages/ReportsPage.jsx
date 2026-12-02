@@ -41,10 +41,12 @@ import ShowMoreText from '../components/ShowMoreText';
 import { smoothScrollTo, scrollToFormOrModal } from '../utils/scrollHelper';
 import ModalPortal from '../components/ModalPortal';
 import ExportCsvModal from '../components/ExportCsvModal';
+import ConfirmModal from '../components/ConfirmModal';
 
 export default function ReportsPage() {
   const [loading, setLoading] = useState(true);
   const [isExportModalOpen, setIsExportModalOpen] = useState(false);
+  const [settleConfirm, setSettleConfirm] = useState(null);
   const [refreshing, setRefreshing] = useState(false);
   const [reportsData, setReportsData] = useState({
     summary: {},
@@ -145,10 +147,13 @@ export default function ReportsPage() {
     }
   };
 
-  const handleSettleAdvance = async (advanceId, memberName, amount) => {
-    if (!window.confirm(`Confirm that ${memberName} has repaid ₹${Number(amount).toLocaleString('en-IN')}? This will settle the pending recovery.`)) {
-      return;
-    }
+  const handleSettleAdvance = (advanceId, memberName, amount) => {
+    setSettleConfirm({ advanceId, memberName, amount });
+  };
+
+  const executeSettleAdvance = async () => {
+    if (!settleConfirm) return;
+    const { advanceId, memberName, amount } = settleConfirm;
     try {
       setLoading(true);
       const res = await api.post('/admin/pending-dues/recover', {
@@ -157,10 +162,12 @@ export default function ReportsPage() {
         notes: 'Repaid by subscriber',
       });
       if (res.data?.success) {
+        setSettleConfirm(null);
         setAdvanceSuccess(`Successfully recorded repayment of ₹${Number(amount).toLocaleString('en-IN')} from ${memberName}.`);
         await loadReports(true);
       }
     } catch (err) {
+      setSettleConfirm(null);
       setError(getFriendlyErrorMessage(err, 'Failed to mark advance as settled.'));
     } finally {
       setLoading(false);
@@ -1328,7 +1335,7 @@ export default function ReportsPage() {
                               )}
                             </div>
                             <div className="text-[11px] text-slate-400 font-mono">
-                              {m.member_phone || m.phone} · {m.member_code}
+                              {m.member_phone || m.phone || '—'}
                             </div>
                           </td>
 
@@ -1896,6 +1903,18 @@ export default function ReportsPage() {
         description="Enter a custom file name before downloading your CSV report."
         onClose={() => setIsExportModalOpen(false)}
         onExport={(fileName) => handleExportCSV(fileName)}
+      />
+
+      <ConfirmModal
+        isOpen={Boolean(settleConfirm)}
+        onClose={() => !loading && setSettleConfirm(null)}
+        onConfirm={executeSettleAdvance}
+        isLoading={loading}
+        title="Confirm Advance Settlement?"
+        message={`Confirm that ${settleConfirm?.memberName || 'subscriber'} has repaid ₹${Number(settleConfirm?.amount || 0).toLocaleString('en-IN')}? This will settle the pending recovery.`}
+        confirmLabel="Confirm Repayment"
+        variant="success"
+        icon={CheckCircle2}
       />
     </div>
   );

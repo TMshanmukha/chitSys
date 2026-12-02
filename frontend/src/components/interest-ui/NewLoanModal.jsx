@@ -13,13 +13,12 @@ import {
   ChevronUp,
   MessageCircle,
   Share2,
-  Camera,
-  Image as ImageIcon,
-  Trash2,
   Printer,
   Receipt,
 } from 'lucide-react';
 import ModalPortal from '../ModalPortal';
+import UserAvatar from '../UserAvatar';
+import PhotoPickerField from '../PhotoPickerField';
 import { formatDate } from '../../utils/dateUtils';
 
 export default function NewLoanModal({ isOpen, onClose, onCreated, onSuccess, initialCustomerId, initialCustomer }) {
@@ -53,6 +52,8 @@ export default function NewLoanModal({ isOpen, onClose, onCreated, onSuccess, in
   const [newCustPhone, setNewCustPhone] = useState('');
   const [newCustAddress, setNewCustAddress] = useState('');
   const [newCustPhoto, setNewCustPhoto] = useState('');
+  const [newCustGender, setNewCustGender] = useState('');
+  const [uploadingCustPhoto, setUploadingCustPhoto] = useState(false);
   const [savingCust, setSavingCust] = useState(false);
 
   // Collapsible Advanced
@@ -220,21 +221,6 @@ export default function NewLoanModal({ isOpen, onClose, onCreated, onSuccess, in
     }
   };
 
-  const handleNewCustPhotoUpload = (e) => {
-    const file = e.target.files?.[0];
-    if (file) {
-      if (file.size > 5 * 1024 * 1024) {
-        setError('Image size should be less than 5MB');
-        return;
-      }
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        setNewCustPhoto(reader.result);
-      };
-      reader.readAsDataURL(file);
-    }
-  };
-
   // Live Summary Calculation Engine
   const liveSummary = useMemo(() => {
     const P = parseFloat(amountGiven) || 0;
@@ -256,8 +242,6 @@ export default function NewLoanModal({ isOpen, onClose, onCreated, onSuccess, in
       };
     }
 
-    // Daily Installments:
-    // Interest % is calculated on the duration in months (N / 30)
     const durationInMonths = N / 30;
     const totalInterest = Math.round(P * (rateVal / 100) * durationInMonths);
     const totalPayable = P + totalInterest;
@@ -276,7 +260,7 @@ export default function NewLoanModal({ isOpen, onClose, onCreated, onSuccess, in
   // Handle Quick Add Customer
   const handleQuickAddCustomer = async (e) => {
     e.preventDefault();
-    if (!newCustName || !newCustPhone) return;
+    if (!newCustName || !newCustPhone || uploadingCustPhoto) return;
     try {
       setSavingCust(true);
       const res = await api.post('/interest/customers', {
@@ -284,6 +268,7 @@ export default function NewLoanModal({ isOpen, onClose, onCreated, onSuccess, in
         phone: newCustPhone,
         address: newCustAddress || 'Local Area',
         photo_url: newCustPhoto || null,
+        gender: newCustGender || null,
       });
       if (res.data?.success) {
         const created = res.data.data;
@@ -294,6 +279,7 @@ export default function NewLoanModal({ isOpen, onClose, onCreated, onSuccess, in
         setNewCustPhone('');
         setNewCustAddress('');
         setNewCustPhoto('');
+        setNewCustGender('');
       }
     } catch (err) {
       setError(err.response?.data?.message || 'Failed to add customer');
@@ -591,56 +577,19 @@ export default function NewLoanModal({ isOpen, onClose, onCreated, onSuccess, in
                       Quick Register Customer
                     </span>
 
-                    {/* Customer Photo Upload (Gallery / Camera) */}
-                    <div className="flex items-center gap-3 p-2 rounded-xl bg-white dark:bg-slate-900 border border-indigo-200 dark:border-indigo-900">
-                      <div className="w-10 h-10 rounded-xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center overflow-hidden shrink-0 border border-slate-200 dark:border-slate-700">
-                        {newCustPhoto ? (
-                          <img src={newCustPhoto} alt="Customer" className="w-full h-full object-cover" />
-                        ) : (
-                          <Camera className="w-4 h-4 text-slate-400" />
-                        )}
-                      </div>
-                      <div className="flex-1 space-y-0.5">
-                        <span className="text-[10px] font-semibold text-slate-700 dark:text-slate-300 block">
-                          Customer Photo
-                        </span>
-                        <div className="flex items-center gap-1.5">
-                          <label className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 text-[10px] font-bold cursor-pointer hover:bg-indigo-100">
-                            <ImageIcon className="w-3 h-3" />
-                            <span>Gallery</span>
-                            <input
-                              type="file"
-                              accept="image/*"
-                              onChange={handleNewCustPhotoUpload}
-                              className="hidden"
-                            />
-                          </label>
-
-                          <label className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 text-[10px] font-bold cursor-pointer hover:bg-emerald-100">
-                            <Camera className="w-3 h-3" />
-                            <span>Camera</span>
-                            <input
-                              type="file"
-                              accept="image/*"
-                              capture="environment"
-                              onChange={handleNewCustPhotoUpload}
-                              className="hidden"
-                            />
-                          </label>
-
-                          {newCustPhoto && (
-                            <button
-                              type="button"
-                              onClick={() => setNewCustPhoto('')}
-                              className="p-0.5 rounded text-rose-500 hover:bg-rose-50 text-[10px] font-bold"
-                              title="Remove"
-                            >
-                              <Trash2 className="w-3 h-3" />
-                            </button>
-                          )}
-                        </div>
-                      </div>
-                    </div>
+                    {/* Customer Photo Upload & Gender */}
+                    <PhotoPickerField
+                      compact
+                      label="Customer Photo"
+                      value={newCustPhoto}
+                      name={newCustName}
+                      gender={newCustGender}
+                      folder="chitsys/customers"
+                      onChange={setNewCustPhoto}
+                      onGenderChange={setNewCustGender}
+                      onError={setError}
+                      onUploadingChange={setUploadingCustPhoto}
+                    />
 
                     <input
                       type="text"
@@ -666,7 +615,7 @@ export default function NewLoanModal({ isOpen, onClose, onCreated, onSuccess, in
                     <button
                       type="button"
                       onClick={handleQuickAddCustomer}
-                      disabled={savingCust || !newCustName || !newCustPhone}
+                      disabled={savingCust || uploadingCustPhoto || !newCustName || !newCustPhone}
                       className="w-full py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white font-bold text-xs flex items-center justify-center gap-1.5 font-heading cursor-pointer"
                     >
                       {savingCust ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : 'Save & Select Customer'}
@@ -675,13 +624,13 @@ export default function NewLoanModal({ isOpen, onClose, onCreated, onSuccess, in
                 ) : selectedCustomerObj && !isChangingBorrower ? (
                   <div className="p-3 rounded-2xl bg-indigo-50/70 dark:bg-indigo-950/40 border border-indigo-200/80 dark:border-indigo-800/60 flex items-center justify-between gap-3 shadow-xs">
                     <div className="flex items-center gap-3 min-w-0">
-                      <div className="w-10 h-10 rounded-xl bg-indigo-600 text-white font-bold text-sm flex items-center justify-center shrink-0 shadow-sm overflow-hidden">
-                        {selectedCustomerObj.photo_url ? (
-                          <img src={selectedCustomerObj.photo_url} alt="" className="w-full h-full object-cover" />
-                        ) : (
-                          (selectedCustomerObj.full_name || 'C').charAt(0).toUpperCase()
-                        )}
-                      </div>
+                      <UserAvatar
+                        photoUrl={selectedCustomerObj.photo_url || selectedCustomerObj.customer_photo}
+                        name={selectedCustomerObj.full_name}
+                        gender={selectedCustomerObj.gender || selectedCustomerObj.customer_gender}
+                        sizeClass="w-10 h-10"
+                        roundedClass="rounded-xl"
+                      />
                       <div className="min-w-0">
                         <div className="flex items-center gap-2 flex-wrap">
                           <span className="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-white truncate">
@@ -693,8 +642,7 @@ export default function NewLoanModal({ isOpen, onClose, onCreated, onSuccess, in
                         </div>
                         <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
                           {selectedCustomerObj.phone ? `📞 ${selectedCustomerObj.phone}` : ''}
-                          {selectedCustomerObj.customer_code ? ` · ${selectedCustomerObj.customer_code}` : ''}
-                          {selectedCustomerObj.city ? ` · ${selectedCustomerObj.city}` : ''}
+                          {selectedCustomerObj.city ? `${selectedCustomerObj.phone ? ' · ' : ''}${selectedCustomerObj.city}` : ''}
                         </p>
                       </div>
                     </div>
@@ -876,7 +824,7 @@ export default function NewLoanModal({ isOpen, onClose, onCreated, onSuccess, in
                     const isAgent = r === 'COLLECTION_AGENT' || r === 'AGENT';
                     return (
                       <option key={a.id} value={a.id}>
-                        {a.full_name} {a.phone ? `(${a.phone})` : ''} - {isAgent ? 'Agent' : 'Staff'}
+                        {a.full_name}{a.phone ? ` · ${a.phone}` : ''} · {isAgent ? 'Agent' : 'Staff'}
                       </option>
                     );
                   })}

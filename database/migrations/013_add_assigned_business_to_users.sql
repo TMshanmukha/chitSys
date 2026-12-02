@@ -3,7 +3,7 @@
 -- Collection Agents belong strictly to either 'CHITFUND' or 'INTEREST'
 
 ALTER TABLE `users` 
-ADD COLUMN `assigned_business` ENUM('CHITFUND', 'INTEREST', 'ALL') NOT NULL DEFAULT 'CHITFUND'
+ADD COLUMN IF NOT EXISTS `assigned_business` ENUM('CHITFUND', 'INTEREST', 'ALL') NOT NULL DEFAULT 'CHITFUND'
 AFTER `role`;
 
 -- Set administrators to have global access across all business portals

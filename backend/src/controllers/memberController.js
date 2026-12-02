@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { recordAuditLog } from '../services/authService.js';
 import { broadcastSync } from '../services/realtimeService.js';
 import { ensureAdvanceTables, calculateMemberDaysSchedule } from '../services/advanceEngine.js';
+import { normalizeGender, sanitizePhotoUrl } from '../utils/profileUtils.js';
 
 const memberSchema = z.object({
   member_code: z.string().optional(),
@@ -12,6 +13,8 @@ const memberSchema = z.object({
   address: z.string().optional().nullable(),
   kyc_type: z.string().optional().nullable(),
   kyc_number: z.string().optional().nullable(),
+  photo_url: z.string().optional().nullable(),
+  gender: z.string().optional().nullable(),
 });
 
 export async function listMembers(req, res, next) {
@@ -20,7 +23,7 @@ export async function listMembers(req, res, next) {
     let query = `
       SELECT 
         m.id, m.member_code, m.full_name, m.phone, m.alternate_phone,
-        m.address, m.kyc_type, m.kyc_number, m.is_active, m.created_at,
+        m.address, m.kyc_type, m.kyc_number, m.photo_url, m.gender, m.is_active, m.created_at,
         COUNT(DISTINCT gm.id) as total_groups,
         COALESCE(SUM(c.amount), 0) as total_paid,
         COUNT(DISTINCT a.id) as auctions_won_count
@@ -74,9 +77,12 @@ export async function createMember(req, res, next) {
       });
     }
 
+    const cleanPhotoUrl = sanitizePhotoUrl(validated.photo_url) ?? null;
+    const cleanGender = normalizeGender(validated.gender) ?? null;
+
     const [insertResult] = await pool.execute(
-      `INSERT INTO members (member_code, full_name, phone, alternate_phone, address, kyc_type, kyc_number, created_by)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO members (member_code, full_name, phone, alternate_phone, address, kyc_type, kyc_number, photo_url, gender, created_by)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         memberCode,
         validated.full_name,
@@ -85,6 +91,8 @@ export async function createMember(req, res, next) {
         validated.address || null,
         validated.kyc_type || 'Aadhaar',
         validated.kyc_number || null,
+        cleanPhotoUrl,
+        cleanGender,
         req.user.id,
       ]
     );
@@ -108,12 +116,20 @@ export async function createMember(req, res, next) {
       message: 'Member registered successfully.',
       memberId: insertResult.insertId,
       memberCode,
+      photo_url: cleanPhotoUrl,
+      gender: cleanGender,
     });
   } catch (error) {
     if (error instanceof z.ZodError) {
       return res.status(400).json({
         success: false,
         message: error.errors[0]?.message || 'Invalid member data',
+      });
+    }
+    if (error?.statusCode) {
+      return res.status(error.statusCode).json({
+        success: false,
+        message: error.message,
       });
     }
     next(error);
@@ -400,7 +416,7 @@ export async function getMemberPassbook(req, res, next) {
 export async function updateMember(req, res, next) {
   try {
     const { id } = req.params;
-    const { full_name, phone, alternate_phone, address, kyc_type, kyc_number, is_active } = req.body;
+    const { full_name, phone, alternate_phone, address, kyc_type, kyc_number, photo_url, gender, is_active } = req.body;
 
     const [existing] = await pool.execute('SELECT * FROM members WHERE id = ? LIMIT 1', [id]);
     if (existing.length === 0) {
@@ -428,6 +444,10 @@ export async function updateMember(req, res, next) {
     const updatedAddress = address !== undefined ? (address ? String(address).trim() : null) : current.address;
     const updatedKycType = kyc_type || current.kyc_type || 'Aadhaar';
     const updatedKycNumber = kyc_number !== undefined ? (kyc_number ? String(kyc_number).trim() : null) : current.kyc_number;
+    const parsedPhotoUrl = sanitizePhotoUrl(photo_url);
+    const updatedPhotoUrl = parsedPhotoUrl !== undefined ? parsedPhotoUrl : (current.photo_url ?? null);
+    const parsedGender = normalizeGender(gender);
+    const updatedGender = parsedGender !== undefined ? parsedGender : (current.gender ?? null);
     const updatedActive = is_active !== undefined ? (is_active ? 1 : 0) : current.is_active;
 
     await pool.execute(
@@ -438,6 +458,8 @@ export async function updateMember(req, res, next) {
            address = ?,
            kyc_type = ?,
            kyc_number = ?,
+           photo_url = ?,
+           gender = ?,
            is_active = ?,
            updated_at = CURRENT_TIMESTAMP
        WHERE id = ?`,
@@ -448,6 +470,8 @@ export async function updateMember(req, res, next) {
         updatedAddress,
         updatedKycType,
         updatedKycNumber,
+        updatedPhotoUrl,
+        updatedGender,
         updatedActive,
         id,
       ]
@@ -505,10 +529,18 @@ export async function updateMember(req, res, next) {
         address: updatedAddress,
         kyc_type: updatedKycType,
         kyc_number: updatedKycNumber,
+        photo_url: updatedPhotoUrl,
+        gender: updatedGender,
         is_active: updatedActive,
       },
     });
   } catch (error) {
+    if (error?.statusCode) {
+      return res.status(error.statusCode).json({
+        success: false,
+        message: error.message,
+      });
+    }
     next(error);
   }
 }

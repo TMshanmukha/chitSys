@@ -29,6 +29,11 @@
     color: #1e293b;
     min-height: 100vh;
     transition: color 0.2s ease;
+    /* Safe-area insets for mobile notched devices and iPhone Dynamic Island */
+    padding-top: env(safe-area-inset-top, 0px);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+    padding-left: env(safe-area-inset-left, 0px);
+    padding-right: env(safe-area-inset-right, 0px);
   }
 
   /* Main Headings (h1, h2, h3): Weight 700 or 800 (Bold / Extra-Bold) with tight letter-spacing (-0.02em) */

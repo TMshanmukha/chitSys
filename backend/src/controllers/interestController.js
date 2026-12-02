@@ -3,6 +3,7 @@ import { logger } from '../utils/logger.js';
 import { calculateLoanSchedule, allocatePayment, roundMoney } from '../services/interestCalculationEngine.js';
 import { getTodayIST } from '../utils/dateUtils.js';
 import { broadcastSync } from '../services/realtimeService.js';
+import { normalizeGender, sanitizePhotoUrl } from '../utils/profileUtils.js';
 
 /**
  * ============================================================================
@@ -208,8 +209,13 @@ export async function previewSchemeCalculation(req, res) {
  */
 export async function getCustomers(req, res) {
   try {
-    const { search, status, page = 1, limit = 50 } = req.query;
-    const offset = (parseInt(page, 10) - 1) * parseInt(limit, 10);
+    const { search, status } = req.query;
+    const safePage = Math.max(1, parseInt(req.query.page, 10) || 1);
+    const safeLimit = Math.min(200, Math.max(1, parseInt(req.query.limit, 10) || 50));
+    const offset = (safePage - 1) * safeLimit;
+    const interestRole = String(req.interestUser?.role || '').toUpperCase();
+    const isRestrictedAgent = interestRole === 'AGENT';
+    const maskSensitiveKyc = interestRole === 'AGENT' || interestRole === 'VIEWER';
 
     let query = `
       SELECT c.*, 
@@ -223,6 +229,13 @@ export async function getCustomers(req, res) {
     `;
     const whereConditions = [];
     const params = [];
+
+    if (isRestrictedAgent) {
+      whereConditions.push(
+        `(EXISTS (SELECT 1 FROM interest_loans l2 WHERE l2.customer_id = c.id AND l2.assigned_agent_id = ?) OR EXISTS (SELECT 1 FROM interest_agent_assignments iaa WHERE iaa.customer_id = c.id AND iaa.agent_id = ? AND iaa.status = 'ACTIVE'))`
+      );
+      params.push(req.user.id, req.user.id);
+    }
 
     if (search && search.trim()) {
       whereConditions.push('(c.full_name LIKE ? OR c.phone LIKE ? OR c.customer_code LIKE ?)');
@@ -240,9 +253,12 @@ export async function getCustomers(req, res) {
     }
 
     query += ' GROUP BY c.id ORDER BY c.id DESC LIMIT ? OFFSET ?';
-    params.push(parseInt(limit, 10), offset);
+    params.push(safeLimit, offset);
 
-    const [customers] = await pool.query(query, params);
+    const [rawCustomers] = await pool.query(query, params);
+    const customers = maskSensitiveKyc
+      ? rawCustomers.map(({ aadhaar_number, pan_number, ...rest }) => rest)
+      : rawCustomers;
 
     // Get total count
     let countQuery = 'SELECT COUNT(*) as total FROM interest_customers c';
@@ -258,8 +274,8 @@ export async function getCustomers(req, res) {
       data: customers,
       pagination: {
         totalItems: countResult.total,
-        currentPage: parseInt(page, 10),
-        pageSize: parseInt(limit, 10),
+        currentPage: safePage,
+        pageSize: safeLimit,
       },
     });
   } catch (error) {
@@ -272,10 +288,33 @@ export async function getCustomerById(req, res) {
   try {
     const { id } = req.params;
     const todayStr = getTodayIST();
-    const [[customer]] = await pool.query('SELECT * FROM interest_customers WHERE id = ?', [id]);
-    if (!customer) {
+    const interestRole = String(req.interestUser?.role || '').toUpperCase();
+    const isRestrictedAgent = interestRole === 'AGENT';
+    const maskSensitiveKyc = interestRole === 'AGENT' || interestRole === 'VIEWER';
+
+    if (isRestrictedAgent) {
+      const [[assignedRow]] = await pool.query(
+        `SELECT 1 as ok FROM interest_loans l
+         WHERE l.customer_id = ?
+           AND (l.assigned_agent_id = ? OR EXISTS (SELECT 1 FROM interest_agent_assignments iaa WHERE iaa.loan_id = l.id AND iaa.agent_id = ? AND iaa.status = 'ACTIVE'))
+         LIMIT 1`,
+        [id, req.user.id, req.user.id]
+      );
+      if (!assignedRow) {
+        return res.status(403).json({
+          success: false,
+          message: 'Access denied: This customer is not assigned to your route.',
+        });
+      }
+    }
+
+    const [[rawCustomer]] = await pool.query('SELECT * FROM interest_customers WHERE id = ?', [id]);
+    if (!rawCustomer) {
       return res.status(404).json({ success: false, message: 'Customer not found' });
     }
+    const customer = maskSensitiveKyc
+      ? (({ aadhaar_number, pan_number, ...rest }) => rest)(rawCustomer)
+      : rawCustomer;
 
     const [loans] = await pool.query(`
       SELECT l.*, 
@@ -363,11 +402,15 @@ export async function createCustomer(req, res) {
       guarantor_address,
       notes,
       photo_url,
+      gender,
     } = req.body;
 
     if (!full_name || !phone) {
       return res.status(400).json({ success: false, message: 'Full name and phone number are required' });
     }
+
+    const cleanPhotoUrl = sanitizePhotoUrl(photo_url) ?? null;
+    const cleanGender = normalizeGender(gender) ?? null;
 
     const cleanPhone = String(phone).trim();
     // Restrict duplicate phone numbers
@@ -390,12 +433,12 @@ export async function createCustomer(req, res) {
     const [result] = await pool.query(`
       INSERT INTO interest_customers (
         customer_code, full_name, phone, alternate_phone, email, address, city, pincode,
-        aadhaar_number, pan_number, photo_url, nominee_name, nominee_phone, nominee_relation,
+        aadhaar_number, pan_number, photo_url, gender, nominee_name, nominee_phone, nominee_relation,
         guarantor_name, guarantor_phone, guarantor_address, notes, created_by
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `, [
       customer_code, full_name, phone, alternate_phone || null, email || null, address || null,
-      city || null, pincode || null, aadhaar_number || null, pan_number || null, photo_url || null,
+      city || null, pincode || null, aadhaar_number || null, pan_number || null, cleanPhotoUrl, cleanGender,
       nominee_name || null, nominee_phone || null, nominee_relation || null,
       guarantor_name || null, guarantor_phone || null, guarantor_address || null,
       notes || null, req.user?.id || null
@@ -405,17 +448,18 @@ export async function createCustomer(req, res) {
       business: 'interest',
       entity: 'customers',
       action: 'CREATE',
-      data: { id: result.insertId, customer_code, full_name },
+      data: { id: result.insertId, customer_code, full_name, photo_url: cleanPhotoUrl, gender: cleanGender },
     });
 
     res.status(201).json({
       success: true,
       message: 'Customer registered successfully',
-      data: { id: result.insertId, customer_code, full_name },
+      data: { id: result.insertId, customer_code, full_name, photo_url: cleanPhotoUrl, gender: cleanGender },
     });
   } catch (error) {
     logger.error('Failed to create customer', error);
-    res.status(500).json({ success: false, message: 'Failed to register customer' });
+    const status = error.statusCode || 500;
+    res.status(status).json({ success: false, message: error.message || 'Failed to register customer' });
   }
 }
 
@@ -440,8 +484,12 @@ export async function updateCustomer(req, res) {
       guarantor_address,
       notes,
       photo_url,
+      gender,
       status,
     } = req.body;
+
+    const cleanPhotoUrl = sanitizePhotoUrl(photo_url);
+    const cleanGender = normalizeGender(gender);
 
     const [[existing]] = await pool.query('SELECT * FROM interest_customers WHERE id = ? LIMIT 1', [id]);
     if (!existing) {
@@ -473,7 +521,8 @@ export async function updateCustomer(req, res) {
         pincode = ?,
         aadhaar_number = ?,
         pan_number = ?,
-        photo_url = COALESCE(?, photo_url),
+        photo_url = ?,
+        gender = ?,
         nominee_name = ?,
         nominee_phone = ?,
         nominee_relation = ?,
@@ -494,7 +543,8 @@ export async function updateCustomer(req, res) {
         pincode !== undefined ? (pincode?.trim() || null) : existing.pincode,
         aadhaar_number !== undefined ? (aadhaar_number?.trim() || null) : existing.aadhaar_number,
         pan_number !== undefined ? (pan_number?.trim() || null) : existing.pan_number,
-        photo_url !== undefined ? (photo_url || null) : existing.photo_url,
+        cleanPhotoUrl !== undefined ? cleanPhotoUrl : existing.photo_url,
+        cleanGender !== undefined ? cleanGender : (existing.gender ?? null),
         nominee_name !== undefined ? (nominee_name?.trim() || null) : existing.nominee_name,
         nominee_phone !== undefined ? (nominee_phone?.trim() || null) : existing.nominee_phone,
         nominee_relation !== undefined ? (nominee_relation?.trim() || null) : existing.nominee_relation,
@@ -513,7 +563,14 @@ export async function updateCustomer(req, res) {
       business: 'interest',
       entity: 'customers',
       action: 'UPDATE',
-      data: updated,
+      data: {
+        id: updated.id,
+        customer_code: updated.customer_code,
+        full_name: updated.full_name,
+        photo_url: updated.photo_url,
+        gender: updated.gender,
+        status: updated.status,
+      },
     });
 
     res.json({
@@ -534,11 +591,15 @@ export async function updateCustomer(req, res) {
  */
 export async function getLoans(req, res) {
   try {
-    const { status, customer_id, agent_id, search, page = 1, limit = 50 } = req.query;
-    const offset = (parseInt(page, 10) - 1) * parseInt(limit, 10);
+    const { status, customer_id, agent_id, search } = req.query;
+    const safePage = Math.max(1, parseInt(req.query.page, 10) || 1);
+    const safeLimit = Math.min(200, Math.max(1, parseInt(req.query.limit, 10) || 50));
+    const offset = (safePage - 1) * safeLimit;
+    const isRestrictedAgent = String(req.interestUser?.role || '').toUpperCase() === 'AGENT';
 
     let query = `
       SELECT l.*, c.full_name as customer_name, c.phone as customer_phone, c.customer_code,
+             c.photo_url as customer_photo, c.gender as customer_gender,
              COALESCE(s.scheme_name, 'Daily Micro-Finance (100 Days)') as scheme_name,
              COALESCE(s.scheme_code, 'DMF-100D') as scheme_code,
              u.full_name as agent_name
@@ -550,6 +611,16 @@ export async function getLoans(req, res) {
     const whereConditions = [];
     const params = [];
 
+    if (isRestrictedAgent) {
+      whereConditions.push(
+        `(l.assigned_agent_id = ? OR EXISTS (SELECT 1 FROM interest_agent_assignments iaa WHERE iaa.loan_id = l.id AND iaa.agent_id = ? AND iaa.status = 'ACTIVE'))`
+      );
+      params.push(req.user.id, req.user.id);
+    } else if (agent_id) {
+      whereConditions.push('l.assigned_agent_id = ?');
+      params.push(agent_id);
+    }
+
     if (status && status !== 'ALL') {
       whereConditions.push('l.loan_status = ?');
       params.push(status);
@@ -557,10 +628,6 @@ export async function getLoans(req, res) {
     if (customer_id) {
       whereConditions.push('l.customer_id = ?');
       params.push(customer_id);
-    }
-    if (agent_id) {
-      whereConditions.push('l.assigned_agent_id = ?');
-      params.push(agent_id);
     }
     if (search && search.trim()) {
       whereConditions.push('(l.loan_account_number LIKE ? OR c.full_name LIKE ? OR c.phone LIKE ?)');
@@ -573,7 +640,7 @@ export async function getLoans(req, res) {
     }
 
     query += ' ORDER BY l.id DESC LIMIT ? OFFSET ?';
-    params.push(parseInt(limit, 10), offset);
+    params.push(safeLimit, offset);
 
     const [loans] = await pool.query(query, params);
 
@@ -595,8 +662,8 @@ export async function getLoans(req, res) {
       data: loans,
       pagination: {
         totalItems: countResult.total,
-        currentPage: parseInt(page, 10),
-        pageSize: parseInt(limit, 10),
+        currentPage: safePage,
+        pageSize: safeLimit,
       },
     });
   } catch (error) {
@@ -610,6 +677,7 @@ export async function getLoanById(req, res) {
     const { id } = req.params;
     const [[loan]] = await pool.query(`
       SELECT l.*, c.full_name as customer_name, c.phone as customer_phone, c.customer_code,
+             c.photo_url as customer_photo, c.gender as customer_gender,
              c.address as customer_address, 
              COALESCE(s.scheme_name, 'Daily Micro-Finance (100 Days)') as scheme_name, 
              COALESCE(s.scheme_code, 'DMF-100D') as scheme_code, 
@@ -623,6 +691,19 @@ export async function getLoanById(req, res) {
 
     if (!loan) {
       return res.status(404).json({ success: false, message: 'Loan account not found' });
+    }
+
+    if (String(req.interestUser?.role || '').toUpperCase() === 'AGENT') {
+      const [[assigned]] = await pool.query(
+        `SELECT 1 as ok FROM interest_agent_assignments WHERE loan_id = ? AND agent_id = ? AND status = 'ACTIVE' LIMIT 1`,
+        [id, req.user.id]
+      );
+      if (Number(loan.assigned_agent_id) !== Number(req.user.id) && !assigned) {
+        return res.status(403).json({
+          success: false,
+          message: 'Access denied: You are not assigned to view this loan account.',
+        });
+      }
     }
 
     const [schedules] = await pool.query(`
@@ -854,7 +935,7 @@ export async function getAgentAssignedCustomers(req, res) {
 
     const [rows] = await pool.query(`
       SELECT l.*, c.full_name as customer_name, c.phone as customer_phone, c.address as customer_address,
-             c.customer_code, c.photo_url as customer_photo, s.scheme_name, s.scheme_code,
+             c.customer_code, c.photo_url as customer_photo, c.gender as customer_gender, s.scheme_name, s.scheme_code,
              (
                SELECT COALESCE(SUM(total_due - total_paid), 0)
                FROM interest_loan_schedules
@@ -910,11 +991,13 @@ export async function getAgentAssignedCustomers(req, res) {
       FROM interest_loans l
       JOIN interest_customers c ON l.customer_id = c.id
       LEFT JOIN interest_schemes s ON l.scheme_id = s.id
-      WHERE (l.assigned_agent_id = ? OR l.assigned_agent_id IS NULL OR ? IN (
-        SELECT id FROM users WHERE role IN ('SUPER_ADMIN', 'ADMIN') AND id = ?
-      )) AND l.loan_status = 'ACTIVE'
+      WHERE (
+        l.assigned_agent_id = ?
+        OR EXISTS (SELECT 1 FROM interest_agent_assignments iaa WHERE iaa.loan_id = l.id AND iaa.agent_id = ? AND iaa.status = 'ACTIVE')
+        OR (? IN ('OWNER', 'MANAGER') OR ? = 'SUPER_ADMIN')
+      ) AND l.loan_status = 'ACTIVE'
       ORDER BY current_due_amount DESC, l.id DESC
-    `, [todayStr, todayStr, todayStr, todayStr, agentId, agentId, agentId]);
+    `, [todayStr, todayStr, todayStr, todayStr, agentId, agentId, String(req.interestUser?.role || '').toUpperCase(), req.user?.role || '']);
 
     res.json({ success: true, data: rows });
   } catch (error) {
@@ -944,7 +1027,7 @@ export async function recordCollection(req, res) {
       return res.status(400).json({ success: false, message: 'Valid loan ID and positive payment amount required' });
     }
 
-    // Fetch Loan & Scheme
+    // Fetch & lock Loan row to prevent concurrent over-collection or collecting closed loans
     const [[loan]] = await connection.query(`
       SELECT l.*, s.allocation_priority, c.full_name as customer_name, c.phone as customer_phone,
              c.customer_code, COALESCE(s.scheme_name, 'Daily Micro-Finance (100 Days)') as scheme_name
@@ -952,11 +1035,31 @@ export async function recordCollection(req, res) {
       LEFT JOIN interest_schemes s ON l.scheme_id = s.id
       JOIN interest_customers c ON l.customer_id = c.id
       WHERE l.id = ?
+      FOR UPDATE
     `, [loan_id]);
 
     if (!loan) {
       await connection.rollback();
       return res.status(404).json({ success: false, message: 'Loan account not found' });
+    }
+
+    if (['CLOSED', 'WRITTEN_OFF', 'CANCELLED'].includes(String(loan.loan_status || '').toUpperCase())) {
+      await connection.rollback();
+      return res.status(400).json({ success: false, message: 'Cannot collect on a closed or inactive loan account.' });
+    }
+
+    if (String(req.interestUser?.role || '').toUpperCase() === 'AGENT') {
+      const [[assigned]] = await connection.query(
+        `SELECT 1 as ok FROM interest_agent_assignments WHERE loan_id = ? AND agent_id = ? AND status = 'ACTIVE' LIMIT 1`,
+        [loan_id, req.user.id]
+      );
+      if (Number(loan.assigned_agent_id) !== Number(req.user.id) && !assigned) {
+        await connection.rollback();
+        return res.status(403).json({
+          success: false,
+          message: 'Access denied: You are not assigned to collect on this loan account.',
+        });
+      }
     }
 
     // Fetch pending schedules in chronological order
@@ -1175,7 +1278,10 @@ export async function getCollectionReport(req, res) {
       query += ' AND c.payment_method = ?';
       params.push(payment_method);
     }
-    if (agent_id) {
+    if (String(req.interestUser?.role || '').toUpperCase() === 'AGENT') {
+      query += ' AND c.collected_by_user_id = ?';
+      params.push(req.user.id);
+    } else if (agent_id) {
       query += ' AND c.collected_by_user_id = ?';
       params.push(agent_id);
     }

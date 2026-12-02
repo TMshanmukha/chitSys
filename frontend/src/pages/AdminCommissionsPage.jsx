@@ -45,6 +45,8 @@ import Pagination from '../components/Pagination';
 import ShowMoreText from '../components/ShowMoreText';
 import { smoothScrollTo } from '../utils/scrollHelper';
 import ExportCsvModal from '../components/ExportCsvModal';
+import ConfirmModal from '../components/ConfirmModal';
+import Toast from '../components/Toast';
 
 export default function AdminCommissionsPage() {
   const [loading, setLoading] = useState(true);
@@ -52,6 +54,8 @@ export default function AdminCommissionsPage() {
   const [error, setError] = useState('');
   const [copiedKey, setCopiedKey] = useState('');
   const [exportModalConfig, setExportModalConfig] = useState(null);
+  const [recoverConfirmAdv, setRecoverConfirmAdv] = useState(null);
+  const [toast, setToast] = useState(null);
 
   // Main Data from Database
   const [data, setData] = useState({
@@ -225,10 +229,13 @@ export default function AdminCommissionsPage() {
     setTimeout(() => setCopiedKey(''), 2000);
   };
 
-  const handleRecoverAdvance = async (adv) => {
-    if (!window.confirm(`Confirm recovery of ₹${Number(adv.advance_amount || 0).toLocaleString('en-IN')} for member ${adv.member_name} (${adv.group_name})?`)) {
-      return;
-    }
+  const handleRecoverAdvance = (adv) => {
+    setRecoverConfirmAdv(adv);
+  };
+
+  const executeConfirmedRecovery = async () => {
+    const adv = recoverConfirmAdv;
+    if (!adv) return;
     try {
       setRecoveringId(adv.id);
       const res = await api.post('/admin/pending-dues/recover', {
@@ -239,10 +246,23 @@ export default function AdminCommissionsPage() {
         notes: 'Repaid by subscriber and confirmed on Profile Ledger',
       });
       if (res.data?.success) {
+        setRecoverConfirmAdv(null);
+        setToast({
+          title: 'Advance Recovered',
+          message: `Recorded repayment of ₹${Number(adv.advance_amount || 0).toLocaleString('en-IN')} from ${adv.member_name}.`,
+          type: 'success',
+        });
         await loadData(true);
       }
     } catch (err) {
-      alert(getFriendlyErrorMessage(err, 'Failed to mark advance as recovered.'));
+      setRecoverConfirmAdv(null);
+      const msg = getFriendlyErrorMessage(err, 'Failed to mark advance as recovered.');
+      setError(msg);
+      setToast({
+        title: 'Recovery Failed',
+        message: msg,
+        type: 'error',
+      });
     } finally {
       setRecoveringId(null);
     }
@@ -511,9 +531,6 @@ export default function AdminCommissionsPage() {
                 <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-400/30">
                   <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
                   Active · Full Authority
-                </span>
-                <span className="text-xs text-slate-400 font-mono">
-                  ID: #{user.id || 1}
                 </span>
               </div>
 
@@ -1111,13 +1128,6 @@ export default function AdminCommissionsPage() {
                 </div>
 
                 <div className="py-2.5 flex items-center justify-between">
-                  <span className="text-slate-500 dark:text-slate-400">System User ID</span>
-                  <span className="font-mono text-slate-700 dark:text-slate-300">
-                    #{user.id || 1}
-                  </span>
-                </div>
-
-                <div className="py-2.5 flex items-center justify-between">
                   <span className="text-slate-500 dark:text-slate-400">Authority Level</span>
                   <span className="font-semibold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
                     <ShieldCheck className="w-4 h-4 text-emerald-500" />
@@ -1556,6 +1566,20 @@ export default function AdminCommissionsPage() {
           }}
         />
       )}
+
+      {toast && <Toast {...toast} onClose={() => setToast(null)} />}
+
+      <ConfirmModal
+        isOpen={Boolean(recoverConfirmAdv)}
+        onClose={() => !recoveringId && setRecoverConfirmAdv(null)}
+        onConfirm={executeConfirmedRecovery}
+        isLoading={Boolean(recoveringId)}
+        title="Confirm Advance Recovery?"
+        message={`Confirm recovery of ₹${Number(recoverConfirmAdv?.advance_amount || 0).toLocaleString('en-IN')} from ${recoverConfirmAdv?.member_name || 'subscriber'} (${recoverConfirmAdv?.group_name || 'Chit Scheme'})?`}
+        confirmLabel="Confirm Recovery"
+        variant="success"
+        icon={CheckCircle2}
+      />
 
     </div>
   );

@@ -8,12 +8,15 @@ import { broadcastSync } from '../services/realtimeService.js';
 import { createNotification } from './notificationController.js';
 import { isDateHoliday } from './holidayController.js';
 import { ensureAdvanceTables, autoAdjustAdvanceForDate, calculateMemberDaysSchedule, getMemberAdvanceBalance } from '../services/advanceEngine.js';
+import { normalizeGender, sanitizePhotoUrl } from '../utils/profileUtils.js';
 
 const agentSchema = z.object({
   full_name: z.string().min(2, 'Agent full name is required'),
   username: z.string().min(3, 'Username must be at least 3 characters'),
   password: z.string().min(4, 'Password/PIN must be at least 4 characters'),
   phone: z.string().min(10, 'Valid 10-digit phone number is required'),
+  photo_url: z.string().optional().nullable(),
+  gender: z.string().optional().nullable(),
 });
 
 export async function listAgents(req, res, next) {
@@ -22,7 +25,7 @@ export async function listAgents(req, res, next) {
     const todayIST = getTodayIST();
     let query = `
       SELECT 
-        u.id, u.full_name, u.username, u.role, u.assigned_business, u.phone, u.is_active, u.last_login_at, u.created_at,
+        u.id, u.full_name, u.username, u.role, u.assigned_business, u.phone, u.photo_url, u.gender, u.is_active, u.last_login_at, u.created_at,
         COUNT(DISTINCT aga.id) as assigned_groups_count,
         CAST(GROUP_CONCAT(DISTINCT g.group_name SEPARATOR ', ') AS CHAR) as assigned_group_names,
         COALESCE(MAX(colls.today_cash), 0) as today_cash,
@@ -79,7 +82,14 @@ export async function listAgents(req, res, next) {
 export async function createAgent(req, res, next) {
   try {
     const validated = agentSchema.parse(req.body);
-    const targetRole = req.body.role === 'ADMIN' ? 'ADMIN' : 'COLLECTION_AGENT';
+    const wantsAdmin = req.body.role === 'ADMIN';
+    if (wantsAdmin && req.user?.role !== 'SUPER_ADMIN') {
+      return res.status(403).json({
+        success: false,
+        message: 'Only a Super Administrator can create Admin accounts.',
+      });
+    }
+    const targetRole = wantsAdmin ? 'ADMIN' : 'COLLECTION_AGENT';
 
     const [existing] = await pool.execute(
       'SELECT id FROM users WHERE username = ? LIMIT 1',
@@ -96,10 +106,12 @@ export async function createAgent(req, res, next) {
     const passwordHash = await bcrypt.hash(validated.password, 12);
 
     const targetBusiness = targetRole === 'ADMIN' ? 'ALL' : 'CHITFUND';
+    const cleanPhotoUrl = sanitizePhotoUrl(validated.photo_url) ?? null;
+    const cleanGender = normalizeGender(validated.gender) ?? null;
 
     const [insertResult] = await pool.execute(
-      `INSERT INTO users (full_name, username, password_hash, role, assigned_business, phone, is_active, created_by)
-       VALUES (?, ?, ?, ?, ?, ?, 1, ?)`,
+      `INSERT INTO users (full_name, username, password_hash, role, assigned_business, phone, photo_url, gender, is_active, created_by)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?)`,
       [
         validated.full_name.trim(),
         validated.username.toLowerCase().trim(),
@@ -107,6 +119,8 @@ export async function createAgent(req, res, next) {
         targetRole,
         targetBusiness,
         validated.phone.trim(),
+        cleanPhotoUrl,
+        cleanGender,
         req.user.id,
       ]
     );
@@ -145,11 +159,17 @@ export async function createAgent(req, res, next) {
 export async function updateAgent(req, res, next) {
   try {
     const { id } = req.params;
-    const { full_name, username, phone, password, is_active } = req.body;
+    const { full_name, username, phone, password, is_active, photo_url, gender } = req.body;
 
-    const [existing] = await pool.execute('SELECT id, username, role FROM users WHERE id = ? LIMIT 1', [id]);
+    const [existing] = await pool.execute('SELECT id, username, role, assigned_business FROM users WHERE id = ? LIMIT 1', [id]);
     if (existing.length === 0) {
       return res.status(404).json({ success: false, message: 'User account not found.' });
+    }
+    if (String(existing[0].assigned_business || '').toUpperCase() === 'INTEREST') {
+      return res.status(403).json({ success: false, message: 'Access denied: Cannot modify a FinLend-only user from ChitFund portal.' });
+    }
+    if (existing[0].role === 'SUPER_ADMIN' && req.user?.role !== 'SUPER_ADMIN') {
+      return res.status(403).json({ success: false, message: 'Only a Super Administrator can modify this account.' });
     }
 
     // Check username uniqueness if changing
@@ -194,9 +214,22 @@ export async function updateAgent(req, res, next) {
       updates.push('password_hash = ?');
       params.push(hash);
     }
-    if (req.body.assigned_business) {
-      updates.push('assigned_business = ?');
-      params.push(req.body.assigned_business);
+    if (req.body.assigned_business && req.user?.role === 'SUPER_ADMIN') {
+      const nextBiz = String(req.body.assigned_business).toUpperCase().trim();
+      if (['CHITFUND', 'INTEREST', 'ALL'].includes(nextBiz)) {
+        updates.push('assigned_business = ?');
+        params.push(nextBiz);
+      }
+    }
+    const parsedPhotoUrl = sanitizePhotoUrl(photo_url);
+    if (parsedPhotoUrl !== undefined) {
+      updates.push('photo_url = ?');
+      params.push(parsedPhotoUrl);
+    }
+    const parsedGender = normalizeGender(gender);
+    if (parsedGender !== undefined) {
+      updates.push('gender = ?');
+      params.push(parsedGender);
     }
 
     if (updates.length > 0) {
@@ -234,6 +267,17 @@ export async function toggleAgentStatus(req, res, next) {
 
     if (parseInt(id, 10) === req.user.id && !is_active) {
       return res.status(400).json({ success: false, message: 'You cannot deactivate your own active session account.' });
+    }
+
+    const [[targetUser]] = await pool.execute('SELECT id, role, assigned_business FROM users WHERE id = ? LIMIT 1', [id]);
+    if (!targetUser) {
+      return res.status(404).json({ success: false, message: 'User account not found.' });
+    }
+    if (String(targetUser.assigned_business || '').toUpperCase() === 'INTEREST') {
+      return res.status(403).json({ success: false, message: 'Cannot toggle status of a FinLend-only account from ChitFund portal.' });
+    }
+    if (targetUser.role === 'SUPER_ADMIN' && req.user?.role !== 'SUPER_ADMIN') {
+      return res.status(403).json({ success: false, message: 'Only a Super Administrator can modify this account.' });
     }
 
     await pool.execute(

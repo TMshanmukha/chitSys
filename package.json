@@ -8,5 +8,8 @@
   },
   "scripts": {
     "build": "node scripts/build_frontend.js"
+  },
+  "devDependencies": {
+    "puppeteer": "^24.43.1"
   }
 }

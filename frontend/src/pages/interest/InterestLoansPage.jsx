@@ -401,7 +401,7 @@ export default function InterestLoansPage() {
                   <option value="">-- Choose Borrower --</option>
                   {customersList.map((c) => (
                     <option key={c.id} value={c.id}>
-                      {c.full_name}{c.phone ? ` · ${c.phone}` : ''} — {c.customer_code}
+                      {c.full_name}{c.phone ? ` · ${c.phone}` : ''}
                     </option>
                   ))}
                 </select>
@@ -470,7 +470,7 @@ export default function InterestLoansPage() {
                     <option value="">Unassigned (Office / Self)</option>
                     {agentsList.map((a) => (
                       <option key={a.id} value={a.id}>
-                        {a.full_name} ({a.username})
+                        {a.full_name} · @{a.username}
                       </option>
                     ))}
                   </select>

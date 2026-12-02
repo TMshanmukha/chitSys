@@ -1,5 +1,6 @@
 import { logger } from '../utils/logger.js';
 import { env } from '../config/env.js';
+import { isAllowedOrigin } from '../config/cors.js';
 
 /**
  * Maps technical, database, and system errors into clear, polite, human-understandable
@@ -103,13 +104,16 @@ export function errorHandler(err, req, res, next) {
   });
 
   const origin = req.headers?.origin;
-  if (origin && !res.getHeader('Access-Control-Allow-Origin')) {
+  if (origin && isAllowedOrigin(origin) && !res.getHeader('Access-Control-Allow-Origin')) {
     res.setHeader('Access-Control-Allow-Origin', origin);
     res.setHeader('Access-Control-Allow-Credentials', 'true');
   }
 
   const statusCode = err.statusCode || (err.status >= 400 && err.status < 600 ? err.status : 500);
-  const friendlyMessage = toFriendlyMessage(err);
+  const friendlyMessage =
+    env.NODE_ENV === 'production' && statusCode >= 500
+      ? 'An unexpected internal error occurred. Please try again.'
+      : toFriendlyMessage(err);
 
   const response = {
     success: false,

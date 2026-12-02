@@ -93,15 +93,26 @@ export async function recordCollection(req, res, next) {
     const recordingAgentId =
       req.user.role === 'COLLECTION_AGENT' ? req.user.id : (validated.agent_id || req.user.id);
 
-    // 1. Fetch Chit Group details to verify frequency rules
+    // 1. Fetch Chit Group details to verify status and frequency rules
     const [groupRows] = await pool.execute(
-      'SELECT id, group_name, frequency, installment_amount, start_date, created_at FROM chit_groups WHERE id = ?',
+      'SELECT id, group_name, status, frequency, installment_amount, start_date, created_at FROM chit_groups WHERE id = ?',
       [validated.group_id]
     );
     if (groupRows.length === 0) {
       return res.status(404).json({ success: false, message: 'Chit group not found.' });
     }
     const chitGroup = groupRows[0];
+    if (chitGroup.status && chitGroup.status !== 'ACTIVE') {
+      return res.status(400).json({ success: false, message: 'Cannot record payment for an inactive or completed chit scheme.' });
+    }
+
+    const [membershipRows] = await pool.execute(
+      "SELECT id FROM group_memberships WHERE group_id = ? AND member_id = ? AND status = 'ACTIVE' LIMIT 1",
+      [validated.group_id, validated.member_id]
+    );
+    if (membershipRows.length === 0) {
+      return res.status(400).json({ success: false, message: 'Selected member is not actively enrolled in this chit group.' });
+    }
 
     const finalCollectionDate = (req.body.collection_date && /^\d{4}-\d{2}-\d{2}$/.test(req.body.collection_date))
       ? req.body.collection_date

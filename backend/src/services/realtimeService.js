@@ -88,32 +88,55 @@ export function initRealtimeService(httpServer, corsOptions) {
     }
   });
 
-  io.on('connection', (socket) => {
+  io.on('connection', async (socket) => {
     const user = socket.user;
     logger.info(`🔌 Realtime client connected: ${user.username} (${user.role}) [socketId: ${socket.id}]`);
 
     // 1. Join user-specific room
     socket.join(`user:${user.id}`);
 
-    // 2. Join role-specific room
-    if (user.role === 'SUPER_ADMIN' || user.role === 'ADMIN') {
-      socket.join('role:ADMIN');
-      socket.join('role:SUPER_ADMIN');
-    } else if (user.role === 'COLLECTION_AGENT') {
-      socket.join('role:AGENT');
-      socket.join('role:COLLECTION_AGENT');
-    }
+    // 2. Join strictly scoped business + business-role rooms (no cross-business leakage)
+    const assignedBusiness = String(user.assigned_business || 'CHITFUND').trim().toUpperCase();
+    const isSuperAdmin = user.role === 'SUPER_ADMIN';
+    const canChitfund = isSuperAdmin || assignedBusiness === 'ALL' || assignedBusiness === 'CHITFUND';
+    const canInterest = isSuperAdmin || assignedBusiness === 'ALL' || assignedBusiness === 'INTEREST';
 
-    // 3. Join business-specific rooms with strict isolation
-    const assignedBusiness = (user.assigned_business || '').toLowerCase();
-    const isAdmin = user.role === 'SUPER_ADMIN' || user.role === 'ADMIN';
-
-    if (isAdmin || assignedBusiness === 'all' || assignedBusiness === 'chitfund') {
+    if (canChitfund) {
       socket.join('business:chitfund');
+      if (user.role === 'SUPER_ADMIN' || user.role === 'ADMIN') {
+        socket.join('business:chitfund:ADMIN');
+        socket.join('business:chitfund:SUPER_ADMIN');
+      } else if (user.role === 'COLLECTION_AGENT') {
+        socket.join('business:chitfund:AGENT');
+        socket.join('business:chitfund:COLLECTION_AGENT');
+      }
     }
 
-    if (isAdmin || assignedBusiness === 'all' || assignedBusiness === 'interest') {
+    if (canInterest) {
       socket.join('business:interest');
+      let interestRole = '';
+      try {
+        const [[ip]] = await pool.query(
+          'SELECT role, is_active FROM interest_user_profiles WHERE user_id = ? LIMIT 1',
+          [user.id]
+        );
+        if (ip && ip.is_active) {
+          interestRole = String(ip.role || '').toUpperCase();
+        }
+      } catch (_) {}
+
+      if (isSuperAdmin || interestRole === 'OWNER' || (user.role === 'ADMIN' && !interestRole)) {
+        socket.join('business:interest:OWNER');
+        socket.join('business:interest:ADMIN');
+      } else if (interestRole === 'MANAGER') {
+        socket.join('business:interest:MANAGER');
+        socket.join('business:interest:ADMIN');
+      } else if (interestRole === 'AGENT' || user.role === 'COLLECTION_AGENT') {
+        socket.join('business:interest:AGENT');
+        socket.join('business:interest:COLLECTION_AGENT');
+      } else if (interestRole === 'VIEWER') {
+        socket.join('business:interest:VIEWER');
+      }
     }
 
     socket.on('disconnect', (reason) => {
@@ -165,20 +188,22 @@ export function broadcastSync({
     return;
   }
 
-  // If targeted to specific roles within the business
+  // If targeted to specific roles strictly WITHIN the business (intersection, not union)
   if (Array.isArray(targetRoles) && targetRoles.length > 0) {
     targetRoles.forEach((role) => {
-      const roleRoom = role.startsWith('role:') ? role : `role:${role.toUpperCase()}`;
-      io.to(businessRoom).to(roleRoom).emit('sync:event', eventPayload);
-      io.to(businessRoom).to(roleRoom).emit(`sync:${entity}`, eventPayload);
+      const cleanRole = String(role || '').replace(/^role:/i, '').toUpperCase();
+      if (!cleanRole) return;
+      const scopedRoom = `${businessRoom}:${cleanRole}`;
+      io.to(scopedRoom).emit('sync:event', eventPayload);
+      io.to(scopedRoom).emit(`sync:${entity}`, eventPayload);
     });
     return;
   }
 
   // General business room broadcast (strictly isolated)
   if (excludeSocketId) {
-    socket.to(businessRoom).emit('sync:event', eventPayload);
-    socket.to(businessRoom).emit(`sync:${entity}`, eventPayload);
+    io.to(businessRoom).except(excludeSocketId).emit('sync:event', eventPayload);
+    io.to(businessRoom).except(excludeSocketId).emit(`sync:${entity}`, eventPayload);
   } else {
     io.to(businessRoom).emit('sync:event', eventPayload);
     io.to(businessRoom).emit(`sync:${entity}`, eventPayload);
@@ -200,9 +225,9 @@ export function broadcastNotification({
     // Direct notification to specific user
     io.to(`user:${notification.user_id}`).emit('notification:new', notification);
   } else if (notification.target_role && notification.target_role !== 'ALL') {
-    // Role-targeted notification within business
-    const roleRoom = `role:${notification.target_role.toUpperCase()}`;
-    io.to(businessRoom).to(roleRoom).emit('notification:new', notification);
+    // Role-targeted notification strictly scoped within the business
+    const scopedRoom = `${businessRoom}:${notification.target_role.toUpperCase()}`;
+    io.to(scopedRoom).emit('notification:new', notification);
   } else {
     // Business-wide notification
     io.to(businessRoom).emit('notification:new', notification);

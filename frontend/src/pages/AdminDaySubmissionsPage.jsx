@@ -28,6 +28,7 @@ import {
 import api from '../api/client';
 import { getFriendlyErrorMessage } from '../utils/friendlyError';
 import Toast from '../components/Toast';
+import ConfirmModal from '../components/ConfirmModal';
 import { formatDate, formatDateTime } from '../utils/dateUtils';
 
 export default function AdminDaySubmissionsPage() {
@@ -37,6 +38,7 @@ export default function AdminDaySubmissionsPage() {
   const [error, setError] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
   const [toast, setToast] = useState(null);
+  const [confirmState, setConfirmState] = useState(null);
 
   // Submissions Data
   const [submissions, setSubmissions] = useState([]);
@@ -105,20 +107,40 @@ export default function AdminDaySubmissionsPage() {
     loadSubmissions(true);
   });
 
-  const handleUnlockSubmission = async (id) => {
+  const executeUnlockSubmission = async (id) => {
     try {
       setSubmittingAction(true);
       setError('');
       const res = await api.post(`/admin/day-submissions/${id}/unlock`);
       if (res.data?.success) {
-        setSuccessMsg(res.data.message || 'Day shift unlocked. Agent can now record additional collections.');
-        loadSubmissions();
+        const msg = res.data.message || 'Day shift unlocked. Agent can now record additional collections.';
+        setSuccessMsg(msg);
+        setToast({
+          title: 'Day Shift Unlocked',
+          message: msg,
+          type: 'success',
+        });
+        setConfirmState(null);
+        await loadSubmissions(true);
       }
     } catch (err) {
+      setConfirmState(null);
       setError(getFriendlyErrorMessage(err, 'Failed to unlock submission.'));
     } finally {
       setSubmittingAction(false);
     }
+  };
+
+  const handleUnlockSubmission = (id) => {
+    setConfirmState({
+      type: 'unlock',
+      id,
+      title: 'Unlock Day Shift?',
+      message: 'This agent will be allowed to record additional collections and re-submit for this date.',
+      confirmLabel: 'Unlock Day Shift',
+      variant: 'warning',
+      icon: LockOpen,
+    });
   };
 
   const handleRemindAgent = async (agentId, workDate) => {
@@ -135,19 +157,12 @@ export default function AdminDaySubmissionsPage() {
     }
   };
 
-  const handleAction = async (sub, actionStatus) => {
+  const executeConfirmedAction = async (sub, actionStatus) => {
     const form = verifyForms[sub.id] || {
       cash: sub.cash_collected,
       upi: sub.upi_collected,
       notes: '',
     };
-
-    const confirmMsg =
-      actionStatus === 'APPROVED'
-        ? `Approve and close day shift for ${sub.agent_name} on ${formatDate(sub.work_date)}?\n\nVerified Cash Count: ₹${Number(form.cash ?? sub.cash_collected).toLocaleString('en-IN')}\nVerified UPI: ₹${Number(form.upi ?? sub.upi_collected).toLocaleString('en-IN')}`
-        : `Flag cash discrepancy for ${sub.agent_name}?\n\nDiscrepancy Note: ${form.notes || 'No note'}`;
-
-    if (!window.confirm(confirmMsg)) return;
 
     try {
       setSubmittingAction(true);
@@ -162,6 +177,7 @@ export default function AdminDaySubmissionsPage() {
       });
 
       if (res.data?.success) {
+        setConfirmState(null);
         setToast({
           title: actionStatus === 'APPROVED' ? 'Shift Approved & Closed' : 'Cash Discrepancy Flagged',
           message:
@@ -174,6 +190,7 @@ export default function AdminDaySubmissionsPage() {
         await loadSubmissions(true);
       }
     } catch (err) {
+      setConfirmState(null);
       const errText = getFriendlyErrorMessage(err, 'Failed to update day submission.');
       setError(errText);
       setToast({
@@ -184,6 +201,33 @@ export default function AdminDaySubmissionsPage() {
     } finally {
       setSubmittingAction(false);
     }
+  };
+
+  const handleAction = (sub, actionStatus) => {
+    const form = verifyForms[sub.id] || {
+      cash: sub.cash_collected,
+      upi: sub.upi_collected,
+      notes: '',
+    };
+    const isApprove = actionStatus === 'APPROVED';
+    const verifiedCash = Number(form.cash ?? sub.cash_collected ?? 0).toLocaleString('en-IN');
+    const verifiedUpi = Number(form.upi ?? sub.upi_collected ?? 0).toLocaleString('en-IN');
+
+    setConfirmState({
+      type: 'action',
+      sub,
+      actionStatus,
+      title: isApprove ? 'Approve & Close Day Shift?' : 'Flag Cash Discrepancy?',
+      message: isApprove
+        ? `Confirm physical cash and digital verification for ${sub.agent_name} on ${formatDate(sub.work_date)}.`
+        : `Flag a cash discrepancy for ${sub.agent_name} on ${formatDate(sub.work_date)}?`,
+      subtext: isApprove
+        ? `Verified Cash Count: ₹${verifiedCash} · Verified UPI: ₹${verifiedUpi}`
+        : `Discrepancy Note: ${form.notes || 'No note provided'}`,
+      confirmLabel: isApprove ? 'Approve & Close Shift' : 'Flag Discrepancy',
+      variant: isApprove ? 'success' : 'danger',
+      icon: isApprove ? CheckCircle2 : AlertTriangle,
+    });
   };
 
   const resetFilters = () => {
@@ -275,7 +319,7 @@ export default function AdminDaySubmissionsPage() {
               <option value="ALL">All Field Agents</option>
               {agentsList.map((a) => (
                 <option key={a.id} value={a.id}>
-                  {a.full_name} (@{a.username})
+                  {a.full_name} · @{a.username}
                 </option>
               ))}
             </select>
@@ -549,33 +593,29 @@ export default function AdminDaySubmissionsPage() {
                 {/* Expanded Details: Breakdowns, Graphs & Cash Counting Form */}
                 {isExpanded && (
                   <div className="p-6 border-t border-slate-200 dark:border-slate-800 space-y-6">
-                    {/* Performance & Payment Split Analytics Bar */}
+                    {/* Collection Summary & Activity */}
                     <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                       <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-800 space-y-2">
                         <span className="text-xs font-bold text-slate-500 uppercase tracking-wider block font-heading">
-                          Target Progress ({graphs.overallCompletionPercent || 0}%)
+                          Shift Collection Breakdown
                         </span>
-                        <div className="w-full h-2.5 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden">
-                          <div
-                            className="h-full rounded-full bg-emerald-500"
-                            style={{ width: `${Math.min(100, graphs.overallCompletionPercent || 0)}%` }}
-                          />
-                        </div>
-                        <div className="flex justify-between text-[11px] text-slate-500 font-mono">
-                          <span>Today's Collection: <strong className="text-emerald-600 dark:text-emerald-400 font-bold">₹{Number(graphs.totalNormalCollected !== undefined ? graphs.totalNormalCollected : (Number(sub.total_collected || 0) - Number(graphs.totalAdvanceCollected || 0))).toLocaleString('en-IN')}</strong></span>
-                          <span>Target: ₹{Number(graphs.grandExpectedTarget || 0).toLocaleString('en-IN')}</span>
+                        <div className="flex justify-between text-xs text-slate-600 dark:text-slate-300 font-mono">
+                          <span>Regular Inflow:</span>
+                          <strong className="text-emerald-600 dark:text-emerald-400">
+                            ₹{Number(graphs.totalNormalCollected !== undefined ? graphs.totalNormalCollected : (Number(sub.total_collected || 0) - Number(graphs.totalAdvanceCollected || 0))).toLocaleString('en-IN')}
+                          </strong>
                         </div>
                         {Number(graphs.totalAdvanceCollected || 0) > 0 && (
-                          <div className="text-[10px] text-teal-600 dark:text-teal-400 font-semibold flex items-center justify-between pt-0.5 border-t border-slate-200/50 dark:border-slate-700/50">
-                            <span>Advance Collected:</span>
-                            <span>+ ₹{Number(graphs.totalAdvanceCollected).toLocaleString('en-IN')} (Total Handover: ₹{Number(sub.total_collected).toLocaleString('en-IN')})</span>
+                          <div className="flex justify-between text-[11px] text-teal-600 dark:text-teal-400 font-semibold pt-1 border-t border-slate-200/50 dark:border-slate-700/50">
+                            <span>Advance / Multi-Date:</span>
+                            <span>+ ₹{Number(graphs.totalAdvanceCollected).toLocaleString('en-IN')}</span>
                           </div>
                         )}
                       </div>
 
                       <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-800 space-y-2">
                         <span className="text-xs font-bold text-slate-500 uppercase tracking-wider block font-heading">
-                          Stops Completed
+                          Receipts & Subscribers
                         </span>
                         {(() => {
                           const adminPaidTotalStops = breakdown.reduce((sum, chit) => {
@@ -588,13 +628,13 @@ export default function AdminDaySubmissionsPage() {
                           return (
                             <>
                               <div className="text-lg font-black text-slate-900 dark:text-white font-heading">
-                                {agentStopsVisited} Visited · {sub.total_stops_pending} Pending
+                                {sub.total_receipts} Receipts · {agentStopsVisited} Subscribers
                               </div>
                               <span className="text-[11px] text-slate-500">
-                                {sub.total_receipts} official receipts issued
+                                Official receipts issued by agent
                                 {adminPaidTotalStops > 0 && (
                                   <span className="text-purple-600 dark:text-purple-400 font-semibold ml-1">
-                                    (⚡ {adminPaidTotalStops} Paid to Admin)
+                                    (⚡ {adminPaidTotalStops} at Office)
                                   </span>
                                 )}
                               </span>
@@ -669,7 +709,7 @@ export default function AdminDaySubmissionsPage() {
 
                                 {Number(chit.advanceCollection || 0) > 0 && (
                                   <div className="text-[11px] font-bold text-teal-700 dark:text-teal-300 bg-teal-50 dark:bg-teal-950/40 px-2 py-1 rounded-lg border border-teal-200 dark:border-teal-800">
-                                    ⚡ Advance Collected: ₹{Number(chit.advanceCollection).toLocaleString('en-IN')} (Credited to member; target unchanged)
+                                    ⚡ Advance / Multi-Date Collected: ₹{Number(chit.advanceCollection).toLocaleString('en-IN')}
                                   </div>
                                 )}
 
@@ -906,6 +946,26 @@ export default function AdminDaySubmissionsPage() {
           })
         )}
       </section>
+
+      <ConfirmModal
+        isOpen={Boolean(confirmState)}
+        onClose={() => !submittingAction && setConfirmState(null)}
+        onConfirm={() => {
+          if (!confirmState) return;
+          if (confirmState.type === 'unlock') {
+            executeUnlockSubmission(confirmState.id);
+          } else {
+            executeConfirmedAction(confirmState.sub, confirmState.actionStatus);
+          }
+        }}
+        isLoading={submittingAction}
+        title={confirmState?.title || 'Confirm Action'}
+        message={confirmState?.message || ''}
+        subtext={confirmState?.subtext}
+        confirmLabel={confirmState?.confirmLabel || 'Confirm'}
+        variant={confirmState?.variant || 'primary'}
+        icon={confirmState?.icon}
+      />
     </div>
   );
 }

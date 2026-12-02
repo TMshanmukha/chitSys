@@ -3,6 +3,7 @@ import pool from '../config/db.js';
 import { logger } from '../utils/logger.js';
 import { DEFAULT_ROLE_PERMISSIONS } from '../middleware/interestAuthMiddleware.js';
 import { broadcastSync } from '../services/realtimeService.js';
+import { normalizeGender, sanitizePhotoUrl } from '../utils/profileUtils.js';
 
 /**
  * Record action to FinLend audit log
@@ -41,6 +42,8 @@ export async function listUsers(req, res) {
         u.username,
         u.full_name,
         u.phone as user_phone,
+        u.photo_url,
+        u.gender,
         u.created_at as account_created_at,
         p.id as profile_id,
         p.role,
@@ -72,7 +75,7 @@ export async function listUsers(req, res) {
         ) as month_collected_amount
       FROM users u
       JOIN interest_user_profiles p ON u.id = p.user_id
-      WHERE 1=1
+      WHERE (u.assigned_business IN ('INTEREST', 'ALL') OR u.role = 'SUPER_ADMIN')
     `;
 
     const params = [];
@@ -138,6 +141,8 @@ export async function createUser(req, res) {
       assigned_area,
       daily_target = 0,
       permissions = {},
+      photo_url,
+      gender,
     } = req.body;
 
     if (!full_name || !full_name.trim()) {
@@ -174,28 +179,31 @@ export async function createUser(req, res) {
           message: `Username '${cleanUsername}' already has a FinLend profile.`,
         });
       }
+      // Prevent non-SUPER_ADMIN from taking over existing ChitFund/system accounts via duplicate username
+      if (req.user?.role !== 'SUPER_ADMIN') {
+        await connection.rollback();
+        return res.status(400).json({
+          success: false,
+          message: `Username '${cleanUsername}' is already taken. Please choose a different username.`,
+        });
+      }
       targetUserId = existing.id;
 
-      // Update password hash, full_name, phone, and ensure assigned_business = 'ALL'
-      const passwordHash = await bcrypt.hash(temp_password.trim(), 12);
       await connection.query(
-        `UPDATE users 
-         SET password_hash = ?, 
-             assigned_business = 'ALL',
-             full_name = COALESCE(?, full_name),
-             phone = COALESCE(?, phone)
-         WHERE id = ?`,
-        [passwordHash, full_name.trim(), cleanPhone, targetUserId]
+        `UPDATE users SET assigned_business = 'ALL' WHERE id = ? AND role != 'SUPER_ADMIN'`,
+        [targetUserId]
       );
     } else {
       // Create new user in users table
       const passwordHash = await bcrypt.hash(temp_password.trim(), 12);
       const appRole = role === 'OWNER' || role === 'MANAGER' ? 'ADMIN' : 'COLLECTION_AGENT';
+      const cleanPhotoUrl = sanitizePhotoUrl(photo_url) ?? null;
+      const cleanGender = normalizeGender(gender) ?? null;
 
       const [userResult] = await connection.query(
-        `INSERT INTO users (full_name, username, password_hash, role, assigned_business, phone, is_active)
-         VALUES (?, ?, ?, ?, 'INTEREST', ?, 1)`,
-        [full_name.trim(), cleanUsername, passwordHash, appRole, cleanPhone]
+        `INSERT INTO users (full_name, username, password_hash, role, assigned_business, phone, photo_url, gender, is_active)
+         VALUES (?, ?, ?, ?, 'INTEREST', ?, ?, ?, 1)`,
+        [full_name.trim(), cleanUsername, passwordHash, appRole, cleanPhone, cleanPhotoUrl, cleanGender]
       );
       targetUserId = userResult.insertId;
     }
@@ -267,32 +275,17 @@ export async function getUserById(req, res) {
 
     const [[user]] = await pool.query(
       `SELECT 
-        u.id as user_id, u.username, u.full_name, u.phone as user_phone, u.created_at,
+        u.id as user_id, u.username, u.full_name, u.phone as user_phone, u.photo_url, u.gender, u.role as app_role, u.assigned_business, u.created_at,
         p.id as profile_id, p.role, p.phone as profile_phone, p.assigned_area, p.daily_target,
         p.is_active, p.must_change_password, p.last_login_at, p.permissions
        FROM users u
-       LEFT JOIN interest_user_profiles p ON u.id = p.user_id
-       WHERE u.id = ? LIMIT 1`,
+       JOIN interest_user_profiles p ON u.id = p.user_id
+       WHERE u.id = ? AND (u.assigned_business IN ('INTEREST', 'ALL') OR u.role = 'SUPER_ADMIN') LIMIT 1`,
       [id]
     );
 
     if (!user) {
-      return res.status(404).json({ success: false, message: 'User not found in system.' });
-    }
-
-    if (!user.profile_id) {
-      // Auto-provision profile for this user
-      const defaultRole = (user.username === 'admin') ? 'OWNER' : 'AGENT';
-      const permsJson = JSON.stringify(DEFAULT_ROLE_PERMISSIONS[defaultRole] || DEFAULT_ROLE_PERMISSIONS.AGENT);
-      await pool.query(
-        `INSERT INTO interest_user_profiles (user_id, role, permissions, is_active, must_change_password)
-         VALUES (?, ?, ?, TRUE, FALSE)
-         ON DUPLICATE KEY UPDATE role = VALUES(role)`,
-        [id, defaultRole, permsJson]
-      );
-      user.role = defaultRole;
-      user.is_active = 1;
-      user.permissions = permsJson;
+      return res.status(404).json({ success: false, message: 'FinLend user profile not found.' });
     }
 
     let perms = {};
@@ -367,15 +360,19 @@ export async function getUserById(req, res) {
 export async function updateUser(req, res) {
   try {
     const { id } = req.params;
-    const { role, permissions, assigned_area, daily_target, full_name, phone, username, password } = req.body;
+    const { role, permissions, assigned_area, daily_target, full_name, phone, username, password, photo_url, gender } = req.body;
 
     const [[existing]] = await pool.query(
-      `SELECT u.full_name, u.username, p.* FROM users u JOIN interest_user_profiles p ON u.id = p.user_id WHERE u.id = ?`,
+      `SELECT u.full_name, u.username, u.role as app_role, u.assigned_business, p.* FROM users u JOIN interest_user_profiles p ON u.id = p.user_id WHERE u.id = ?`,
       [id]
     );
 
     if (!existing) {
       return res.status(404).json({ success: false, message: 'User profile not found.' });
+    }
+
+    if (existing.app_role === 'SUPER_ADMIN' && req.user?.role !== 'SUPER_ADMIN') {
+      return res.status(403).json({ success: false, message: 'Only a Super Administrator can modify this account.' });
     }
 
     // Protection rule: An Owner cannot demote themselves
@@ -396,20 +393,43 @@ export async function updateUser(req, res) {
       await pool.query(`UPDATE users SET username = ? WHERE id = ?`, [cleanUsername, id]);
     }
 
-    // Update password if provided
+    // Update password / synced app_role WITHOUT elevating assigned_business
+    const nextFinRole = role || existing.role;
+    const syncedAppRole = existing.app_role === 'SUPER_ADMIN'
+      ? 'SUPER_ADMIN'
+      : (nextFinRole === 'OWNER' || nextFinRole === 'MANAGER' ? 'ADMIN' : 'COLLECTION_AGENT');
+
     if (password && password.trim().length >= 4) {
       const passwordHash = await bcrypt.hash(password.trim(), 12);
-      await pool.query(`UPDATE users SET password_hash = ?, assigned_business = 'ALL' WHERE id = ?`, [passwordHash, id]);
-    } else {
-      await pool.query(`UPDATE users SET assigned_business = 'ALL' WHERE id = ?`, [id]);
+      await pool.query(`UPDATE users SET password_hash = ?, role = ? WHERE id = ?`, [passwordHash, syncedAppRole, id]);
+    } else if (role && existing.app_role !== 'SUPER_ADMIN') {
+      await pool.query(`UPDATE users SET role = ? WHERE id = ?`, [syncedAppRole, id]);
     }
 
-    // Update full_name and phone in users table if provided
-    if (full_name || phone) {
-      await pool.query(
-        `UPDATE users SET full_name = COALESCE(?, full_name), phone = COALESCE(?, phone), assigned_business = 'ALL' WHERE id = ?`,
-        [full_name ? full_name.trim() : null, phone ? phone.trim() : null, id]
-      );
+    // Update full_name, phone, photo_url and gender in users table if provided (preserving assigned_business)
+    const parsedPhotoUrl = sanitizePhotoUrl(photo_url);
+    const parsedGender = normalizeGender(gender);
+    if (full_name || phone || parsedPhotoUrl !== undefined || parsedGender !== undefined) {
+      const userUpdates = [];
+      const userParams = [];
+      if (full_name) {
+        userUpdates.push('full_name = ?');
+        userParams.push(full_name.trim());
+      }
+      if (phone) {
+        userUpdates.push('phone = ?');
+        userParams.push(phone.trim());
+      }
+      if (parsedPhotoUrl !== undefined) {
+        userUpdates.push('photo_url = ?');
+        userParams.push(parsedPhotoUrl);
+      }
+      if (parsedGender !== undefined) {
+        userUpdates.push('gender = ?');
+        userParams.push(parsedGender);
+      }
+      userParams.push(id);
+      await pool.query(`UPDATE users SET ${userUpdates.join(', ')} WHERE id = ?`, userParams);
     }
 
     const mergedPerms = {
@@ -468,12 +488,18 @@ export async function toggleUserActive(req, res) {
     const { is_active } = req.body;
 
     const [[target]] = await pool.query(
-      `SELECT p.*, u.username FROM interest_user_profiles p JOIN users u ON p.user_id = u.id WHERE p.user_id = ?`,
+      `SELECT p.*, u.username, u.role as app_role
+       FROM interest_user_profiles p
+       JOIN users u ON p.user_id = u.id
+       WHERE p.user_id = ? AND (u.assigned_business IN ('INTEREST', 'ALL') OR u.role = 'SUPER_ADMIN')`,
       [id]
     );
 
     if (!target) {
       return res.status(404).json({ success: false, message: 'User profile not found.' });
+    }
+    if (target.app_role === 'SUPER_ADMIN' && req.user?.role !== 'SUPER_ADMIN') {
+      return res.status(403).json({ success: false, message: 'Only a Super Administrator can modify this account.' });
     }
 
     // Protection rule: An Owner cannot deactivate themselves
@@ -536,14 +562,23 @@ export async function resetPassword(req, res) {
       return res.status(400).json({ success: false, message: 'Password must be at least 4 characters.' });
     }
 
-    const [[target]] = await pool.query(`SELECT username FROM users WHERE id = ?`, [id]);
+    const [[target]] = await pool.query(
+      `SELECT u.username, u.role as app_role, u.assigned_business
+       FROM users u
+       JOIN interest_user_profiles p ON u.id = p.user_id
+       WHERE u.id = ? AND (u.assigned_business IN ('INTEREST', 'ALL') OR u.role = 'SUPER_ADMIN') LIMIT 1`,
+      [id]
+    );
     if (!target) {
-      return res.status(404).json({ success: false, message: 'User not found.' });
+      return res.status(404).json({ success: false, message: 'FinLend user account not found.' });
+    }
+    if (target.app_role === 'SUPER_ADMIN' && req.user?.role !== 'SUPER_ADMIN') {
+      return res.status(403).json({ success: false, message: 'Cannot reset a Super Administrator password.' });
     }
 
     const hash = await bcrypt.hash(new_password.trim(), 12);
 
-    await pool.query(`UPDATE users SET password_hash = ?, assigned_business = 'ALL' WHERE id = ?`, [hash, id]);
+    await pool.query(`UPDATE users SET password_hash = ? WHERE id = ?`, [hash, id]);
     await pool.query(`UPDATE interest_user_profiles SET must_change_password = 1 WHERE user_id = ?`, [id]);
 
     await recordInterestAudit({
@@ -709,12 +744,13 @@ export async function changeOwnPassword(req, res) {
       return res.status(404).json({ success: false, message: 'User not found.' });
     }
 
-    // If current password provided, verify it
-    if (current_password) {
-      const match = await bcrypt.compare(current_password, user.password_hash);
-      if (!match) {
-        return res.status(400).json({ success: false, message: 'Current password is incorrect.' });
-      }
+    if (!current_password || !String(current_password).trim()) {
+      return res.status(400).json({ success: false, message: 'Current password is required.' });
+    }
+
+    const match = await bcrypt.compare(String(current_password), user.password_hash);
+    if (!match) {
+      return res.status(400).json({ success: false, message: 'Current password is incorrect.' });
     }
 
     const newHash = await bcrypt.hash(new_password.trim(), 12);

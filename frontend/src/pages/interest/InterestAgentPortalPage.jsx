@@ -42,6 +42,7 @@ import FinLendChangePasswordModal from '../../components/interest-ui/FinLendChan
 import AnimatedFinLendBackground from '../../components/AnimatedFinLendBackground';
 import FinLendLogo from '../../components/FinLendLogo';
 import NotificationBell from '../../components/NotificationBell';
+import UserAvatar from '../../components/UserAvatar';
 
 export default function InterestAgentPortalPage() {
   const { user, logout } = useAuth();
@@ -495,13 +496,13 @@ export default function InterestAgentPortalPage() {
                       {/* Top row: Avatar & Info */}
                       <div className="flex items-start justify-between gap-3">
                         <div className="flex items-center gap-3 min-w-0 flex-1">
-                          <div className="w-11 h-11 rounded-2xl bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 flex items-center justify-center font-black text-sm shrink-0 border border-indigo-200/60 dark:border-indigo-800/40 overflow-hidden">
-                            {loan.customer_photo ? (
-                              <img src={loan.customer_photo} alt={loan.customer_name} className="w-full h-full object-cover" />
-                            ) : (
-                              initial
-                            )}
-                          </div>
+                          <UserAvatar
+                            photoUrl={loan.customer_photo}
+                            name={loan.customer_name}
+                            gender={loan.customer_gender || loan.gender}
+                            sizeClass="w-11 h-11"
+                            roundedClass="rounded-2xl"
+                          />
                           <div className="min-w-0 flex-1">
                             <div className="font-extrabold text-sm sm:text-base text-slate-900 dark:text-white truncate font-heading">
                               {loan.customer_name}

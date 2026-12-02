@@ -151,7 +151,7 @@ export default function InterestCustomersPage() {
           type="text"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          placeholder="Search borrower name, phone number, customer code, or Aadhaar..."
+          placeholder="Search borrower name, phone number, or Aadhaar..."
           className="w-full pl-10 pr-4 py-2.5 bg-white/80 dark:bg-slate-900/80 backdrop-blur-md border border-slate-200/80 dark:border-white/10 rounded-2xl text-xs sm:text-sm text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500 shadow-2xs transition-all"
         />
       </div>
@@ -174,7 +174,6 @@ export default function InterestCustomersPage() {
             <table className="w-full text-left text-xs">
               <thead className="bg-slate-50/70 dark:bg-white/[0.02] text-slate-500 uppercase font-bold text-[10px] tracking-wider border-b border-slate-200/60 dark:border-white/5">
                 <tr>
-                  <th className="py-3.5 px-4">Code</th>
                   <th className="py-3.5 px-4">Borrower Name</th>
                   <th className="py-3.5 px-4">Phone / Contact</th>
                   <th className="py-3.5 px-4">City / Area</th>
@@ -187,9 +186,6 @@ export default function InterestCustomersPage() {
               <tbody className="divide-y divide-slate-100 dark:divide-white/5 font-medium">
                 {customers.map((c) => (
                   <tr key={c.id} className="hover:bg-indigo-50/30 dark:hover:bg-white/[0.02] transition-colors">
-                    <td className="py-3.5 px-4 font-mono font-bold text-indigo-600 dark:text-indigo-400">
-                      {c.customer_code}
-                    </td>
                     <td className="py-3.5 px-4">
                       <div className="flex items-center gap-2.5">
                         <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-indigo-600 to-purple-600 text-white flex items-center justify-center font-bold text-xs shrink-0 shadow-xs">
@@ -257,7 +253,7 @@ export default function InterestCustomersPage() {
                     {customerDetail?.customer?.full_name || 'Customer Profile'}
                   </h3>
                   <p className="text-xs text-slate-500 font-mono">
-                    {customerDetail?.customer?.customer_code} · {customerDetail?.customer?.phone}
+                    {customerDetail?.customer?.phone}
                   </p>
                 </div>
               </div>

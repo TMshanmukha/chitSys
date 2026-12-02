@@ -55,6 +55,8 @@ import Pagination from '../components/Pagination';
 import ShowMoreText from '../components/ShowMoreText';
 import { smoothScrollTo, scrollToFormOrModal } from '../utils/scrollHelper';
 import ModalPortal from '../components/ModalPortal';
+import UserAvatar from '../components/UserAvatar';
+import PhotoPickerField from '../components/PhotoPickerField';
 import { sendWhatsAppMessage, getReceiptWhatsAppText, getPassbookWhatsAppText, getPaymentReminderWhatsAppText } from '../utils/whatsappUtils';
 
 
@@ -1687,7 +1689,7 @@ export function ChitGroupsPage() {
                     <Search className="w-4 h-4 absolute left-3 top-3 text-slate-400" />
                     <input
                       type="text"
-                      placeholder="Search registered members by name, phone, code..."
+                      placeholder="Search registered members by name or phone..."
                       value={memberSearchQuery}
                       onChange={(e) => setMemberSearchQuery(e.target.value)}
                       className="w-full pl-9 pr-4 py-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-xs sm:text-sm text-slate-900 dark:text-white focus:outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-500/15 shadow-2xs"
@@ -1779,9 +1781,6 @@ export function ChitGroupsPage() {
                               <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
                                 <span className="font-bold text-xs sm:text-sm text-slate-900 dark:text-white truncate">
                                   {m.full_name}
-                                </span>
-                                <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 shrink-0">
-                                  {m.member_code}
                                 </span>
                               </div>
                               <div className="text-[11px] sm:text-xs text-slate-500 dark:text-slate-400 flex items-center gap-1.5 sm:gap-2 mt-0.5 truncate">
@@ -2848,6 +2847,8 @@ export function MembersPage() {
   const [passbookData, setPassbookData] = useState(null);
   const [loadingPassbook, setLoadingPassbook] = useState(false);
 
+  const [photoUploading, setPhotoUploading] = useState(false);
+
   const [form, setForm] = useState({
     full_name: '',
     phone: '',
@@ -2855,6 +2856,8 @@ export function MembersPage() {
     address: '',
     kyc_type: 'Aadhaar',
     kyc_number: '',
+    photo_url: '',
+    gender: '',
   });
 
   const [editForm, setEditForm] = useState({
@@ -2864,6 +2867,8 @@ export function MembersPage() {
     address: '',
     kyc_type: 'Aadhaar',
     kyc_number: '',
+    photo_url: '',
+    gender: '',
     is_active: 1,
   });
 
@@ -2914,6 +2919,7 @@ export function MembersPage() {
 
   const handleRegisterMember = async (e) => {
     e.preventDefault();
+    if (photoUploading) return;
     setError('');
     setSuccess('');
     setSubmitting(true);
@@ -2928,6 +2934,8 @@ export function MembersPage() {
         address: '',
         kyc_type: 'Aadhaar',
         kyc_number: '',
+        photo_url: '',
+        gender: '',
       });
       loadData();
     } catch (err) {
@@ -2966,6 +2974,8 @@ export function MembersPage() {
       address: member.address || '',
       kyc_type: member.kyc_type || 'Aadhaar',
       kyc_number: member.kyc_number || '',
+      photo_url: member.photo_url || '',
+      gender: member.gender || '',
       is_active: member.is_active !== undefined ? member.is_active : 1,
     });
     setError('');
@@ -2976,7 +2986,7 @@ export function MembersPage() {
 
   const handleUpdateMember = async (e) => {
     e.preventDefault();
-    if (!editMember) return;
+    if (!editMember || photoUploading) return;
     setError('');
     setSuccess('');
     setSubmitting(true);
@@ -3030,7 +3040,7 @@ export function MembersPage() {
         <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
         <input
           type="text"
-          placeholder="Search by member name, phone, or code..."
+          placeholder="Search by member name or phone..."
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           className="w-full pl-9 pr-4 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-600"
@@ -3043,7 +3053,6 @@ export function MembersPage() {
           <table className="w-full text-left text-xs">
             <thead className="sticky top-0 z-10 bg-slate-50 dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 shadow-xs text-slate-500 dark:text-slate-400 uppercase tracking-wider font-semibold">
               <tr>
-                <th className="py-3.5 px-4">Member Code</th>
                 <th className="py-3.5 px-4">Full Name</th>
                 <th className="py-3.5 px-4">Phone Number</th>
                 <th className="py-3.5 px-4">KYC Record</th>
@@ -3055,11 +3064,11 @@ export function MembersPage() {
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-slate-700 dark:text-slate-300">
               {loading ? (
                 <tr>
-                  <td colSpan="7" className="py-8 text-center text-slate-400">Loading members...</td>
+                  <td colSpan="6" className="py-8 text-center text-slate-400">Loading members...</td>
                 </tr>
               ) : members.length === 0 ? (
                 <tr>
-                  <td colSpan="7" className="py-8 text-center text-slate-500">
+                  <td colSpan="6" className="py-8 text-center text-slate-500">
                     No members enrolled yet. Click "Register Member" to add participants.
                   </td>
                 </tr>
@@ -3068,11 +3077,17 @@ export function MembersPage() {
                   .slice((membersPage - 1) * membersPageSize, membersPage * membersPageSize)
                   .map((m) => (
                     <tr key={m.id} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors">
-                      <td className="py-3.5 px-4 font-mono font-medium text-blue-600 dark:text-blue-400">
-                        {m.member_code}
-                      </td>
                       <td className="py-3.5 px-4 font-bold text-slate-900 dark:text-white">
-                        {m.full_name}
+                        <div className="flex items-center gap-2.5">
+                          <UserAvatar
+                            photoUrl={m.photo_url}
+                            name={m.full_name}
+                            gender={m.gender}
+                            sizeClass="w-8 h-8"
+                            roundedClass="rounded-lg"
+                          />
+                          <span>{m.full_name}</span>
+                        </div>
                       </td>
                       <td className="py-3.5 px-4 font-mono">{m.phone}</td>
                       <td className="py-3.5 px-4 text-slate-500 dark:text-slate-400">
@@ -3174,6 +3189,18 @@ export function MembersPage() {
                 <span className="text-xs font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
                   1. Subscriber Identity & Contact
                 </span>
+
+                <PhotoPickerField
+                  label="Member Photo"
+                  value={form.photo_url}
+                  name={form.full_name}
+                  gender={form.gender}
+                  folder="chitsys/members"
+                  onChange={(url) => setForm((prev) => ({ ...prev, photo_url: url }))}
+                  onGenderChange={(g) => setForm((prev) => ({ ...prev, gender: g }))}
+                  onError={setError}
+                  onUploadingChange={setPhotoUploading}
+                />
 
                 <div>
                   <label className="block text-sm font-bold text-slate-800 dark:text-slate-200 mb-1.5">
@@ -3282,7 +3309,7 @@ export function MembersPage() {
                 </button>
                 <button
                   type="submit"
-                  disabled={submitting}
+                  disabled={submitting || photoUploading}
                   className="px-6 py-2.5 rounded-xl font-bold text-sm text-white bg-blue-600 hover:bg-blue-700 shadow-md hover:shadow-lg transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
                 >
                   {submitting ? <Loader2 className="w-5 h-5 animate-spin" /> : 'Register Member'}
@@ -3310,7 +3337,7 @@ export function MembersPage() {
                     Edit Chit Participant Details
                   </h3>
                   <p className="text-xs text-slate-500 font-mono">
-                    {editMember.member_code} • {editMember.full_name}
+                    {editMember.full_name}{editMember.phone ? ` · ${editMember.phone}` : ''}
                   </p>
                 </div>
               </div>
@@ -3336,6 +3363,18 @@ export function MembersPage() {
                 <span className="text-xs font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
                   1. Subscriber Identity & Contact
                 </span>
+
+                <PhotoPickerField
+                  label="Member Photo"
+                  value={editForm.photo_url}
+                  name={editForm.full_name}
+                  gender={editForm.gender}
+                  folder="chitsys/members"
+                  onChange={(url) => setEditForm((prev) => ({ ...prev, photo_url: url }))}
+                  onGenderChange={(g) => setEditForm((prev) => ({ ...prev, gender: g }))}
+                  onError={setError}
+                  onUploadingChange={setPhotoUploading}
+                />
 
                 <div>
                   <label className="block text-sm font-bold text-slate-800 dark:text-slate-200 mb-1.5">
@@ -3464,7 +3503,7 @@ export function MembersPage() {
                 </button>
                 <button
                   type="submit"
-                  disabled={submitting}
+                  disabled={submitting || photoUploading}
                   className="px-6 py-2.5 rounded-xl font-bold text-sm text-white bg-amber-600 hover:bg-amber-700 shadow-md hover:shadow-lg transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
                 >
                   {submitting ? <Loader2 className="w-5 h-5 animate-spin" /> : 'Save Changes'}
@@ -3492,7 +3531,7 @@ export function MembersPage() {
                   <h3 className="font-extrabold text-slate-900 dark:text-white text-base sm:text-lg font-heading">
                     Enroll Subscriber into Chit Scheme
                   </h3>
-                  <p className="text-xs text-slate-500">{selectedMember?.full_name || 'Subscriber'} ({selectedMember?.phone || 'No phone'})</p>
+                  <p className="text-xs text-slate-500">{selectedMember?.full_name || 'Subscriber'}{selectedMember?.phone ? ` · ${selectedMember.phone}` : ''}</p>
                 </div>
               </div>
               <button
@@ -3564,9 +3603,6 @@ export function MembersPage() {
                     <h3 className="font-extrabold text-slate-900 dark:text-white text-base sm:text-lg">
                       {selectedMember?.full_name}
                     </h3>
-                    <span className="font-mono text-xs text-blue-600 dark:text-blue-400 font-bold bg-blue-50 dark:bg-blue-950/60 px-2 py-0.5 rounded">
-                      {selectedMember?.member_code}
-                    </span>
                   </div>
                   <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                     📞 {selectedMember?.phone} · {selectedMember?.address || 'Address on file'}
@@ -4151,36 +4187,28 @@ export function CollectionsPage() {
       {/* SECTION 1: CHIT SCHEMES GRID (Clicking any Chit opens its specific Collection Form) */}
       {activeSection === 'tasks' && (
         <section className="space-y-4 animate-fadeIn">
-          {/* Target & Progress Island */}
+          {/* Live Collections Island */}
           <div className="p-4 sm:p-5 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="space-y-1">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Total Collections Target</span>
+              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Today&apos;s Collections Recorded</span>
               <div className="flex items-baseline gap-2 flex-wrap">
                 <span className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white font-heading">
-                  ₹{Number(tasksSummary.totalCollected || 0).toLocaleString('en-IN')}
+                  ₹{(Number(tasksSummary.totalCollected || 0) + Number(tasksSummary.totalAdvanceCollected || 0)).toLocaleString('en-IN')}
                 </span>
                 <span className="text-xs text-slate-400 font-medium">
-                  collected of ₹{Number(tasksSummary.totalTarget || 0).toLocaleString('en-IN')} target
+                  across {tasksSummary.completedCount || 0} subscriber{(tasksSummary.completedCount || 0) === 1 ? '' : 's'}
                 </span>
                 {Number(tasksSummary.totalAdvanceCollected || 0) > 0 && (
                   <span className="text-[11px] font-bold text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-950/60 border border-blue-200 dark:border-blue-900/40 px-2 py-0.5 rounded-full">
-                    +₹{Number(tasksSummary.totalAdvanceCollected).toLocaleString('en-IN')} Advance
+                    Incl. ₹{Number(tasksSummary.totalAdvanceCollected).toLocaleString('en-IN')} Advance / Multi-Date
                   </span>
                 )}
               </div>
             </div>
 
-            <div className="flex items-center gap-4">
-              <div className="w-32 sm:w-48 bg-slate-100 dark:bg-slate-800 rounded-full h-3 overflow-hidden border border-slate-200 dark:border-slate-700">
-                <div
-                  className="bg-emerald-500 h-full rounded-full transition-all duration-500"
-                  style={{ width: `${tasksSummary.progressPct || 0}%` }}
-                />
-              </div>
-              <span className="text-xs font-black text-emerald-600 dark:text-emerald-400 font-mono">
-                {tasksSummary.progressPct || 0}%
-              </span>
-            </div>
+            <span className="text-xs font-bold text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 px-3 py-1.5 rounded-xl font-heading self-start sm:self-center">
+              Flexible Any-Amount / Multi-Date Collection
+            </span>
           </div>
 
           {/* Scheme Filters & Search Row */}
@@ -4265,8 +4293,8 @@ export function CollectionsPage() {
                       <th className="py-3 px-4">Chit Scheme</th>
                       <th className="py-3 px-4">Frequency</th>
                       <th className="py-3 px-4">Route Custodian</th>
-                      <th className="py-3 px-4">Subscribers Cleared</th>
-                      <th className="py-3 px-4">Collections / Target</th>
+                      <th className="py-3 px-4">Paid Today</th>
+                      <th className="py-3 px-4">Collected Today</th>
                       <th className="py-3 px-4 text-right">Quick Action</th>
                     </tr>
                   </thead>
@@ -4293,21 +4321,15 @@ export function CollectionsPage() {
                             {chit.isCovered ? `🛡️ Covering (${chit.handlerName})` : chit.handlerName}
                           </td>
                           <td className="py-3 px-4">
-                            <div className="flex items-center gap-2">
-                              <div className="w-16 bg-slate-100 dark:bg-slate-800 rounded-full h-1.5 overflow-hidden">
-                                <div className="bg-emerald-500 h-full rounded-full" style={{ width: `${chit.progressPct}%` }} />
-                              </div>
-                              <span className="font-mono text-[11px] font-bold text-slate-700 dark:text-slate-300">
-                                {chit.paidCount}/{chit.totalMembers} ({chit.progressPct}%)
-                              </span>
-                            </div>
+                            <span className="font-mono text-[11px] font-bold text-slate-700 dark:text-slate-300">
+                              {chit.paidCount} of {chit.totalMembers} Paid
+                            </span>
                           </td>
                           <td className="py-3 px-4 font-mono font-bold text-emerald-600 dark:text-emerald-400">
-                            ₹{chit.chitCollected.toLocaleString('en-IN')}{' '}
-                            <span className="text-slate-400 font-normal">/ ₹{chit.chitTarget.toLocaleString('en-IN')}</span>
+                            ₹{(chit.chitCollected + chit.chitAdvance).toLocaleString('en-IN')}
                             {chit.chitAdvance > 0 && (
                               <span className="ml-1.5 text-[10px] font-bold text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-950/60 border border-blue-200 dark:border-blue-900/40 px-1.5 py-0.5 rounded-full inline-block">
-                                +₹{chit.chitAdvance.toLocaleString('en-IN')} Adv
+                                Incl. ₹{chit.chitAdvance.toLocaleString('en-IN')} Adv
                               </span>
                             )}
                           </td>
@@ -4386,28 +4408,21 @@ export function CollectionsPage() {
                           </span>
                         </div>
                         <div className="flex items-center justify-between text-[11px]">
-                          <span className="text-slate-500 font-medium">Subscribers Cleared:</span>
+                          <span className="text-slate-500 font-medium">Paid Today:</span>
                           <span className="font-bold text-slate-800 dark:text-slate-200 font-mono">
-                            {chit.paidCount} of {chit.totalMembers} Paid ({chit.pendingCount} Pending)
+                            {chit.paidCount} subscriber{chit.paidCount === 1 ? '' : 's'} ({chit.totalMembers} enrolled)
                           </span>
                         </div>
                         <div className="flex items-center justify-between text-[11px]">
-                          <span className="text-slate-500 font-medium">Collections:</span>
+                          <span className="text-slate-500 font-medium">Collected Today:</span>
                           <span className="font-bold text-emerald-600 dark:text-emerald-400 font-mono">
-                            ₹{chit.chitCollected.toLocaleString('en-IN')} / ₹{chit.chitTarget.toLocaleString('en-IN')}
+                            ₹{(chit.chitCollected + chit.chitAdvance).toLocaleString('en-IN')}
                             {chit.chitAdvance > 0 && (
                               <span className="ml-1.5 text-[10px] font-bold text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-950/60 border border-blue-200 dark:border-blue-900/40 px-1.5 py-0.5 rounded-full inline-block">
-                                +₹{chit.chitAdvance.toLocaleString('en-IN')} Adv
+                                Incl. ₹{chit.chitAdvance.toLocaleString('en-IN')} Adv
                               </span>
                             )}
                           </span>
-                        </div>
-                        {/* Progress bar */}
-                        <div className="w-full bg-slate-200 dark:bg-slate-700 rounded-full h-1.5 overflow-hidden">
-                          <div
-                            className="bg-emerald-500 h-full rounded-full transition-all duration-500"
-                            style={{ width: `${chit.progressPct}%` }}
-                          />
                         </div>
                       </div>
                     </div>
@@ -4819,7 +4834,7 @@ export function CollectionsPage() {
                         {tasksForGroup.length > 0
                           ? unpaidTasksForGroup.map((t) => (
                               <option key={t.member_id} value={t.member_id}>
-                                {t.member_name} · Ticket #{t.ticket_number} {t.member_phone ? `· 📞 ${t.member_phone}` : ''} · (Due: ₹{Number(t.remaining_due || t.installment_amount).toLocaleString('en-IN')})
+                                {t.member_name} · Ticket #{t.ticket_number}{t.member_phone ? ` · 📞 ${t.member_phone}` : ''} · Due: ₹{Number(t.remaining_due || t.installment_amount).toLocaleString('en-IN')}
                               </option>
                             ))
                           : members.map((m) => (

@@ -1,5 +1,7 @@
 import express from 'express';
 import { requireAuth } from '../middleware/authMiddleware.js';
+import { requireBusiness } from '../middleware/businessMiddleware.js';
+import { sensitiveActionRateLimiter } from '../middleware/rateLimiter.js';
 import {
   attachInterestProfile,
   requireInterestRole,
@@ -45,8 +47,9 @@ import {
 
 const router = express.Router();
 
-// 1. Require authenticated session & attach FinLend profile for all routes
+// 1. Require authenticated session, strict INTEREST business scope & attach FinLend profile
 router.use(requireAuth);
+router.use(requireBusiness('INTEREST'));
 router.use(attachInterestProfile);
 
 // 2. Financial calculation preview (Shared)
@@ -71,8 +74,8 @@ router.get('/loans/:id', getLoanById);
 router.post('/loans', requireInterestPermission('can_disburse_loans'), createLoan);
 
 // 7. Collections & Field Agent Workflows
-router.get('/agent/assigned-customers', getAgentAssignedCustomers);
-router.get('/agent/summary', getAgentSummary);
+router.get('/agent/assigned-customers', requireInterestRole('OWNER', 'MANAGER', 'AGENT'), getAgentAssignedCustomers);
+router.get('/agent/summary', requireInterestRole('OWNER', 'MANAGER', 'AGENT'), getAgentSummary);
 router.post('/collections', requireInterestPermission('can_collect'), recordCollection);
 router.get('/reports/collections', requireInterestPermission('can_view_reports'), getCollectionReport);
 
@@ -82,15 +85,15 @@ router.post('/users', requireInterestRole('OWNER'), createUser);
 router.get('/users/:id', requireInterestRole('OWNER', 'MANAGER'), getUserById);
 router.put('/users/:id', requireInterestRole('OWNER'), updateUser);
 router.patch('/users/:id/active', requireInterestRole('OWNER'), toggleUserActive);
-router.post('/users/:id/reset-password', requireInterestRole('OWNER'), resetPassword);
+router.post('/users/:id/reset-password', requireInterestRole('OWNER'), sensitiveActionRateLimiter, resetPassword);
 router.put('/users/:id/assign-customers', requireInterestRole('OWNER', 'MANAGER'), assignCustomers);
 router.get('/users/:id/activity', requireInterestRole('OWNER', 'MANAGER'), getUserActivity);
-router.post('/users/change-password', changeOwnPassword);
+router.post('/users/change-password', sensitiveActionRateLimiter, changeOwnPassword);
 
 // 9. Day Closings & Shift Submissions (Field Agents & Admin Approval)
-router.get('/day-preview', previewInterestDayWork);
-router.post('/day-submit', submitInterestDayWork);
-router.get('/day-submissions/my', getMyInterestDaySubmissions);
+router.get('/day-preview', requireInterestRole('OWNER', 'MANAGER', 'AGENT'), previewInterestDayWork);
+router.post('/day-submit', requireInterestRole('OWNER', 'MANAGER', 'AGENT'), submitInterestDayWork);
+router.get('/day-submissions/my', requireInterestRole('OWNER', 'MANAGER', 'AGENT'), getMyInterestDaySubmissions);
 router.get('/day-submissions', requireInterestRole('OWNER', 'MANAGER'), listInterestDaySubmissionsForAdmin);
 router.post('/day-submissions/:id/approve', requireInterestRole('OWNER', 'MANAGER'), approveInterestDaySubmission);
 router.post('/day-submissions/:id/reject', requireInterestRole('OWNER', 'MANAGER'), rejectInterestDaySubmission);

@@ -182,7 +182,7 @@ export default function UsersPage() {
     setError('');
     try {
       await api.put(`/admin/users/${userToToggleStatus.id}/status`, { is_active: !userToToggleStatus.is_active });
-      setSuccess(`Account status for ${userToToggleStatus.full_name} (${userToToggleStatus.username}) successfully updated to ${!userToToggleStatus.is_active ? 'Active' : 'Disabled'}.`);
+      setSuccess(`Account status for ${userToToggleStatus.full_name} · @${userToToggleStatus.username} successfully updated to ${!userToToggleStatus.is_active ? 'Active' : 'Disabled'}.`);
       setUserToToggleStatus(null);
       await loadData();
     } catch (err) {
@@ -684,7 +684,7 @@ export default function UsersPage() {
                   <h3 className="font-extrabold text-slate-900 dark:text-white text-lg sm:text-xl font-heading">
                     Edit User Profile & Credentials
                   </h3>
-                  <p className="text-xs text-slate-500">{selectedUser?.full_name || 'User'} (@{selectedUser?.username || ''})</p>
+                  <p className="text-xs text-slate-500">{selectedUser?.full_name || 'User'}{selectedUser?.username ? ` · @${selectedUser.username}` : ''}</p>
                 </div>
               </div>
               <button

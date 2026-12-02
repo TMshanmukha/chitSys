@@ -5,6 +5,7 @@ import Navbar from './Navbar';
 import AnimatedChitBackground from './AnimatedChitBackground';
 import WelcomeCelebrationModal from './WelcomeCelebrationModal';
 import ErrorBoundary from './ErrorBoundary';
+import MobileBottomNav from './MobileBottomNav';
 
 const TITLE_MAP = {
   '/admin/dashboard': 'Operations Overview',
@@ -53,12 +54,15 @@ export default function AdminLayout() {
         />
 
         {/* Page Content Outlet - Distinct Body Page Container with Crash Protection */}
-        <main className="flex-1 px-3 sm:px-6 lg:px-6 pb-8 max-w-7xl w-full mx-auto relative z-10 animate-pageSlideIn">
+        <main className="flex-1 px-3 sm:px-6 lg:px-6 pb-24 lg:pb-8 max-w-7xl w-full mx-auto relative z-10 animate-pageSlideIn">
           <ErrorBoundary>
             <Outlet />
           </ErrorBoundary>
         </main>
       </div>
+
+      {/* Sticky Mobile 4-Tab Bottom Navigation Bar (Thumb-friendly, Play Store Fintech Style) */}
+      <MobileBottomNav onToggleSidebar={() => setSidebarOpen(!sidebarOpen)} />
     </div>
   );
 }

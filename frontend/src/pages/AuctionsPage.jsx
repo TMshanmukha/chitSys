@@ -61,6 +61,7 @@ export default function AuctionsPage() {
   });
   const [showDisburseConfirm, setShowDisburseConfirm] = useState(false);
   const [selectedAuctionForDisburse, setSelectedAuctionForDisburse] = useState(null);
+  const [settleAdvanceConfirm, setSettleAdvanceConfirm] = useState(null);
   const [disburseForm, setDisburseForm] = useState({
     payment_method: 'NEFT_RTGS',
     payout_reference: '',
@@ -461,12 +462,16 @@ export default function AuctionsPage() {
 
   // Filtered subscribers for the dedicated Scheme Breakdown table
   const schemeSubscribers = schemeBreakdown?.subscribers || [];
-  const unpaidSubscribers = schemeSubscribers.filter((s) => s.payment_status === 'NOT_PAID' || s.payment_status === 'PARTIAL');
+  const directUnpaidSubscribers = schemeSubscribers.filter((s) => s.payment_status === 'NOT_PAID' || s.payment_status === 'PARTIAL');
+  const adminCoveredSubscribers = schemeSubscribers.filter((s) => s.payment_status === 'ADMIN_COVERED');
+  const unpaidSubscribers = schemeSubscribers.filter(
+    (s) => s.payment_status === 'NOT_PAID' || s.payment_status === 'PARTIAL' || s.payment_status === 'ADMIN_COVERED'
+  );
   const paidSubscribers = schemeSubscribers.filter((s) => s.payment_status === 'PAID');
   const totalPendingDues = unpaidSubscribers.reduce((sum, s) => sum + Number(s.pending_amount || 0), 0);
 
   const filteredSubscribers = schemeSubscribers.filter((sub) => {
-    if (subscriberFilter === 'UNPAID' && sub.payment_status !== 'NOT_PAID' && sub.payment_status !== 'PARTIAL') return false;
+    if (subscriberFilter === 'UNPAID' && sub.payment_status !== 'NOT_PAID' && sub.payment_status !== 'PARTIAL' && sub.payment_status !== 'ADMIN_COVERED') return false;
     if (subscriberFilter === 'PAID' && sub.payment_status !== 'PAID') return false;
     if (subscriberFilter === 'PRIZED' && sub.is_prized !== 1) return false;
 
@@ -558,10 +563,13 @@ export default function AuctionsPage() {
     }
   };
 
-  const handleSettleAdvance = async (advanceId, memberName, amount) => {
-    if (!window.confirm(`Confirm that ${memberName} has repaid ₹${Number(amount).toLocaleString('en-IN')}? This will settle the pending recovery.`)) {
-      return;
-    }
+  const handleSettleAdvance = (advanceId, memberName, amount) => {
+    setSettleAdvanceConfirm({ advanceId, memberName, amount });
+  };
+
+  const executeConfirmedSettleAdvance = async () => {
+    if (!settleAdvanceConfirm) return;
+    const { advanceId, memberName, amount } = settleAdvanceConfirm;
     try {
       setLoading(true);
       const res = await api.post('/admin/pending-dues/recover', {
@@ -570,6 +578,7 @@ export default function AuctionsPage() {
         notes: 'Repaid by subscriber',
       });
       if (res.data?.success) {
+        setSettleAdvanceConfirm(null);
         setAdvanceSuccess(`Successfully recorded repayment of ₹${Number(amount).toLocaleString('en-IN')} from ${memberName}.`);
         if (selectedSchemeId) {
           await loadSchemeBreakdown(selectedSchemeId);
@@ -577,6 +586,7 @@ export default function AuctionsPage() {
         await loadData();
       }
     } catch (err) {
+      setSettleAdvanceConfirm(null);
       setError(getFriendlyErrorMessage(err, 'Failed to mark advance as settled.'));
     } finally {
       setLoading(false);
@@ -815,7 +825,13 @@ export default function AuctionsPage() {
       }
     } catch (err) {
       setShowDisburseConfirm(false);
-      alert(getFriendlyErrorMessage(err, 'Failed to disburse prize money. Please try again.'));
+      const errMsg = getFriendlyErrorMessage(err, 'Failed to disburse prize money. Please try again.');
+      setError(errMsg);
+      window.dispatchEvent(
+        new CustomEvent('chitsys:toast', {
+          detail: { title: 'Disbursement Failed', message: errMsg, type: 'error' },
+        })
+      );
     } finally {
       setSubmitting(false);
     }
@@ -975,7 +991,7 @@ export default function AuctionsPage() {
                     </span>
                   </div>
                   <span className="text-xs text-slate-500">
-                    Location: {schemeBreakdown?.group?.location_name || 'Branch'} · Frequency: {schemeBreakdown?.group?.frequency === 'DAILY' ? 'Daily Route' : 'Monthly Reverse Auction'} · Duration: {schemeBreakdown?.group?.duration_periods || 0} Periods
+                    Location: {schemeBreakdown?.group?.location_name || 'Branch'} · Collections: {schemeBreakdown?.group?.frequency === 'DAILY' ? 'Daily' : 'Monthly'} ({schemeBreakdown?.group?.duration_periods || 0} {schemeBreakdown?.group?.frequency === 'DAILY' ? 'Days' : 'Months'}) · Max Prize Rounds: {schemeBreakdown?.totals?.enrolledCount || schemeBreakdown?.totals?.totalMembersLimit || 0} (1 win per subscriber)
                   </span>
                 </div>
 
@@ -1034,11 +1050,16 @@ export default function AuctionsPage() {
                 </div>
 
                 <div className="p-3 bg-slate-50 dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 col-span-2 sm:col-span-1">
-                  <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block font-heading">Subscribers Status</span>
+                  <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block font-heading">Prize Rounds Progress</span>
                   <div className="text-lg font-black text-slate-900 dark:text-white mt-0.5 font-heading">
-                    {schemeBreakdown?.totals?.totalPrizedCount || 0} <span className="text-xs font-normal text-slate-400">Prized /</span> {schemeBreakdown?.totals?.totalEligibleCount || 0} <span className="text-xs font-normal text-emerald-600 font-bold">Eligible</span>
+                    {schemeBreakdown?.totals?.totalPrizedCount || 0} <span className="text-xs font-normal text-slate-400">Won /</span> {schemeBreakdown?.totals?.totalEligibleCount || 0} <span className="text-xs font-normal text-emerald-600 font-bold">Remaining</span>
                   </div>
-                  <span className="text-[10px] text-slate-400">{schemeBreakdown?.totals?.enrolledCount || 0} enrolled subscribers</span>
+                  <span className="text-[10px] text-slate-400">
+                    {schemeBreakdown?.totals?.enrolledCount || 0} subscribers · 1 win per member
+                    {schemeBreakdown?.group?.frequency === 'DAILY' && (schemeBreakdown?.totals?.enrolledCount || 0) > 0 && Number(schemeBreakdown?.group?.duration_periods || 0) > Number(schemeBreakdown?.totals?.enrolledCount || 0)
+                      ? ` (~1 every ${Math.max(1, Math.round(Number(schemeBreakdown.group.duration_periods) / Number(schemeBreakdown.totals.enrolledCount)))} days)`
+                      : ''}
+                  </span>
                 </div>
               </div>
             </div>
@@ -1072,12 +1093,14 @@ export default function AuctionsPage() {
                   <span className="text-[9px] text-slate-400 block">Directly by subscribers</span>
                 </div>
                 <div className="p-2.5 rounded-lg bg-white dark:bg-slate-900 border border-rose-200 dark:border-rose-900/60">
-                  <span className="text-rose-600 dark:text-rose-400 block text-[10px] uppercase font-bold">Pending Members Count</span>
+                  <span className="text-rose-600 dark:text-rose-400 block text-[10px] uppercase font-bold">Pending Dues Count</span>
                   <span className="text-base font-extrabold text-rose-600 dark:text-rose-400">
                     {unpaidSubscribers.length} Members
                   </span>
                   <span className="text-[9px] text-rose-600 dark:text-rose-400 block font-semibold">
-                    Subscribers with unpaid dues
+                    {adminCoveredSubscribers.length > 0
+                      ? `${directUnpaidSubscribers.length} Unpaid · ${adminCoveredSubscribers.length} Admin Covered`
+                      : 'Subscribers with unpaid dues'}
                   </span>
                 </div>
                 <div className="p-2.5 rounded-lg bg-white dark:bg-slate-900 border border-amber-200 dark:border-amber-900/60">
@@ -1086,7 +1109,7 @@ export default function AuctionsPage() {
                     ₹{totalPendingDues.toLocaleString('en-IN')}
                   </span>
                   <span className="text-[9px] text-amber-600 dark:text-amber-400 block font-semibold">
-                    Total unpaid installment dues
+                    {adminCoveredSubscribers.length > 0 ? 'Includes Admin-covered dues' : 'Total unpaid installment dues'}
                   </span>
                 </div>
               </div>
@@ -1213,7 +1236,7 @@ export default function AuctionsPage() {
                                   )}
                                 </div>
                                 <div className="text-[11px] text-slate-400 font-mono">
-                                  {sub.phone} · {sub.member_code}
+                                  {sub.phone || '—'}
                                 </div>
                               </td>
 
@@ -2058,7 +2081,7 @@ export default function AuctionsPage() {
                       <option key={m.member_id} value={m.member_id} disabled={isPrized}>
                         {isPrized
                           ? `🔒 [ALREADY PRIZED - Round #${m.prized_period || 'Past'} - DISQUALIFIED] Ticket #${m.ticket_number} — ${m.full_name}`
-                          : `⭐ Ticket #${m.ticket_number} — ${m.full_name} (${m.phone})`}
+                          : `⭐ Ticket #${m.ticket_number} — ${m.full_name}${m.phone ? ` · ${m.phone}` : ''}`}
                       </option>
                     );
                   })}
@@ -2650,7 +2673,7 @@ export default function AuctionsPage() {
                                     value={m.member_id}
                                     disabled={isDisqualified}
                                   >
-                                    #{m.ticket_number} - {m.full_name} ({m.phone})
+                                    #{m.ticket_number} - {m.full_name}{m.phone ? ` · ${m.phone}` : ''}
                                     {isDisqualified ? ` [PRIZED in Round #${m.prized_period || 'past'} - Disqualified]` : ''}
                                   </option>
                                 );
@@ -3176,6 +3199,19 @@ export default function AuctionsPage() {
         variant="success"
         icon={Coins}
         subtext="This will mark the auction prize status as DISBURSED in official records."
+      />
+
+      {/* Confirmation Dialog for Settling Admin-Covered Dues */}
+      <ConfirmModal
+        isOpen={Boolean(settleAdvanceConfirm)}
+        onClose={() => !loading && setSettleAdvanceConfirm(null)}
+        onConfirm={executeConfirmedSettleAdvance}
+        isLoading={loading}
+        title="Confirm Repayment Settlement?"
+        message={`Confirm that ${settleAdvanceConfirm?.memberName || 'subscriber'} has repaid ₹${Number(settleAdvanceConfirm?.amount || 0).toLocaleString('en-IN')}? This will settle the pending recovery.`}
+        confirmLabel="Confirm Repayment"
+        variant="success"
+        icon={CheckCircle2}
       />
     </div>
   );

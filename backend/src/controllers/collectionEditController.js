@@ -447,7 +447,7 @@ export async function approveCollectionEditRequest(req, res, next) {
     const notifMsg = `Admin approved your edit request for ${request.member_name}. Payment has been updated to ₹${Number(newAmount).toLocaleString('en-IN')}${advancePortion > 0 ? ` (₹${Number(advancePortion).toLocaleString('en-IN')} Advance for future days)` : ''} automatically.`;
 
     createNotification({
-      targetUserId: request.agent_id,
+      userId: request.agent_id,
       title: '✅ Payment Edit Approved & Applied',
       message: notifMsg,
       type: 'COLLECTION',
@@ -541,7 +541,7 @@ export async function rejectCollectionEditRequest(req, res, next) {
     });
 
     createNotification({
-      targetUserId: request.agent_id,
+      userId: request.agent_id,
       title: '❌ Collection Edit Request Rejected',
       message: `Admin declined your request for ${request.member_name}. Note: "${adminNotes || 'Declined by Admin'}".`,
       type: 'COLLECTION',
@@ -593,10 +593,12 @@ export async function applyCollectionEdit(req, res, next) {
     `;
     const params = [agentId];
 
-    if (rawCollId && !isNaN(parseInt(rawCollId, 10)) && parseInt(rawCollId, 10) > 0) {
-      query += ` AND (cer.collection_id = ? OR cer.id = ?)`;
-      params.push(parseInt(rawCollId, 10), parseInt(rawCollId, 10));
+    const parsedCollId = parseInt(rawCollId, 10);
+    if (!parsedCollId || isNaN(parsedCollId) || parsedCollId <= 0) {
+      return res.status(400).json({ success: false, message: 'Valid collection or request ID is required.' });
     }
+    query += ` AND (cer.collection_id = ? OR cer.id = ?)`;
+    params.push(parsedCollId, parsedCollId);
     query += ` ORDER BY cer.id DESC LIMIT 1`;
 
     const [requests] = await pool.query(query, params);
@@ -696,8 +698,8 @@ export async function applyCollectionEdit(req, res, next) {
       await pool.query(
         `UPDATE agent_tracking_logs
          SET status = 'PAID', notes = CONCAT('Payment confirmed: ₹', ?, ?)
-         WHERE group_id = ? AND member_id = ? AND tracking_date = ?`,
-        [newAmount, advancePortion > 0 ? ` (Advance ₹${advancePortion})` : '', request.group_id, request.member_id, request.collection_date || getTodayIST()]
+         WHERE group_id = ? AND member_id = ? AND agent_id = ? AND tracking_date = ?`,
+        [newAmount, advancePortion > 0 ? ` (Advance ₹${advancePortion})` : '', request.group_id, request.member_id, agentId, request.collection_date || getTodayIST()]
       );
     } catch (_) {}
 

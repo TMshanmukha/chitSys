@@ -5,6 +5,7 @@ import { logAgentStopActivity } from '../controllers/trackingController.js';
 import { submitAgentDayWork, getMyDaySubmissions,
   getMyUnsubmittedDays, previewAgentDayWork } from '../controllers/daySubmissionController.js';
 import { requireAuth } from '../middleware/authMiddleware.js';
+import { requireBusiness } from '../middleware/businessMiddleware.js';
 import { requireRole } from '../middleware/roleMiddleware.js';
 import { listLeaves, createLeave, listCoverageHistory } from '../controllers/leaveController.js';
 import {
@@ -16,8 +17,9 @@ import { listHolidays } from '../controllers/holidayController.js';
 
 const router = Router();
 
-// Route Guard: Authorized Collection Agents Only
+// Route Guard: Strict ChitFund business scope + Authorized Collection Agents / Admins
 router.use(requireAuth);
+router.use(requireBusiness('CHITFUND'));
 router.use(requireRole('COLLECTION_AGENT', 'ADMIN', 'SUPER_ADMIN'));
 
 // Assigned Groups & Members

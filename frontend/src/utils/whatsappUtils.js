@@ -6,12 +6,23 @@ import { formatDate } from './dateUtils';
 export function sendWhatsAppMessage(phone, text) {
   const cleanPhone = (phone || '').replace(/[^0-9]/g, '');
   if (!cleanPhone) {
-    alert('No valid phone number available for this subscriber.');
-    return;
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(
+        new CustomEvent('chitsys:toast', {
+          detail: {
+            title: 'Missing Phone Number',
+            message: 'No valid phone number available for this subscriber.',
+            type: 'error',
+          },
+        })
+      );
+    }
+    return false;
   }
   const phoneWithCountry = cleanPhone.length === 10 ? `91${cleanPhone}` : cleanPhone;
   const url = `https://wa.me/${phoneWithCountry}?text=${encodeURIComponent(text)}`;
   window.open(url, '_blank');
+  return true;
 }
 
 /**

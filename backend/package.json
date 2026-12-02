@@ -9,10 +9,11 @@
     "db:migrate": "node src/scripts/migrate.js",
     "db:seed": "node src/scripts/seed.js",
     "db:clear": "node src/scripts/clearDatabase.js",
-    "test": "node --test tests/auth.test.js && node --test tests/chitbase.test.js && node --test tests/user_mgmt_audit.test.js && node --test tests/route_tracking_sync.test.js && node --test tests/reports_analytics.test.js && node --test tests/friendly_errors.test.js && node --test tests/admin_commissions_profile.test.js && node --test tests/auction_dividends_and_disqualification.test.js && node --test tests/scheme_creation_and_enrolment.test.js && node --test tests/agent_daily_performance.test.js && node --test tests/daily_vs_monthly_cycles.test.js"
+    "test": "node --test tests/auth.test.js && node --test tests/chitbase.test.js && node --test tests/user_mgmt_audit.test.js && node --test tests/route_tracking_sync.test.js && node --test tests/reports_analytics.test.js && node --test tests/friendly_errors.test.js && node --test tests/admin_commissions_profile.test.js && node --test tests/auction_dividends_and_disqualification.test.js && node --test tests/scheme_creation_and_enrolment.test.js && node --test tests/agent_daily_performance.test.js && node --test tests/daily_vs_monthly_cycles.test.js && node --test tests/cloudinary_upload.test.js && node --test tests/business_isolation_security.test.js"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",
+    "cloudinary": "^2.11.0",
     "cookie-parser": "^1.4.7",
     "cors": "^2.8.5",
     "dotenv": "^16.4.7",
@@ -20,6 +21,7 @@
     "express-rate-limit": "^7.5.0",
     "helmet": "^8.0.0",
     "jsonwebtoken": "^9.0.2",
+    "multer": "^2.5.0",
     "mysql2": "^3.12.0",
     "socket.io": "^4.8.4",
     "zod": "^3.24.2"

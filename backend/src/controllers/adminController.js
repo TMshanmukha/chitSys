@@ -6,6 +6,7 @@ import { createNotification } from './notificationController.js';
 import { getMonthlyCycleInfo } from '../utils/cycleHelper.js';
 import { getTodayIST, getCurrentTimeIST } from '../utils/dateUtils.js';
 import { broadcastSync } from '../services/realtimeService.js';
+import { normalizeGender, sanitizePhotoUrl } from '../utils/profileUtils.js';
 
 export async function getAuditLogs(req, res, next) {
   try {
@@ -1271,6 +1272,8 @@ export async function updateAdminProfile(req, res, next) {
     const {
       full_name,
       phone,
+      photo_url,
+      gender,
       firm_name,
       registration_number,
       act_compliance,
@@ -1287,11 +1290,29 @@ export async function updateAdminProfile(req, res, next) {
     } = req.body;
 
     // Update users table
-    if (full_name || phone) {
-      await pool.query(
-        'UPDATE users SET full_name = COALESCE(?, full_name), phone = COALESCE(?, phone) WHERE id = ?',
-        [full_name || null, phone || null, userId]
-      );
+    const userUpdates = [];
+    const userParams = [];
+    if (full_name) {
+      userUpdates.push('full_name = ?');
+      userParams.push(String(full_name).trim());
+    }
+    if (phone) {
+      userUpdates.push('phone = ?');
+      userParams.push(String(phone).trim());
+    }
+    const cleanPhotoUrl = sanitizePhotoUrl(photo_url);
+    if (cleanPhotoUrl !== undefined) {
+      userUpdates.push('photo_url = ?');
+      userParams.push(cleanPhotoUrl);
+    }
+    const cleanGender = normalizeGender(gender);
+    if (cleanGender !== undefined) {
+      userUpdates.push('gender = ?');
+      userParams.push(cleanGender);
+    }
+    if (userUpdates.length > 0) {
+      userParams.push(userId);
+      await pool.query(`UPDATE users SET ${userUpdates.join(', ')} WHERE id = ?`, userParams);
     }
 
     // Upsert into admin_personal_profiles

@@ -786,7 +786,7 @@ export async function submitAgentDayWork(req, res, next) {
       entity: 'day_closing',
       action: 'SUBMIT',
       data: {
-        submissionId: result.insertId || existingRows[0]?.id,
+        submissionId,
         agentId,
         workDate,
         totalCollected,
@@ -1116,7 +1116,7 @@ export async function approveAndCloseDaySubmission(req, res, next) {
 
     // 4. Notify Agent
     createNotification({
-      targetUserId: sub.agent_id,
+      userId: sub.agent_id,
       title: status === 'APPROVED' ? '✅ Day Handover Approved & Closed' : '⚠️ Day Handover Discrepancy Flagged',
       message: status === 'APPROVED'
         ? `Admin has counted your collected cash (₹${finalCash.toLocaleString('en-IN')}) and approved day closing for ${sub.work_date}. Receipts are officially verified.`
