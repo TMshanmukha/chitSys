@@ -52,7 +52,6 @@ import {
   Banknote,
   LayoutGrid,
   List,
-  Target,
   Edit3,
   FilePenLine,
   Palmtree,
@@ -1306,19 +1305,19 @@ export default function AgentDashboard({ defaultTab = 'tasks' }) {
 
   // Separate Groups by Daily Chit vs Monthly Chit Schemes
   const dailyGroups = (routesData.groups || []).filter(
-    (g) => g.chit_type === 'DAILY_CHIT' || g.route_category === 'DAILY_ROUTE'
+    (g) => g.frequency === 'DAILY' || g.route_category === 'DAILY_ROUTE' || (g.chit_type === 'DAILY_CHIT' && g.frequency !== 'MONTHLY')
   );
   const monthlyGroups = (routesData.groups || []).filter(
-    (g) => g.chit_type === 'AUCTION_CHIT' || g.chit_type === 'DOUBLE_CHIT' || g.route_category === 'MONTHLY_ROUTE'
+    (g) => g.frequency === 'MONTHLY' || (g.frequency !== 'DAILY' && (g.chit_type === 'AUCTION_CHIT' || g.route_category === 'MONTHLY_ROUTE'))
   );
 
   const displayedGroups = (routesData.groups || []).filter((g) => {
     if (routeCategoryFilter === 'ALL') return true;
     if (routeCategoryFilter === 'DAILY_CHIT') {
-      return g.chit_type === 'DAILY_CHIT' || g.route_category === 'DAILY_ROUTE';
+      return g.frequency === 'DAILY' || g.route_category === 'DAILY_ROUTE' || (g.chit_type === 'DAILY_CHIT' && g.frequency !== 'MONTHLY');
     }
     if (routeCategoryFilter === 'MONTHLY_CHIT') {
-      return g.chit_type === 'AUCTION_CHIT' || g.chit_type === 'DOUBLE_CHIT' || g.route_category === 'MONTHLY_ROUTE';
+      return g.frequency === 'MONTHLY' || (g.frequency !== 'DAILY' && (g.chit_type === 'AUCTION_CHIT' || g.route_category === 'MONTHLY_ROUTE'));
     }
     return true;
   });
@@ -1890,7 +1889,7 @@ export default function AgentDashboard({ defaultTab = 'tasks' }) {
                 const groupAdminPaidCount = groupTasks.filter((t) => t.isPaidToAdmin).length;
                 const groupActiveTasks = groupTasks.filter((t) => !t.isPaidToAdmin);
                 const groupPaidCount = groupActiveTasks.filter((t) => t.isPaid).length;
-                const groupTotalCount = groupActiveTasks.length;
+                const groupTotalCount = groupTasks.length;
                 const groupNormalCollectedAmt = groupActiveTasks.reduce((sum, t) => {
                   const coll = Number(t.rawMember?.collected_amount || 0);
                   const adv = Number(t.rawMember?.advance_collected_today || 0);
@@ -1975,29 +1974,32 @@ export default function AgentDashboard({ defaultTab = 'tasks' }) {
                         </div>
                       </div>
 
-                        {/* Chit specific mini progress */}
-                        <div className="flex items-center gap-4 self-end sm:self-center">
-                          <div className="text-right">
-                            <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 block">
-                              Collected Today:{' '}
-                              <span className="text-emerald-600 dark:text-emerald-400 font-extrabold">
-                                ₹{groupTotalCollectedAmt.toLocaleString('en-IN')}
-                              </span>
+                      {/* Chit specific mini progress */}
+                      <div className="flex items-center gap-4 self-end sm:self-center">
+                        <div className="text-right">
+                          <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 block">
+                            Collected Today:{' '}
+                            <span className="text-emerald-600 dark:text-emerald-400 font-extrabold">
+                              ₹{groupTotalCollectedAmt.toLocaleString('en-IN')}
                             </span>
-                            {groupAdvanceCollectedAmt > 0 && (
-                              <span className="text-[10px] text-teal-600 dark:text-teal-400 font-bold block">
-                                Incl. ₹{groupAdvanceCollectedAmt.toLocaleString('en-IN')} Advance / Multi-Date
-                              </span>
-                            )}
-                            <span className="text-[10px] text-slate-400 font-medium">
-                              {groupPaidCount} subscriber{groupPaidCount === 1 ? '' : 's'} paid today · {groupTotalCount} enrolled
-                              {groupAdminPaidCount > 0 && (
+                          </span>
+                          {groupAdvanceCollectedAmt > 0 && (
+                            <span className="text-[10px] text-teal-600 dark:text-teal-400 font-bold block">
+                              Incl. ₹{groupAdvanceCollectedAmt.toLocaleString('en-IN')} Advance / Multi-Date
+                            </span>
+                          )}
+                          <span className="text-[10px] text-slate-400 font-medium">
+                            {groupPaidCount} subscriber{groupPaidCount === 1 ? '' : 's'} paid today · {groupTotalCount} enrolled
+                            {groupAdminPaidCount > 0 && (
+                              <>
+                                {' '}
                                 <span className="ml-1.5 px-1.5 py-0.5 rounded text-[10px] font-bold bg-purple-100 text-purple-700 dark:bg-purple-900/60 dark:text-purple-300">
                                   ⚡ {groupAdminPaidCount} Paid at Office
                                 </span>
-                              )}
-                            </span>
-                          </div>
+                              </>
+                            )}
+                          </span>
+                        </div>
 
                         <div className="w-7 h-7 rounded-lg bg-white/70 dark:bg-slate-800/80 flex items-center justify-center text-slate-600 dark:text-slate-300 shadow-2xs">
                           {isCollapsed ? <ChevronDown className="w-4 h-4" /> : <ChevronUp className="w-4 h-4" />}
@@ -2042,7 +2044,6 @@ export default function AgentDashboard({ defaultTab = 'tasks' }) {
                                   <span className="font-extrabold text-sm text-slate-900 dark:text-white truncate">
                                     {task.fullName}
                                   </span>
-                                  <span className="font-mono text-xs text-slate-400">({task.memberCode})</span>
                                   <span
                                     className={`px-2 py-0.5 rounded text-[10px] font-bold ${task.frequency === 'DAILY'
                                       ? 'bg-cyan-50 text-cyan-700 dark:bg-cyan-950/60 dark:text-cyan-300'
@@ -2862,7 +2863,6 @@ export default function AgentDashboard({ defaultTab = 'tasks' }) {
                         <span>{user.phone}</span>
                       </span>
                     )}
-                    <span className="text-slate-400">· </span>
                   </div>
                 </div>
               </div>
@@ -2887,44 +2887,9 @@ export default function AgentDashboard({ defaultTab = 'tasks' }) {
             </div>
           </div>
 
-          {/* Agent Today's Collection & Target Performance Dossier */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5 sm:gap-4">
-            {/* 1. Total Target Card */}
-            <div className="p-4 sm:p-5 rounded-3xl bg-gradient-to-br from-indigo-50/70 via-white to-blue-50/40 dark:from-indigo-950/40 dark:via-slate-900 dark:to-blue-950/20 border border-indigo-200 dark:border-indigo-800/70 shadow-xs flex flex-col justify-between space-y-3">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-indigo-700 dark:text-indigo-300 uppercase tracking-wider flex items-center gap-1.5 font-heading">
-                  <Target className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
-                  <span>Total Target</span>
-                </span>
-                <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-indigo-600 text-white shadow-xs">
-                  {targetProgressPercent}% Done
-                </span>
-              </div>
-              <div>
-                <div className="text-2xl sm:text-3xl font-black text-indigo-600 dark:text-indigo-400 font-mono tracking-tight">
-                  ₹{agentDailyTarget.toLocaleString('en-IN')}
-                </div>
-                <div className="text-xs text-slate-500 dark:text-slate-400 mt-1 flex items-center justify-between">
-                  <span>
-                    {targetRemainingAmount === 0 && agentDailyTarget > 0 ? (
-                      <span className="text-emerald-600 dark:text-emerald-400 font-bold">✓ Daily Target Reached!</span>
-                    ) : (
-                      <span>Remaining: <strong className="text-rose-600 dark:text-rose-400">₹{targetRemainingAmount.toLocaleString('en-IN')}</strong></span>
-                    )}
-                  </span>
-                </div>
-              </div>
-              <div className="space-y-1.5 pt-2 border-t border-indigo-100 dark:border-indigo-900/50">
-                <div className="w-full bg-slate-200 dark:bg-slate-700 rounded-full h-2 overflow-hidden">
-                  <div
-                    className="bg-gradient-to-r from-indigo-600 to-blue-500 h-2 rounded-full transition-all duration-500"
-                    style={{ width: `${targetProgressPercent}%` }}
-                  />
-                </div>
-              </div>
-            </div>
-
-            {/* 2. Total Collection Card */}
+          {/* Agent Today's Live Collection Dossier (No fixed targets — collect any amount for any dates) */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-4">
+            {/* 1. Total Collection Card */}
             <div className="p-4 sm:p-5 rounded-3xl bg-white dark:bg-slate-900 border border-blue-200/80 dark:border-blue-900/60 shadow-xs flex flex-col justify-between space-y-3">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-bold text-blue-600 dark:text-blue-400 uppercase tracking-wider flex items-center gap-1.5 font-heading">
@@ -2951,7 +2916,7 @@ export default function AgentDashboard({ defaultTab = 'tasks' }) {
               </div>
             </div>
 
-            {/* 3. Cash on Hand Card */}
+            {/* 2. Cash on Hand Card */}
             <div className="p-4 sm:p-5 rounded-3xl bg-white dark:bg-slate-900 border border-emerald-200/80 dark:border-emerald-900/60 shadow-xs flex flex-col justify-between space-y-3">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-bold text-emerald-700 dark:text-emerald-300 uppercase tracking-wider flex items-center gap-1.5 font-heading">
@@ -2978,7 +2943,7 @@ export default function AgentDashboard({ defaultTab = 'tasks' }) {
               </div>
             </div>
 
-            {/* 4. Cash on UPI Card */}
+            {/* 3. Cash on UPI Card */}
             <div className="p-4 sm:p-5 rounded-3xl bg-white dark:bg-slate-900 border border-purple-200/80 dark:border-purple-900/60 shadow-xs flex flex-col justify-between space-y-3">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-bold text-purple-700 dark:text-purple-300 uppercase tracking-wider flex items-center gap-1.5 font-heading">
@@ -2994,7 +2959,7 @@ export default function AgentDashboard({ defaultTab = 'tasks' }) {
                   ₹{Number(routesData.summary?.todayUpi ?? routesData.summary?.todayOnline ?? 0).toLocaleString('en-IN')}
                 </div>
                 <div className="text-xs text-slate-400 mt-1">
-                  Direct bank & UPI collections
+                  Direct bank &amp; UPI collections
                 </div>
               </div>
               <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs text-slate-500">
@@ -3005,15 +2970,15 @@ export default function AgentDashboard({ defaultTab = 'tasks' }) {
               </div>
             </div>
 
-            {/* 5. Assigned Routes Overview Card */}
+            {/* 4. Assigned Routes Overview Card */}
             <div className="p-4 sm:p-5 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs flex flex-col justify-between space-y-3">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider flex items-center gap-1.5 font-heading">
                   <Layers className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
-                  <span>Active Routes</span>
+                  <span>Active Chits</span>
                 </span>
                 <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300">
-                  Active
+                  Open Pool
                 </span>
               </div>
               <div>
@@ -3033,16 +2998,16 @@ export default function AgentDashboard({ defaultTab = 'tasks' }) {
             </div>
           </div>
 
-          {/* Per-Chit Cash & Inflow Ledger (Separated so funds and dues are never mixed) */}
-          <div className="pt-6 border-t border-slate-100 dark:border-slate-800 space-y-3">
+          {/* Per-Chit Cash & Inflow Ledger (Separated so funds never mix) */}
+          <div className="pt-4 space-y-3">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
               <div>
                 <h4 className="font-extrabold text-sm text-slate-900 dark:text-white flex items-center gap-2">
                   <Coins className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-                  <span>Today's Per-Chit Cash & Inflow Ledger (Separated Ledgers)</span>
+                  <span>Today&apos;s Per-Chit Cash &amp; Inflow Ledger (Separated Ledgers)</span>
                 </h4>
                 <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                  Clear accounting breakdown per chit — physical cash, online inflows, and pending balances are tracked individually so chits never mix.
+                  Clear accounting breakdown per chit — physical cash and online inflows are tracked individually so chits never mix.
                 </p>
               </div>
             </div>
@@ -3062,7 +3027,6 @@ export default function AgentDashboard({ defaultTab = 'tasks' }) {
                           <span className="font-extrabold text-xs text-slate-900 dark:text-white truncate">
                             {group.group_name}
                           </span>
-
                         </div>
                         <span className="inline-block px-2 py-0.5 mt-1 rounded text-[10px] font-bold bg-slate-100 text-slate-800 dark:bg-slate-800 dark:text-slate-200 border border-slate-200 dark:border-slate-700">
                           {stats.isDaily ? 'Daily Chit' : stats.isDouble ? 'Double Chit' : 'Monthly Auction'} · ₹{Number(group.installment_amount).toLocaleString('en-IN')}/sub
@@ -3072,10 +3036,10 @@ export default function AgentDashboard({ defaultTab = 'tasks' }) {
 
                     {/* Financial Ledger Tiles */}
                     <div className="grid grid-cols-2 gap-2 text-[11px] pt-1">
-                      <div className="p-2 rounded-xl bg-white/80 dark:bg-slate-800/80 border border-slate-100 dark:border-slate-800">
-                        <span className="text-[10px] text-slate-400 block font-semibold">Expected Target</span>
-                        <span className="font-extrabold text-slate-800 dark:text-slate-200">
-                          ₹{stats.targetExpected.toLocaleString('en-IN')}
+                      <div className="p-2 rounded-xl bg-blue-50/70 dark:bg-blue-950/50 border border-blue-200/80 dark:border-blue-800">
+                        <span className="text-[10px] text-blue-700 dark:text-blue-300 block font-bold">Total Collected</span>
+                        <span className="font-extrabold text-blue-700 dark:text-blue-300">
+                          ₹{stats.totalCollected.toLocaleString('en-IN')}
                         </span>
                       </div>
                       <div className="p-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800">
@@ -3094,25 +3058,17 @@ export default function AgentDashboard({ defaultTab = 'tasks' }) {
                         </span>
                       </div>
                       <div className="p-2 rounded-xl bg-white/80 dark:bg-slate-800/80 border border-slate-100 dark:border-slate-800">
-                        <span className="text-[10px] text-slate-400 block font-semibold">Pending Amount</span>
-                        <span className="font-extrabold text-rose-600 dark:text-rose-400">
-                          ₹{stats.pendingAmount.toLocaleString('en-IN')}
+                        <span className="text-[10px] text-slate-400 block font-semibold">Paid Today</span>
+                        <span className="font-extrabold text-slate-800 dark:text-slate-200">
+                          {stats.paidMembers.length} subscriber{stats.paidMembers.length === 1 ? '' : 's'}
                         </span>
                       </div>
                     </div>
 
-                    {/* Progress Bar */}
-                    <div className="space-y-1 pt-1">
-                      <div className="flex justify-between text-[10px] font-bold text-slate-500">
-                        <span>Progress</span>
-                        <span>{stats.paidMembers.length}/{stats.agentMembers.length} Paid ({stats.progressPercent}%)</span>
-                      </div>
-                      <div className="w-full bg-slate-200 dark:bg-slate-700 rounded-full h-1.5 overflow-hidden">
-                        <div
-                          className={`h-1.5 rounded-full ${stats.isDaily ? 'bg-emerald-500' : stats.isDouble ? 'bg-purple-500' : 'bg-blue-500'}`}
-                          style={{ width: `${stats.progressPercent}%` }}
-                        />
-                      </div>
+                    {/* Enrolled & Flexible Collection Summary */}
+                    <div className="flex items-center justify-between text-[10px] font-semibold text-slate-500 pt-1">
+                      <span>Enrolled: {stats.groupMembers.length} Subscribers</span>
+                      <span className="text-emerald-600 dark:text-emerald-400 font-bold">Any-Amount / Multi-Date</span>
                     </div>
 
                     {/* Quick actions for this Chit */}
@@ -3143,156 +3099,165 @@ export default function AgentDashboard({ defaultTab = 'tasks' }) {
             </div>
           </div>
 
-            {/* Agent Today's Live Collection Dossier (No fixed targets — collect any amount for any dates) */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-4">
-              {/* 1. Total Collection Card */}
-              <div className="p-4 sm:p-5 rounded-3xl bg-white dark:bg-slate-900 border border-blue-200/80 dark:border-blue-900/60 shadow-xs flex flex-col justify-between space-y-3">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold text-blue-600 dark:text-blue-400 uppercase tracking-wider flex items-center gap-1.5 font-heading">
-                    <Receipt className="w-4 h-4 text-blue-600 dark:text-blue-400" />
-                    <span>Total Collection</span>
-                  </span>
-                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300">
-                    Live Total
-                  </span>
-                </div>
+          {/* 2. Assigned Chit Schemes Directory & Subscriber Management */}
+          <div className="p-5 sm:p-6 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-slate-100 dark:border-slate-800">
+              <div className="flex items-center gap-2">
+                <Compass className="w-5 h-5 text-indigo-600 dark:text-indigo-400" />
                 <div>
-                  <div className="text-2xl sm:text-3xl font-black text-blue-600 dark:text-blue-400 font-mono tracking-tight">
-                    ₹{todayCollectedTotal.toLocaleString('en-IN')}
-                  </div>
-                  <div className="text-xs text-slate-400 mt-1 flex items-center gap-1.5 flex-wrap">
-                    <span>{routesData.summary?.totalCollectionsCount || 0} receipts issued</span>
-                  </div>
+                  <h3 className="font-extrabold text-sm sm:text-base text-slate-900 dark:text-white">
+                    Chit Schemes Directory ({activeProfileRoutes.length} Active Today)
+                  </h3>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    Every chit scheme operates under its own distinct financial cycle and rules. Collect any amount from any subscriber across any date.
+                  </p>
                 </div>
-                <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs text-slate-500">
-                  <span>Status:</span>
-                  <span className="font-semibold text-blue-600 dark:text-blue-400">
-                    Collected Today
-                  </span>
-                </div>
+              </div>
+              <div className="flex items-center gap-2 text-xs">
+                <span className="text-slate-500 dark:text-slate-400 font-semibold">
+                  {routesData.summary?.dailyGroupsCount || 0} Daily · {routesData.summary?.monthlyGroupsCount || 0} Monthly
+                </span>
               </div>
             </div>
 
             {/* Flexible Real-Life Schedule Banner */}
-            <div className="p-4 rounded-2xl border border-blue-200 dark:border-blue-800/80 bg-blue-50/70 dark:bg-blue-950/30 text-blue-950 dark:text-blue-100 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs">
-              <div className="flex items-start gap-2.5">
-                <div className="w-8 h-8 rounded-xl bg-blue-600 text-white flex items-center justify-center shrink-0 mt-0.5 shadow-xs">
-                  <Calendar className="w-4 h-4" />
-                </div>
-                <div>
-                  <strong className="block font-bold">
-                    ⚡ Flexible Collections (All Schemes Visible Anytime)
-                  </strong>
-                  <span className="text-[11px] opacity-80 block mt-0.5 leading-relaxed">
-                    Daily chits are collected everyday. Monthly chits can be collected on any date and any time during their monthly cycle (limit: cycle anchor day). No restrictive 1st-of-month blocks!
-                  </span>
-                </div>
+            <div className="p-4 rounded-2xl border border-blue-200 dark:border-blue-800/80 bg-blue-50/70 dark:bg-blue-950/30 text-blue-950 dark:text-blue-100 flex items-start gap-2.5 text-xs">
+              <div className="w-8 h-8 rounded-xl bg-blue-600 text-white flex items-center justify-center shrink-0 mt-0.5 shadow-xs">
+                <Calendar className="w-4 h-4" />
+              </div>
+              <div>
+                <strong className="block font-bold">
+                  ⚡ Flexible Collections (Any Subscriber, Any Amount, Any Date)
+                </strong>
+                <span className="text-[11px] opacity-80 block mt-0.5 leading-relaxed">
+                  Daily chits are collected everyday. Monthly chits can be collected on any date and any time during their monthly cycle without fixed daily targets or 1st-of-month blocks.
+                </span>
               </div>
             </div>
 
-            {/* Chit Scheme Category Filter Tabs */}
-            <div className="flex items-center gap-2 overflow-x-auto pb-1 text-xs no-scrollbar">
-              <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider shrink-0 flex items-center gap-1">
-                <Filter className="w-3.5 h-3.5" /> Chit Category:
-              </span>
-              <button
-                type="button"
-                onClick={() => setProfileChitFilter('ALL')}
-                className={`px-3.5 py-1.5 rounded-xl text-xs font-bold shrink-0 transition-all cursor-pointer ${profileChitFilter === 'ALL'
-                  ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900 shadow-xs'
-                  : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
-                  }`}
-              >
-                All Active Chits ({activeProfileRoutes.length})
-              </button>
-              <button
-                type="button"
-                onClick={() => setProfileChitFilter('DAILY')}
-                className={`px-3.5 py-1.5 rounded-xl text-xs font-bold shrink-0 transition-all flex items-center gap-1.5 cursor-pointer border ${profileChitFilter === 'DAILY'
-                  ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
-                  : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-emerald-400'
-                  }`}
-              >
-                <span>🚚 Daily Chits</span>
-                <span className="text-[10px] opacity-80">({dailyChitsList.length})</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setProfileChitFilter('DOUBLE')}
-                className={`px-3.5 py-1.5 rounded-xl text-xs font-bold shrink-0 transition-all flex items-center gap-1.5 cursor-pointer border ${profileChitFilter === 'DOUBLE'
-                  ? 'bg-purple-600 text-white border-purple-600 shadow-xs'
-                  : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-purple-400'
-                  }`}
-              >
-                <span>⚡ Daily Double Chits</span>
-                <span className="text-[10px] opacity-80">({dailyDoubleChitsList.length})</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setProfileChitFilter('AUCTION')}
-                className={`px-3.5 py-1.5 rounded-xl text-xs font-bold shrink-0 transition-all flex items-center gap-1.5 cursor-pointer border ${profileChitFilter === 'AUCTION'
-                  ? 'bg-blue-600 text-white border-blue-600 shadow-xs'
-                  : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-blue-400'
-                  }`}
-              >
-                <span>🏛️ Monthly Auction Chits</span>
-                <span className="text-[10px] opacity-80">({monthlyAuctionChitsList.length})</span>
-              </button>
+          {/* Chit Scheme Category Filter Tabs */}
+          <div className="flex items-center gap-2 overflow-x-auto pb-1 text-xs no-scrollbar">
+            <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider shrink-0 flex items-center gap-1">
+              <Filter className="w-3.5 h-3.5" /> Chit Category:
+            </span>
+            <button
+              type="button"
+              onClick={() => setProfileChitFilter('ALL')}
+              className={`px-3.5 py-1.5 rounded-xl text-xs font-bold shrink-0 transition-all cursor-pointer ${profileChitFilter === 'ALL'
+                ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900 shadow-xs'
+                : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
+                }`}
+            >
+              All Active Chits ({activeProfileRoutes.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setProfileChitFilter('DAILY')}
+              className={`px-3.5 py-1.5 rounded-xl text-xs font-bold shrink-0 transition-all flex items-center gap-1.5 cursor-pointer border ${profileChitFilter === 'DAILY'
+                ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
+                : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-emerald-400'
+                }`}
+            >
+              <span>🚚 Daily Chits</span>
+              <span className="text-[10px] opacity-80">({dailyChitsList.length})</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setProfileChitFilter('DOUBLE')}
+              className={`px-3.5 py-1.5 rounded-xl text-xs font-bold shrink-0 transition-all flex items-center gap-1.5 cursor-pointer border ${profileChitFilter === 'DOUBLE'
+                ? 'bg-purple-600 text-white border-purple-600 shadow-xs'
+                : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-purple-400'
+                }`}
+            >
+              <span>⚡ Daily Double Chits</span>
+              <span className="text-[10px] opacity-80">({dailyDoubleChitsList.length})</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setProfileChitFilter('AUCTION')}
+              className={`px-3.5 py-1.5 rounded-xl text-xs font-bold shrink-0 transition-all flex items-center gap-1.5 cursor-pointer border ${profileChitFilter === 'AUCTION'
+                ? 'bg-blue-600 text-white border-blue-600 shadow-xs'
+                : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-blue-400'
+                }`}
+            >
+              <span>🏛️ Monthly Auction Chits</span>
+              <span className="text-[10px] opacity-80">({monthlyAuctionChitsList.length})</span>
+            </button>
+          </div>
+
+          {/* Differentiated Chit Scheme Cards */}
+          {displayedProfileRoutes.length === 0 ? (
+            <div className="p-8 text-center text-slate-400 text-xs rounded-2xl border border-dashed border-slate-200 dark:border-slate-800">
+              No chit schemes found for the selected category.
             </div>
+          ) : (
+            <div className="space-y-4">
+              {displayedProfileRoutes.map((group) => {
+                const stats = getGroupStats(group);
+                const isExpanded = expandedProfileChitId === group.id;
 
-            {/* Differentiated Chit Scheme Cards */}
-            {displayedProfileRoutes.length === 0 ? (
-              <div className="p-8 text-center text-slate-400 text-xs rounded-2xl border border-dashed border-slate-200 dark:border-slate-800">
-                No chit schemes found for the selected category.
-              </div>
-            ) : (
-              <div className="space-y-4">
-                {displayedProfileRoutes.map((group) => {
-                  const stats = getGroupStats(group);
-                  const isExpanded = expandedProfileChitId === group.id;
-
-                  return (
-                    <div
-                      id={`chit-scheme-card-${group.id}`}
-                      key={group.id}
-                      className="rounded-3xl border transition-all duration-200 shadow-2xs overflow-hidden scroll-mt-6 bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800"
-                    >
-                      {/* Scheme Card Header with Unique Identity Branding */}
-                      <div className="p-4 sm:p-5 border-b flex flex-col md:flex-row md:items-center justify-between gap-3 bg-slate-50/70 dark:bg-slate-800/40 border-slate-100 dark:border-slate-800">
-                        <div className="flex items-center gap-3.5">
-                          <div className="w-12 h-12 rounded-2xl flex items-center justify-center text-2xl font-black shrink-0 shadow-sm bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200 border border-slate-200 dark:border-slate-700">
-                            {stats.isDaily ? (stats.isDouble ? '⚡' : '🚚') : '🏛️'}
-                          </div>
-                          <div>
-                            <div className="flex items-center gap-2 flex-wrap">
-                              <h4 className="font-extrabold text-base sm:text-lg text-slate-900 dark:text-white">
-                                {group.group_name}
-                              </h4>
-                              <span className="font-mono text-xs text-slate-500 font-semibold">({group.group_code})</span>
-                              <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-slate-100 text-slate-800 dark:bg-slate-800 dark:text-slate-200 border border-slate-200 dark:border-slate-700">
-                                {stats.isDaily
-                                  ? stats.isDouble
-                                    ? '⚡ DAILY DOUBLE CHIT SCHEME · EVERYDAY COLLECTION'
-                                    : '🚚 DAILY AUCTION CHIT SCHEME · EVERYDAY COLLECTION'
-                                  : '🏛️ MONTHLY AUCTION SCHEME · COLLECT ANYTIME'}
-                              </span>
-                            </div>
-                            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                              {stats.isDaily
-                                ? stats.isDouble
-                                  ? 'Daily 50-day double chit dual-draw scheme collected during route rounds'
-                                  : 'Daily 100-day reverse auction installment collected day-by-day during route field rounds'
-                                : `Monthly reverse auction scheme (Due: ${group.cycle_due || 'Cycle Anchor Date'}) · Area: `}<strong>{group.location_name || 'Assigned Territory'}</strong>
-                            </p>
-                          </div>
+                return (
+                  <div
+                    id={`chit-scheme-card-${group.id}`}
+                    key={group.id}
+                    className="rounded-3xl border transition-all duration-200 shadow-2xs overflow-hidden scroll-mt-6 bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800"
+                  >
+                    {/* Scheme Card Header with Unique Identity Branding */}
+                    <div className="p-4 sm:p-5 border-b flex flex-col md:flex-row md:items-center justify-between gap-3 bg-slate-50/70 dark:bg-slate-800/40 border-slate-100 dark:border-slate-800">
+                      <div className="flex items-center gap-3.5">
+                        <div className="w-12 h-12 rounded-2xl flex items-center justify-center text-2xl font-black shrink-0 shadow-sm bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200 border border-slate-200 dark:border-slate-700">
+                          {stats.isDaily ? (stats.isDouble ? '⚡' : '🚚') : '🏛️'}
                         </div>
+                        <div>
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <h4 className="font-extrabold text-base sm:text-lg text-slate-900 dark:text-white">
+                              {group.group_name}
+                            </h4>
+                            <span className="font-mono text-xs text-slate-500 font-semibold">({group.group_code})</span>
+                            <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-slate-100 text-slate-800 dark:bg-slate-800 dark:text-slate-200 border border-slate-200 dark:border-slate-700">
+                              {stats.isDaily ? (stats.isDouble ? 'Double Chit (Dual Draw)' : 'Daily Chit Route') : 'Monthly Auction Chit'}
+                            </span>
+                          </div>
+                          <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+                            {stats.isDaily
+                              ? stats.isDouble
+                                ? 'Daily 50-day double chit dual-draw scheme collected during route rounds'
+                                : 'Daily 100-day reverse auction installment collected day-by-day during route field rounds'
+                              : `Monthly reverse auction scheme (Due: ${group.cycle_due || 'Cycle Anchor Date'})`} · Area: <strong>{group.location_name || 'Assigned Territory'}</strong>
+                          </p>
+                        </div>
+                      </div>
 
-                        {/* Financial Ledger Tiles */}
-                        <div className="grid grid-cols-2 gap-2 text-[11px] pt-1">
-                          <div className="p-2 rounded-xl bg-blue-50/70 dark:bg-blue-950/50 border border-blue-200/80 dark:border-blue-800">
-                            <span className="text-[10px] text-blue-700 dark:text-blue-300 block font-bold">Total Collected</span>
-                            <span className="font-extrabold text-blue-700 dark:text-blue-300">
-                              ₹{stats.totalCollected.toLocaleString('en-IN')}
+                        <div className="flex items-center gap-2 self-end md:self-center flex-wrap">
+                          <button
+                            type="button"
+                            onClick={() => openCollectForChitScheme(group)}
+                            className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1.5 shadow-xs transition-colors cursor-pointer"
+                          >
+                            <PlusCircle className="w-3.5 h-3.5" />
+                            <span>Record Collection</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setActiveTab('routes');
+                              smoothScrollTo('agent-view-content', { offset: 32, behavior: 'smooth' });
+                            }}
+                            className="px-3 py-2 rounded-xl bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-700 dark:text-slate-200 flex items-center gap-1 cursor-pointer transition-colors"
+                          >
+                            <span>2D Map</span>
+                            <ArrowRight className="w-3 h-3" />
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* Granular Financial Ledger (6-Metric Strip for this specific Chit) */}
+                      <div className="p-4 sm:p-5 space-y-4">
+                        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 text-xs">
+                          <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-800 space-y-1">
+                            <span className="text-[10px] text-slate-400 font-bold uppercase tracking-wider block">Installment</span>
+                            <span className="font-extrabold text-sm text-slate-900 dark:text-white">
+                              ₹{Number(group.installment_amount).toLocaleString('en-IN')}
                             </span>
                           </div>
                           <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-800 space-y-1">
@@ -3322,19 +3287,25 @@ export default function AgentDashboard({ defaultTab = 'tasks' }) {
                               ₹{(stats.upiCollected || stats.onlineCollected).toLocaleString('en-IN')}
                             </span>
                           </div>
-                          <div className="p-2 rounded-xl bg-white/80 dark:bg-slate-800/80 border border-slate-100 dark:border-slate-800">
-                            <span className="text-[10px] text-slate-400 block font-semibold">Paid Today</span>
-                            <span className="font-extrabold text-slate-800 dark:text-slate-200">
+                          <div className="p-3 rounded-2xl bg-blue-50/70 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800/80 space-y-1">
+                            <span className="text-[10px] text-blue-800 dark:text-blue-300 font-bold uppercase tracking-wider block">Paid Today</span>
+                            <span className="font-black text-sm text-blue-700 dark:text-blue-300">
                               {stats.paidMembers.length} subscriber{stats.paidMembers.length === 1 ? '' : 's'}
                             </span>
                           </div>
                         </div>
 
-                        {/* Enrolled & Flexible Collection Summary */}
-                        <div className="flex items-center justify-between text-[10px] font-semibold text-slate-500 pt-1">
-                          <span>Enrolled: {stats.groupMembers.length} Subscribers</span>
-                          <span className="text-emerald-600 dark:text-emerald-400 font-bold">Any-Amount / Multi-Date</span>
-                        </div>
+                        {/* Collection Summary & Toggle Accordion */}
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
+                          <div className="text-xs font-semibold text-slate-600 dark:text-slate-400">
+                            Total Collected Today:{' '}
+                            <strong className="text-emerald-600 dark:text-emerald-400">
+                              ₹{stats.totalCollected.toLocaleString('en-IN')}
+                            </strong>
+                            {stats.advanceCollected > 0 ? ` (Incl. ₹${stats.advanceCollected.toLocaleString('en-IN')} Advance)` : ''}
+                            {' · '}
+                            <span className="text-slate-500">Any-Amount / Multi-Date Collection Active</span>
+                          </div>
 
                           <button
                             type="button"
@@ -3347,147 +3318,147 @@ export default function AgentDashboard({ defaultTab = 'tasks' }) {
                           </button>
                         </div>
 
-                        {/* Expandable Enrolled Subscribers Roster for this Chit */}
-                        {isExpanded && (
-                          <div className="mt-4 pt-4 border-t border-slate-200 dark:border-slate-800 space-y-3">
-                            <div className="flex items-center justify-between gap-2">
-                              <h5 className="font-extrabold text-xs text-slate-700 dark:text-slate-300 uppercase tracking-wider flex items-center gap-1.5">
-                                <span>👥</span>
-                                <span>Enrolled Subscribers Roster for {group.group_name}</span>
-                              </h5>
-                              <span className="text-[11px] text-slate-400">
-                                {stats.paidMembers.length} Collected · {stats.unpaidMembers.length} Pending
-                              </span>
-                            </div>
+                    {/* Expandable Enrolled Subscribers Roster for this Chit */}
+                    {isExpanded && (
+                      <div className="mt-4 pt-4 border-t border-slate-200 dark:border-slate-800 space-y-3">
+                        <div className="flex items-center justify-between gap-2">
+                          <h5 className="font-extrabold text-xs text-slate-700 dark:text-slate-300 uppercase tracking-wider flex items-center gap-1.5">
+                            <span>👥</span>
+                            <span>Enrolled Subscribers Roster for {group.group_name}</span>
+                          </h5>
+                          <span className="text-[11px] text-slate-400">
+                            {stats.paidMembers.length} Collected · {stats.unpaidMembers.length} Pending
+                          </span>
+                        </div>
 
-                            <div className="space-y-2">
-                              {stats.groupMembers.map((member) => {
-                                const installmentAmt = Number(group.installment_amount || 0);
-                                const collectedAmt = Number(member.total_cycle_collected || member.collected_amount || 0);
-                                // STRICT: only mark paid if backend confirmed AND installment > 0
-                                const isPaid = Boolean(member.is_paid) && installmentAmt > 0;
+                        <div className="space-y-2">
+                          {stats.groupMembers.map((member) => {
+                            const installmentAmt = Number(group.installment_amount || 0);
+                            const collectedAmt = Number(member.total_cycle_collected || member.collected_amount || 0);
+                            // STRICT: only mark paid if backend confirmed AND installment > 0
+                            const isPaid = Boolean(member.is_paid) && installmentAmt > 0;
 
-                                return (
+                            return (
+                              <div
+                                key={`${group.id}-${member.member_id}`}
+                                className={`p-3.5 rounded-2xl border transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs ${isPaid
+                                  ? 'bg-emerald-50/40 dark:bg-emerald-950/20 border-emerald-200/80 dark:border-emerald-900/40'
+                                  : 'bg-slate-50/60 dark:bg-slate-800/40 border-slate-200 dark:border-slate-700'
+                                  }`}
+                              >
+                                {/* Left: Member info */}
+                                <div className="flex items-start gap-3 flex-1 min-w-0">
                                   <div
-                                    key={`${group.id}-${member.member_id}`}
-                                    className={`p-3.5 rounded-2xl border transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs ${isPaid
-                                      ? 'bg-emerald-50/40 dark:bg-emerald-950/20 border-emerald-200/80 dark:border-emerald-900/40'
-                                      : 'bg-slate-50/60 dark:bg-slate-800/40 border-slate-200 dark:border-slate-700'
+                                    className={`w-8 h-8 rounded-xl flex items-center justify-center font-bold text-xs shrink-0 mt-0.5 ${isPaid
+                                      ? 'bg-emerald-600 text-white'
+                                      : 'bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300'
                                       }`}
                                   >
-                                    {/* Left: Member info */}
-                                    <div className="flex items-start gap-3 flex-1 min-w-0">
-                                      <div
-                                        className={`w-8 h-8 rounded-xl flex items-center justify-center font-bold text-xs shrink-0 mt-0.5 ${isPaid
-                                          ? 'bg-emerald-600 text-white'
-                                          : 'bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300'
-                                          }`}
-                                      >
-                                        {isPaid ? '✓' : `#${member.ticket_number}`}
-                                      </div>
+                                    {isPaid ? '✓' : `#${member.ticket_number}`}
+                                  </div>
 
-                                      <div className="space-y-0.5 flex-1 min-w-0">
-                                        <div className="flex items-center gap-2 flex-wrap">
-                                          <span className="font-extrabold text-sm text-slate-900 dark:text-white truncate">
-                                            {member.full_name}
-                                          </span>
-                                          <span className="font-semibold text-[10px] text-slate-500">
-                                            Ticket #{member.ticket_number}
-                                          </span>
-                                        </div>
-
-                                        <div className="flex items-center gap-3 text-xs text-slate-500 dark:text-slate-400 flex-wrap">
-                                          {member.phone && (
-                                            <a
-                                              href={`tel:${member.phone}`}
-                                              className="inline-flex items-center gap-1 font-semibold text-blue-600 dark:text-blue-400 hover:underline"
-                                            >
-                                              <PhoneCall className="w-3 h-3" />
-                                              <span>{member.phone}</span>
-                                            </a>
-                                          )}
-                                          {member.address && (
-                                            <span className="truncate max-w-xs">
-                                              📍 {member.address}
-                                            </span>
-                                          )}
-                                        </div>
-
-                                        {/* Status Banner */}
-                                        {isPaid ? (
-                                          <div className="text-[11px] text-emerald-700 dark:text-emerald-300 font-semibold flex items-center gap-1 pt-0.5">
-                                            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                                            <span>
-                                              Paid Today · {member.is_covered_by_advance
-                                                ? 'Covered by Advance'
-                                                : member.is_paid_to_admin
-                                                  ? `Paid to Admin (${member.completed_by_name || 'Admin'})`
-                                                  : member.is_collected_by_other_agent
-                                                    ? `Collected by ${member.completed_by_name || 'Field Agent'} (Field Staff)`
-                                                    : 'Collected by You'} · ₹{Number(member.collected_amount || group.installment_amount).toLocaleString('en-IN')} ({member.payment_method || 'CASH'}) · Receipt #{member.receipt_number || 'REC-ISSUED'}{member.collection_time ? ` · ${formatTime(member.collection_time)}` : ''}
-                                            </span>
-                                          </div>
-                                        ) : (
-                                          <div className="text-[11px] text-rose-600 dark:text-rose-400 font-medium flex items-center gap-1 pt-0.5">
-                                            <Clock className="w-3.5 h-3.5 shrink-0" />
-                                            <span>
-                                              Pending · {member.cycle_notes || member.today_notes || (stats.isDaily ? 'Pending today' : 'Pending this month')}
-                                            </span>
-                                          </div>
-                                        )}
-                                      </div>
+                                  <div className="space-y-0.5 flex-1 min-w-0">
+                                    <div className="flex items-center gap-2 flex-wrap">
+                                      <span className="font-extrabold text-sm text-slate-900 dark:text-white truncate">
+                                        {member.full_name}
+                                      </span>
+                                      <span className="font-semibold text-[10px] text-slate-500">
+                                        Ticket #{member.ticket_number}
+                                      </span>
                                     </div>
 
-                                    {/* Right: Actions */}
-                                    <div className="flex items-center gap-1.5 self-end sm:self-center shrink-0">
-                                      <button
-                                        type="button"
-                                        onClick={() => openMemberInfo(group, member)}
-                                        className="p-2 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 text-xs font-semibold cursor-pointer transition-colors"
-                                        title="View customer profile"
-                                      >
-                                        <User className="w-3.5 h-3.5" />
-                                      </button>
-
-                                      {isPaid ? (
-                                        <button
-                                          type="button"
-                                          onClick={() => openReceiptForPaidMember(group, member)}
-                                          className="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold flex items-center gap-1 cursor-pointer transition-colors"
+                                    <div className="flex items-center gap-3 text-xs text-slate-500 dark:text-slate-400 flex-wrap">
+                                      {member.phone && (
+                                        <a
+                                          href={`tel:${member.phone}`}
+                                          className="inline-flex items-center gap-1 font-semibold text-blue-600 dark:text-blue-400 hover:underline"
                                         >
-                                          <Printer className="w-3.5 h-3.5" />
-                                          <span>Receipt</span>
-                                        </button>
-                                      ) : (
-                                        <>
-                                          <button
-                                            type="button"
-                                            onClick={() => openNoteForMember(group, member)}
-                                            className="px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-semibold cursor-pointer transition-colors"
-                                            title="Add or update visit note"
-                                          >
-                                            <MessageSquare className="w-3.5 h-3.5" />
-                                          </button>
-
-                                          <button
-                                            type="button"
-                                            onClick={() =>
-                                              openCollectForMember(group.id, member.member_id, group.installment_amount)
-                                            }
-                                            className="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs flex items-center gap-1 cursor-pointer transition-colors"
-                                          >
-                                            <CheckCircle2 className="w-3.5 h-3.5" />
-                                            <span>Collect</span>
-                                          </button>
-                                        </>
+                                          <PhoneCall className="w-3 h-3" />
+                                          <span>{member.phone}</span>
+                                        </a>
+                                      )}
+                                      {member.address && (
+                                        <span className="truncate max-w-xs">
+                                          📍 {member.address}
+                                        </span>
                                       )}
                                     </div>
+
+                                    {/* Status Banner */}
+                                    {isPaid ? (
+                                      <div className="text-[11px] text-emerald-700 dark:text-emerald-300 font-semibold flex items-center gap-1 pt-0.5">
+                                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                                        <span>
+                                          Paid Today · {member.is_covered_by_advance
+                                            ? 'Covered by Advance'
+                                            : member.is_paid_to_admin
+                                              ? `Paid to Admin (${member.completed_by_name || 'Admin'})`
+                                              : member.is_collected_by_other_agent
+                                                ? `Collected by ${member.completed_by_name || 'Field Agent'} (Field Staff)`
+                                                : 'Collected by You'} · ₹{Number(member.collected_amount || group.installment_amount).toLocaleString('en-IN')} ({member.payment_method || 'CASH'}) · Receipt #{member.receipt_number || 'REC-ISSUED'}{member.collection_time ? ` · ${formatTime(member.collection_time)}` : ''}
+                                        </span>
+                                      </div>
+                                    ) : (
+                                      <div className="text-[11px] text-rose-600 dark:text-rose-400 font-medium flex items-center gap-1 pt-0.5">
+                                        <Clock className="w-3.5 h-3.5 shrink-0" />
+                                        <span>
+                                          Pending · {member.cycle_notes || member.today_notes || (stats.isDaily ? 'Pending today' : 'Pending this month')}
+                                        </span>
+                                      </div>
+                                    )}
                                   </div>
-                                );
-                              })}
-                            </div>
-                          </div>
-                        )}
+                                </div>
+
+                                {/* Right: Actions */}
+                                <div className="flex items-center gap-1.5 self-end sm:self-center shrink-0">
+                                  <button
+                                    type="button"
+                                    onClick={() => openMemberInfo(group, member)}
+                                    className="p-2 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 text-xs font-semibold cursor-pointer transition-colors"
+                                    title="View customer profile"
+                                  >
+                                    <User className="w-3.5 h-3.5" />
+                                  </button>
+
+                                  {isPaid ? (
+                                    <button
+                                      type="button"
+                                      onClick={() => openReceiptForPaidMember(group, member)}
+                                      className="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold flex items-center gap-1 cursor-pointer transition-colors"
+                                    >
+                                      <Printer className="w-3.5 h-3.5" />
+                                      <span>Receipt</span>
+                                    </button>
+                                  ) : (
+                                    <>
+                                      <button
+                                        type="button"
+                                        onClick={() => openNoteForMember(group, member)}
+                                        className="px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-semibold cursor-pointer transition-colors"
+                                        title="Add or update visit note"
+                                      >
+                                        <MessageSquare className="w-3.5 h-3.5" />
+                                      </button>
+
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          openCollectForMember(group.id, member.member_id, group.installment_amount)
+                                        }
+                                        className="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs flex items-center gap-1 cursor-pointer transition-colors"
+                                      >
+                                        <CheckCircle2 className="w-3.5 h-3.5" />
+                                        <span>Collect</span>
+                                      </button>
+                                    </>
+                                  )}
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
                       </div>
                     </div>
                   );
@@ -3496,344 +3467,1028 @@ export default function AgentDashboard({ defaultTab = 'tasks' }) {
             )}
           </div>
 
-          {/* 3. Daily Handover & End-of-Day Checklist */}
-          <div className="p-5 sm:p-6 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs space-y-4">
-            <div className="flex items-center gap-2 pb-3 border-b border-slate-100 dark:border-slate-800">
-              <ShieldCheck className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
-              <h3 className="font-extrabold text-sm sm:text-base text-slate-900 dark:text-white">
-                End-of-Day Field Handover Protocol
-              </h3>
-            </div>
+          {/* 3. Daily Handover & End-of-Day Checklist */ }
+  <div className="p-5 sm:p-6 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs space-y-4">
+    <div className="flex items-center gap-2 pb-3 border-b border-slate-100 dark:border-slate-800">
+      <ShieldCheck className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
+      <h3 className="font-extrabold text-sm sm:text-base text-slate-900 dark:text-white">
+        End-of-Day Field Handover Protocol
+      </h3>
+    </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
-              <div className="p-4 rounded-2xl bg-emerald-50/60 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-900/50 space-y-2">
-                <div className="font-bold text-emerald-900 dark:text-emerald-200 flex items-center gap-1.5">
-                  <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                  <span>Reconciliation Responsibilities</span>
-                </div>
-                <ul className="space-y-1.5 text-slate-600 dark:text-slate-300 leading-relaxed list-disc list-inside">
-                  <li>Count physical cash: must equal <strong>₹{Number(routesData.summary?.todayCash || 0).toLocaleString('en-IN')}</strong>.</li>
-                  <li>Verify all UPI & digital receipts: must equal <strong>₹{Number(routesData.summary?.todayUpi ?? routesData.summary?.todayOnline ?? 0).toLocaleString('en-IN')}</strong> (cross-check UPI UTR numbers).</li>
-                  <li>Gross collections combined: <strong>₹{Number(routesData.summary?.todayTotal || 0).toLocaleString('en-IN')}</strong> across {routesData.summary?.totalCollectionsCount || 0} issued receipts.</li>
-                  <li>Submit collected cash to the admin cashier desk prior to shift closing.</li>
-                </ul>
-              </div>
+    <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+      <div className="p-4 rounded-2xl bg-emerald-50/60 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-900/50 space-y-2">
+        <div className="font-bold text-emerald-900 dark:text-emerald-200 flex items-center gap-1.5">
+          <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+          <span>Reconciliation Responsibilities</span>
+        </div>
+        <ul className="space-y-1.5 text-slate-600 dark:text-slate-300 leading-relaxed list-disc list-inside">
+          <li>Count physical cash: must equal <strong>₹{Number(routesData.summary?.todayCash || 0).toLocaleString('en-IN')}</strong>.</li>
+          <li>Verify all UPI & digital receipts: must equal <strong>₹{Number(routesData.summary?.todayUpi ?? routesData.summary?.todayOnline ?? 0).toLocaleString('en-IN')}</strong> (cross-check UPI UTR numbers).</li>
+          <li>Gross collections combined: <strong>₹{Number(routesData.summary?.todayTotal || 0).toLocaleString('en-IN')}</strong> across {routesData.summary?.totalCollectionsCount || 0} issued receipts.</li>
+          <li>Submit collected cash to the admin cashier desk prior to shift closing.</li>
+        </ul>
+      </div>
 
-              <div className="p-4 rounded-2xl bg-blue-50/60 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-900/50 space-y-2">
-                <div className="font-bold text-blue-900 dark:text-blue-200 flex items-center gap-1.5">
-                  <Building2 className="w-4 h-4 text-blue-600" />
-                  <span>Emergency Escalations & Branch Desk</span>
-                </div>
-                <p className="text-slate-600 dark:text-slate-300 leading-relaxed">
-                  If any subscriber disputes payment or requests schedule adjustments, enter a note using <strong>"Add Note"</strong> so the admin terminal updates instantly.
-                </p>
-                <div className="pt-2">
-                  <a
-                    href="tel:+919876543210"
-                    className="inline-flex items-center gap-1.5 font-bold text-blue-600 dark:text-blue-400 hover:underline"
-                  >
-                    <span>Admin Desk Contact: +91 98765 43210</span>
-                    <PhoneCall className="w-3.5 h-3.5" />
-                  </a>
-                </div>
-              </div>
-            </div>
+      <div className="p-4 rounded-2xl bg-blue-50/60 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-900/50 space-y-2">
+        <div className="font-bold text-blue-900 dark:text-blue-200 flex items-center gap-1.5">
+          <Building2 className="w-4 h-4 text-blue-600" />
+          <span>Emergency Escalations & Branch Desk</span>
+        </div>
+        <p className="text-slate-600 dark:text-slate-300 leading-relaxed">
+          If any subscriber disputes payment or requests schedule adjustments, enter a note using <strong>"Add Note"</strong> so the admin terminal updates instantly.
+        </p>
+        <div className="pt-2">
+          <a
+            href="tel:+919876543210"
+            className="inline-flex items-center gap-1.5 font-bold text-blue-600 dark:text-blue-400 hover:underline"
+          >
+            <span>Admin Desk Contact: +91 98765 43210</span>
+            <PhoneCall className="w-3.5 h-3.5" />
+          </a>
+        </div>
+      </div>
+    </div>
 
-            {/* Day Submit & Cash Handover Action Card */}
-            <div className="p-4 sm:p-5 rounded-2xl bg-indigo-50/70 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800/60 flex flex-col sm:flex-row items-center justify-between gap-4">
-              <div className="space-y-1">
-                <div className="flex items-center gap-2">
-                  <PackageCheck className="w-5 h-5 text-indigo-600 dark:text-indigo-400" />
-                  <h4 className="font-extrabold text-sm text-slate-900 dark:text-white">
-                    Field Day Submission & Cash Handover to Admin
-                  </h4>
-                  <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${currentDaySubmission?.status === 'APPROVED'
-                    ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900 dark:text-emerald-300'
-                    : currentDaySubmission?.status === 'PENDING_APPROVAL'
-                      ? 'bg-amber-100 text-amber-800 dark:bg-amber-900 dark:text-amber-300'
-                      : 'bg-slate-200 text-slate-700 dark:bg-slate-700 dark:text-slate-300'
-                    }`}>
-                    {currentDaySubmission?.status === 'APPROVED'
-                      ? '✓ Day Approved & Closed'
-                      : currentDaySubmission?.status === 'PENDING_APPROVAL'
-                        ? 'Awaiting Admin Count'
-                        : 'Shift Active'}
-                  </span>
-                </div>
-                <p className="text-xs text-slate-600 dark:text-slate-300">
-                  Submit your total collections (Cash: <strong>₹{Number(routesData.summary?.todayCash || 0).toLocaleString('en-IN')}</strong>, UPI: <strong>₹{Number(routesData.summary?.todayUpi ?? routesData.summary?.todayOnline ?? 0).toLocaleString('en-IN')}</strong>) and chit-by-chit breakdown so Admin can physically count the cash and approve day closing.
-                </p>
-              </div>
+    {/* Day Submit & Cash Handover Action Card */}
+    <div className="p-4 sm:p-5 rounded-2xl bg-indigo-50/70 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800/60 flex flex-col sm:flex-row items-center justify-between gap-4">
+      <div className="space-y-1">
+        <div className="flex items-center gap-2">
+          <PackageCheck className="w-5 h-5 text-indigo-600 dark:text-indigo-400" />
+          <h4 className="font-extrabold text-sm text-slate-900 dark:text-white">
+            Field Day Submission & Cash Handover to Admin
+          </h4>
+          <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${currentDaySubmission?.status === 'APPROVED'
+            ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900 dark:text-emerald-300'
+            : currentDaySubmission?.status === 'PENDING_APPROVAL'
+              ? 'bg-amber-100 text-amber-800 dark:bg-amber-900 dark:text-amber-300'
+              : 'bg-slate-200 text-slate-700 dark:bg-slate-700 dark:text-slate-300'
+            }`}>
+            {currentDaySubmission?.status === 'APPROVED'
+              ? '✓ Day Approved & Closed'
+              : currentDaySubmission?.status === 'PENDING_APPROVAL'
+                ? 'Awaiting Admin Count'
+                : 'Shift Active'}
+          </span>
+        </div>
+        <p className="text-xs text-slate-600 dark:text-slate-300">
+          Submit your total collections (Cash: <strong>₹{Number(routesData.summary?.todayCash || 0).toLocaleString('en-IN')}</strong>, UPI: <strong>₹{Number(routesData.summary?.todayUpi ?? routesData.summary?.todayOnline ?? 0).toLocaleString('en-IN')}</strong>) and chit-by-chit breakdown so Admin can physically count the cash and approve day closing.
+        </p>
+      </div>
 
-              <button
-                type="button"
-                onClick={() => {
-                  setShowDaySubmitModal(true);
-                  fetchDaySubmissionStatus(daySubmitDate);
-                  scrollToFormOrModal('agent-day-submit-modal');
-                }}
-                className="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs shrink-0 flex items-center gap-2 shadow-sm transition-all cursor-pointer"
-              >
-                <PackageCheck className="w-4 h-4" />
-                <span>
-                  {currentDaySubmission?.status === 'APPROVED'
-                    ? 'View Approved Handover'
-                    : currentDaySubmission
-                      ? 'Update / Re-Submit Handover'
-                      : 'Submit Day Work to Admin'}
-                </span>
-              </button>
-            </div>
+      <button
+        type="button"
+        onClick={() => {
+          setShowDaySubmitModal(true);
+          fetchDaySubmissionStatus(daySubmitDate);
+          scrollToFormOrModal('agent-day-submit-modal');
+        }}
+        className="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs shrink-0 flex items-center gap-2 shadow-sm transition-all cursor-pointer"
+      >
+        <PackageCheck className="w-4 h-4" />
+        <span>
+          {currentDaySubmission?.status === 'APPROVED'
+            ? 'View Approved Handover'
+            : currentDaySubmission
+              ? 'Update / Re-Submit Handover'
+              : 'Submit Day Work to Admin'}
+        </span>
+      </button>
+    </div>
+  </div>
+        </div >
+      ) : (
+    /* Recent Collections History Tab */
+    recentCollections.length === 0 ? (
+      <div className="p-10 rounded-2xl bg-white dark:bg-slate-900 border border-dashed border-slate-300 dark:border-slate-800 text-center space-y-2">
+        <Receipt className="w-8 h-8 text-slate-400 mx-auto" />
+        <h3 className="font-semibold text-slate-900 dark:text-white text-sm">No Collections Recorded Today</h3>
+        <p className="text-xs text-slate-500">Collected dues will appear here with immediate receipt issuance.</p>
+      </div>
+    ) : (
+      <div className="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs space-y-4 overflow-hidden">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
+          <div className="p-3 rounded-xl bg-emerald-50/60 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/60 flex items-center justify-between">
+            <span className="text-emerald-800 dark:text-emerald-300 font-medium">Cash Collected</span>
+            <span className="font-extrabold text-emerald-700 dark:text-emerald-400 font-mono">₹{Number(routesData.summary?.todayCash || 0).toLocaleString('en-IN')}</span>
+          </div>
+          <div className="p-3 rounded-xl bg-purple-50/60 dark:bg-purple-950/30 border border-purple-200 dark:border-purple-800/60 flex items-center justify-between">
+            <span className="text-purple-800 dark:text-purple-300 font-medium flex items-center gap-1">
+              <CreditCard className="w-3.5 h-3.5 text-purple-600" />
+              <span>UPI / Digital Receipts</span>
+            </span>
+            <span className="font-extrabold text-purple-700 dark:text-purple-400 font-mono">₹{Number(routesData.summary?.todayUpi ?? routesData.summary?.todayOnline ?? 0).toLocaleString('en-IN')}</span>
+          </div>
+          <div className="p-3 rounded-xl bg-blue-50/60 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-800/60 flex items-center justify-between">
+            <span className="text-blue-800 dark:text-blue-300 font-medium">Total Day Inflow</span>
+            <span className="font-extrabold text-blue-700 dark:text-blue-400 font-mono">₹{Number(routesData.summary?.todayTotal || 0).toLocaleString('en-IN')}</span>
           </div>
         </div>
-      ) : (
-        /* Recent Collections History Tab */
-        recentCollections.length === 0 ? (
-          <div className="p-10 rounded-2xl bg-white dark:bg-slate-900 border border-dashed border-slate-300 dark:border-slate-800 text-center space-y-2">
-            <Receipt className="w-8 h-8 text-slate-400 mx-auto" />
-            <h3 className="font-semibold text-slate-900 dark:text-white text-sm">No Collections Recorded Today</h3>
-            <p className="text-xs text-slate-500">Collected dues will appear here with immediate receipt issuance.</p>
+
+        <div className="overflow-x-auto overflow-y-auto max-h-[460px]">
+          <table className="w-full text-left text-xs">
+            <thead className="sticky top-0 z-10 bg-slate-50 dark:bg-slate-800 border-b border-slate-200 dark:border-slate-800 text-slate-400 uppercase text-[10px] shadow-xs">
+              <tr>
+                <th className="py-2.5 px-3">Receipt #</th>
+                <th className="py-2.5 px-3">Member</th>
+                <th className="py-2.5 px-3">Group</th>
+                <th className="py-2.5 px-3">Amount</th>
+                <th className="py-2.5 px-3">Method</th>
+                <th className="py-2.5 px-3">Date / Time</th>
+                <th className="py-2.5 px-3">Status</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+              {paginatedHistory.map((col) => (
+                <tr key={col.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/40">
+                  <td className="py-2.5 px-3 font-mono font-semibold text-blue-600 dark:text-blue-400">
+                    {col.receipt_number}
+                  </td>
+                  <td className="py-2.5 px-3 font-medium text-slate-800 dark:text-slate-200">
+                    {col.member_name}
+                  </td>
+                  <td className="py-2.5 px-3 text-slate-500">{col.group_name}</td>
+                  <td className="py-2.5 px-3 font-bold text-slate-900 dark:text-white">
+                    <div>₹{Number(col.amount).toLocaleString('en-IN')}</div>
+                    {Number(col.advance_amount || 0) > 0 && (
+                      <span className="text-[10px] font-extrabold text-amber-600 dark:text-amber-400 block font-heading">
+                        ⚡ Advance: ₹{Number(col.advance_amount).toLocaleString('en-IN')}
+                      </span>
+                    )}
+                  </td>
+                  <td className="py-2.5 px-3">
+                    <span
+                      className={`px-2 py-0.5 rounded text-[10px] font-bold ${col.payment_method === 'CASH'
+                        ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'
+                        : 'bg-purple-50 text-purple-700 dark:bg-purple-950/60 dark:text-purple-300'
+                        }`}
+                    >
+                      {col.payment_method}
+                    </span>
+                  </td>
+                  <td className="py-2.5 px-3 text-slate-500 font-mono text-[11px] whitespace-nowrap">
+                    {formatDate(col.collection_date)}{' '}
+                    {col.collection_time ? `· ${formatTime(col.collection_time)}` : ''}
+                  </td>
+                  <td className="py-2.5 px-3">
+                    <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300">
+                      {col.verification_status?.replace('_', ' ')}
+                    </span>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+
+        <Pagination
+          currentPage={historyPage}
+          totalItems={recentCollections.length}
+          pageSize={historyPageSize}
+          onPageChange={(page) => {
+            setHistoryPage(page);
+            smoothScrollTo('agent-view-content', { offset: 32, behavior: 'smooth' });
+          }}
+          onPageSizeChange={setHistoryPageSize}
+          pageSizeOptions={[5, 10, 20, 50]}
+        />
+      </div>
+    )
+  )
+}
+
+{/* Collect Modal (Synchronous Payment Entry) */ }
+<ModalPortal
+  id="agent-collect-modal"
+  isOpen={showCollectModal}
+  onClose={() => setShowCollectModal(false)}
+>
+  <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-md w-full shadow-2xl overflow-hidden my-auto max-h-[88vh] sm:max-h-[90vh] flex flex-col">
+    <div className="flex items-center justify-between p-4 sm:p-5 border-b border-slate-100 dark:border-slate-800 shrink-0">
+      <div className="flex items-center gap-2">
+        <Receipt className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
+        <h3 className="font-bold text-slate-900 dark:text-white text-sm sm:text-base">
+          Record Member Collection (Paid)
+        </h3>
+      </div>
+      <button
+        type="button"
+        onClick={() => setShowCollectModal(false)}
+        className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
+      >
+        <X className="w-5 h-5" />
+      </button>
+    </div>
+
+    <form onSubmit={handleRecordCollection} className="flex-1 min-h-0 flex flex-col overflow-hidden">
+      <div className="p-4 sm:p-5 space-y-3.5 flex-1 overflow-y-auto overscroll-contain">
+        {collectError && (
+          <div className="flex items-start gap-2 p-3 rounded-xl bg-red-50 dark:bg-rose-950/40 border border-red-200 dark:border-rose-900/50 text-red-700 dark:text-rose-300 text-xs">
+            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-red-500" />
+            <span>{collectError}</span>
           </div>
-        ) : (
-          <div className="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs space-y-4 overflow-hidden">
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
-              <div className="p-3 rounded-xl bg-emerald-50/60 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/60 flex items-center justify-between">
-                <span className="text-emerald-800 dark:text-emerald-300 font-medium">Cash Collected</span>
-                <span className="font-extrabold text-emerald-700 dark:text-emerald-400 font-mono">₹{Number(routesData.summary?.todayCash || 0).toLocaleString('en-IN')}</span>
-              </div>
-              <div className="p-3 rounded-xl bg-purple-50/60 dark:bg-purple-950/30 border border-purple-200 dark:border-purple-800/60 flex items-center justify-between">
-                <span className="text-purple-800 dark:text-purple-300 font-medium flex items-center gap-1">
-                  <CreditCard className="w-3.5 h-3.5 text-purple-600" />
-                  <span>UPI / Digital Receipts</span>
-                </span>
-                <span className="font-extrabold text-purple-700 dark:text-purple-400 font-mono">₹{Number(routesData.summary?.todayUpi ?? routesData.summary?.todayOnline ?? 0).toLocaleString('en-IN')}</span>
-              </div>
-              <div className="p-3 rounded-xl bg-blue-50/60 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-800/60 flex items-center justify-between">
-                <span className="text-blue-800 dark:text-blue-300 font-medium">Total Day Inflow</span>
-                <span className="font-extrabold text-blue-700 dark:text-blue-400 font-mono">₹{Number(routesData.summary?.todayTotal || 0).toLocaleString('en-IN')}</span>
-              </div>
-            </div>
+        )}
 
-            <div className="overflow-x-auto overflow-y-auto max-h-[460px]">
-              <table className="w-full text-left text-xs">
-                <thead className="sticky top-0 z-10 bg-slate-50 dark:bg-slate-800 border-b border-slate-200 dark:border-slate-800 text-slate-400 uppercase text-[10px] shadow-xs">
-                  <tr>
-                    <th className="py-2.5 px-3">Receipt #</th>
-                    <th className="py-2.5 px-3">Member</th>
-                    <th className="py-2.5 px-3">Group</th>
-                    <th className="py-2.5 px-3">Amount</th>
-                    <th className="py-2.5 px-3">Method</th>
-                    <th className="py-2.5 px-3">Date / Time</th>
-                    <th className="py-2.5 px-3">Status</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                  {paginatedHistory.map((col) => (
-                    <tr key={col.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/40">
-                      <td className="py-2.5 px-3 font-mono font-semibold text-blue-600 dark:text-blue-400">
-                        {col.receipt_number}
-                      </td>
-                      <td className="py-2.5 px-3 font-medium text-slate-800 dark:text-slate-200">
-                        {col.member_name}
-                      </td>
-                      <td className="py-2.5 px-3 text-slate-500">{col.group_name}</td>
-                      <td className="py-2.5 px-3 font-bold text-slate-900 dark:text-white">
-                        <div>₹{Number(col.amount).toLocaleString('en-IN')}</div>
-                        {Number(col.advance_amount || 0) > 0 && (
-                          <span className="text-[10px] font-extrabold text-amber-600 dark:text-amber-400 block font-heading">
-                            ⚡ Advance: ₹{Number(col.advance_amount).toLocaleString('en-IN')}
-                          </span>
-                        )}
-                      </td>
-                      <td className="py-2.5 px-3">
-                        <span
-                          className={`px-2 py-0.5 rounded text-[10px] font-bold ${col.payment_method === 'CASH'
-                            ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'
-                            : 'bg-purple-50 text-purple-700 dark:bg-purple-950/60 dark:text-purple-300'
-                            }`}
-                        >
-                          {col.payment_method}
-                        </span>
-                      </td>
-                      <td className="py-2.5 px-3 text-slate-500 font-mono text-[11px] whitespace-nowrap">
-                        {formatDate(col.collection_date)}{' '}
-                        {col.collection_time ? `· ${formatTime(col.collection_time)}` : ''}
-                      </td>
-                      <td className="py-2.5 px-3">
-                        <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300">
-                          {col.verification_status?.replace('_', ' ')}
-                        </span>
-                      </td>
-                    </tr>
+        <div className="space-y-3.5">
+
+          {/* Group & Member Display: If already selected, display cleanly without redundant dropdowns */}
+          {collectForm.group_id && collectForm.member_id ? (
+            (() => {
+              const selectedGrp = routesData.groups.find((g) => String(g.id) === String(collectForm.group_id));
+              const selectedMem = routesData.members.find((m) => String(m.member_id) === String(collectForm.member_id) && String(m.group_id) === String(collectForm.group_id));
+              return (
+                <div className="p-3.5 rounded-2xl bg-gradient-to-r from-emerald-50 to-teal-50 dark:from-emerald-950/40 dark:to-teal-950/40 border border-emerald-200 dark:border-emerald-800/60 flex items-center justify-between gap-3">
+                  <div>
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
+                      Collecting For
+                    </span>
+                    <h4 className="font-extrabold text-sm text-slate-900 dark:text-white">
+                      {selectedMem?.full_name || 'Member'} <span className="font-mono text-xs text-slate-500">#{selectedMem?.ticket_number}</span>
+                    </h4>
+                    <p className="text-xs text-slate-500 dark:text-slate-400 font-medium">
+                      {selectedGrp?.group_name} ({selectedGrp?.group_code}) · ₹{selectedGrp?.installment_amount}/{selectedGrp?.frequency === 'DAILY' ? 'day' : 'month'}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setCollectForm((prev) => ({ ...prev, member_id: '' }))}
+                    className="text-xs font-bold text-emerald-700 dark:text-emerald-400 hover:underline cursor-pointer shrink-0"
+                  >
+                    Change Member
+                  </button>
+                </div>
+              );
+            })()
+          ) : (
+            <>
+              {/* Group Selector */}
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                  Chit Group Route *
+                </label>
+                <select
+                  required
+                  value={collectForm.group_id}
+                  onChange={(e) => handleGroupSelectChange(e.target.value)}
+                  className="w-full px-3 py-2 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-slate-900 dark:text-white text-xs focus:ring-2 focus:ring-emerald-600 focus:outline-none"
+                >
+                  <option value="">Select Chit Group Route</option>
+                  {routesData.groups.map((g) => (
+                    <option key={g.id} value={g.id}>
+                      {g.group_name} · ₹{g.installment_amount} / {g.frequency === 'DAILY' ? 'Day' : 'Month'}
+                    </option>
                   ))}
-                </tbody>
-              </table>
-            </div>
+                </select>
+              </div>
 
-            <Pagination
-              currentPage={historyPage}
-              totalItems={recentCollections.length}
-              pageSize={historyPageSize}
-              onPageChange={(page) => {
-                setHistoryPage(page);
-                smoothScrollTo('agent-view-content', { offset: 32, behavior: 'smooth' });
-              }}
-              onPageSizeChange={setHistoryPageSize}
-              pageSizeOptions={[5, 10, 20, 50]}
+              {/* Member Selector */}
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                  Enrolled Member *
+                </label>
+                <select
+                  required
+                  value={collectForm.member_id}
+                  onChange={(e) => handleMemberSelectChange(e.target.value)}
+                  className="w-full px-3 py-2 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-slate-900 dark:text-white text-xs focus:ring-2 focus:ring-emerald-600 focus:outline-none"
+                >
+                  <option value="">Select Member</option>
+                  {eligibleMembers.map((m) => {
+                    const selectedGrp = routesData.groups.find((g) => String(g.id) === String(collectForm.group_id));
+                    const isMonthly = selectedGrp?.frequency === 'MONTHLY';
+                    const isFullyPaidThisMonth = isMonthly && m.is_paid;
+                    const isPartialThisMonth = isMonthly && (m.is_partial || (!m.is_paid && Number(m.total_cycle_collected || 0) > 0));
+
+                    return (
+                      <option
+                        key={m.member_id}
+                        value={m.member_id}
+                      >
+                        #{m.ticket_number} - {m.full_name}{m.phone ? ` · ${m.phone}` : ''} {
+                          isFullyPaidThisMonth
+                            ? `✓ [CURRENT CYCLE CLEARED - ₹${Number(m.total_cycle_collected || selectedGrp?.installment_amount).toLocaleString('en-IN')}] · Advance Payment Eligible`
+                            : isPartialThisMonth
+                              ? `🟡 [PARTIAL - Paid ₹${Number(m.total_cycle_collected || 0).toLocaleString('en-IN')} · Balance Due ₹${Number(m.remaining_balance || 0).toLocaleString('en-IN')}]`
+                              : (m.is_paid ? '✓ Already Paid' : '')
+                        }
+                      </option>
+                    );
+                  })}
+                </select>
+              </div>
+            </>
+          )}
+
+          {/* Collection Date Selector (Real-Life Flexibility for Backdated / Exact Date Collections) */}
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+              Collection Date (Today or Backdated) *
+            </label>
+            <input
+              type="date"
+              required
+              value={collectForm.collection_date || getServerYMD()}
+              onChange={(e) => setCollectForm({ ...collectForm, collection_date: e.target.value })}
+              className="w-full px-3 py-2 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-slate-900 dark:text-white text-xs font-medium focus:ring-2 focus:ring-emerald-600 focus:outline-none"
             />
           </div>
-        )
-      )}
 
-      {/* Collect Modal (Synchronous Payment Entry) */}
-      <ModalPortal
-        id="agent-collect-modal"
-        isOpen={showCollectModal}
-        onClose={() => setShowCollectModal(false)}
-      >
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-md w-full shadow-2xl overflow-hidden my-auto max-h-[88vh] sm:max-h-[90vh] flex flex-col">
-          <div className="flex items-center justify-between p-4 sm:p-5 border-b border-slate-100 dark:border-slate-800 shrink-0">
-            <div className="flex items-center gap-2">
-              <Receipt className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
-              <h3 className="font-bold text-slate-900 dark:text-white text-sm sm:text-base">
-                Record Member Collection (Paid)
-              </h3>
-            </div>
-            <button
-              type="button"
-              onClick={() => setShowCollectModal(false)}
-              className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
-            >
-              <X className="w-5 h-5" />
-            </button>
-          </div>
+          {/* Amount and Live Balance Computation */}
+          {(() => {
+            const selectedGrp = routesData.groups.find((g) => String(g.id) === String(collectForm.group_id));
+            const selectedMem = routesData.members.find((m) => String(m.member_id) === String(collectForm.member_id) && String(m.group_id) === String(collectForm.group_id));
+            const fullTargetAmt = Number(selectedGrp?.installment_amount || 0);
+            const currentPaidInCycle = Number(selectedMem?.total_cycle_collected || 0);
+            const currentRemainingDue = selectedMem?.remaining_balance !== undefined && selectedMem?.remaining_balance !== null
+              ? Number(selectedMem.remaining_balance)
+              : Math.max(0, fullTargetAmt - currentPaidInCycle);
+            const enteredAmt = Number(collectForm.amount || 0);
+            const totalPaidAfter = currentPaidInCycle + enteredAmt;
+            const balanceAfter = Math.max(0, fullTargetAmt - totalPaidAfter);
+            const isAdvancePayment = currentPaidInCycle >= fullTargetAmt;
 
-          <form onSubmit={handleRecordCollection} className="flex-1 min-h-0 flex flex-col overflow-hidden">
-            <div className="p-4 sm:p-5 space-y-3.5 flex-1 overflow-y-auto overscroll-contain">
-              {collectError && (
-                <div className="flex items-start gap-2 p-3 rounded-xl bg-red-50 dark:bg-rose-950/40 border border-red-200 dark:border-rose-900/50 text-red-700 dark:text-rose-300 text-xs">
-                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-red-500" />
-                  <span>{collectError}</span>
+            return (
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                    Collection Amount (₹) *
+                  </label>
+                  {currentRemainingDue > 0 && (
+                    <span className="text-[11px] text-amber-600 dark:text-amber-400 font-bold">
+                      Due: ₹{currentRemainingDue.toLocaleString('en-IN')}
+                    </span>
+                  )}
                 </div>
-              )}
+                <input
+                  type="number"
+                  step="0.01"
+                  required
+                  value={collectForm.amount}
+                  onChange={(e) => setCollectForm({ ...collectForm, amount: e.target.value })}
+                  placeholder="e.g. 500 (Enter any custom amount)"
+                  className="w-full px-3 py-2 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-slate-900 dark:text-white text-xs font-bold focus:ring-2 focus:ring-emerald-600 focus:outline-none"
+                />
 
-              <div className="space-y-3.5">
-
-                {/* Group & Member Display: If already selected, display cleanly without redundant dropdowns */}
-                {collectForm.group_id && collectForm.member_id ? (
-                  (() => {
-                    const selectedGrp = routesData.groups.find((g) => String(g.id) === String(collectForm.group_id));
-                    const selectedMem = routesData.members.find((m) => String(m.member_id) === String(collectForm.member_id) && String(m.group_id) === String(collectForm.group_id));
-                    return (
-                      <div className="p-3.5 rounded-2xl bg-gradient-to-r from-emerald-50 to-teal-50 dark:from-emerald-950/40 dark:to-teal-950/40 border border-emerald-200 dark:border-emerald-800/60 flex items-center justify-between gap-3">
-                        <div>
-                          <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
-                            Collecting For
-                          </span>
-                          <h4 className="font-extrabold text-sm text-slate-900 dark:text-white">
-                            {selectedMem?.full_name || 'Member'} <span className="font-mono text-xs text-slate-500">#{selectedMem?.ticket_number}</span>
-                          </h4>
-                          <p className="text-xs text-slate-500 dark:text-slate-400 font-medium">
-                            {selectedGrp?.group_name} ({selectedGrp?.group_code}) · ₹{selectedGrp?.installment_amount}/{selectedGrp?.frequency === 'DAILY' ? 'day' : 'month'}
-                          </p>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => setCollectForm((prev) => ({ ...prev, member_id: '' }))}
-                          className="text-xs font-bold text-emerald-700 dark:text-emerald-400 hover:underline cursor-pointer shrink-0"
-                        >
-                          Change Member
-                        </button>
-                      </div>
-                    );
-                  })()
-                ) : (
-                  <>
-                    {/* Group Selector */}
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                        Chit Group Route *
-                      </label>
-                      <select
-                        required
-                        value={collectForm.group_id}
-                        onChange={(e) => handleGroupSelectChange(e.target.value)}
-                        className="w-full px-3 py-2 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-slate-900 dark:text-white text-xs focus:ring-2 focus:ring-emerald-600 focus:outline-none"
+                {/* Quick Amount Chips */}
+                {selectedGrp && (
+                  <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                    <span className="text-[10px] text-slate-400 font-medium">Quick Sets:</span>
+                    {currentRemainingDue > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setCollectForm({ ...collectForm, amount: String(currentRemainingDue) })}
+                        className="px-2 py-0.5 rounded-lg text-[10px] font-bold bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300 border border-blue-200 dark:border-blue-800 hover:bg-blue-100 cursor-pointer"
                       >
-                        <option value="">Select Chit Group Route</option>
-                        {routesData.groups.map((g) => (
-                          <option key={g.id} value={g.id}>
-                            {g.group_name} · ₹{g.installment_amount} / {g.frequency === 'DAILY' ? 'Day' : 'Month'}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-
-                    {/* Member Selector */}
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                        Enrolled Member *
-                      </label>
-                      <select
-                        required
-                        value={collectForm.member_id}
-                        onChange={(e) => handleMemberSelectChange(e.target.value)}
-                        className="w-full px-3 py-2 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-slate-900 dark:text-white text-xs focus:ring-2 focus:ring-emerald-600 focus:outline-none"
+                        Full Due (₹{currentRemainingDue.toLocaleString('en-IN')})
+                      </button>
+                    )}
+                    {currentRemainingDue > 200 && (
+                      <button
+                        type="button"
+                        onClick={() => setCollectForm({ ...collectForm, amount: String(Math.round(currentRemainingDue / 2)) })}
+                        className="px-2 py-0.5 rounded-lg text-[10px] font-bold bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:bg-slate-200 cursor-pointer"
                       >
-                        <option value="">Select Member</option>
-                        {eligibleMembers.map((m) => {
-                          const selectedGrp = routesData.groups.find((g) => String(g.id) === String(collectForm.group_id));
-                          const isMonthly = selectedGrp?.frequency === 'MONTHLY';
-                          const isFullyPaidThisMonth = isMonthly && m.is_paid;
-                          const isPartialThisMonth = isMonthly && (m.is_partial || (!m.is_paid && Number(m.total_cycle_collected || 0) > 0));
-
-                          return (
-                            <option
-                              key={m.member_id}
-                              value={m.member_id}
-                            >
-                              #{m.ticket_number} - {m.full_name}{m.phone ? ` · ${m.phone}` : ''} {
-                                isFullyPaidThisMonth
-                                  ? `✓ [CURRENT CYCLE CLEARED - ₹${Number(m.total_cycle_collected || selectedGrp?.installment_amount).toLocaleString('en-IN')}] · Advance Payment Eligible`
-                                  : isPartialThisMonth
-                                    ? `🟡 [PARTIAL - Paid ₹${Number(m.total_cycle_collected || 0).toLocaleString('en-IN')} · Balance Due ₹${Number(m.remaining_balance || 0).toLocaleString('en-IN')}]`
-                                    : (m.is_paid ? '✓ Already Paid' : '')
-                              }
-                            </option>
-                          );
-                        })}
-                      </select>
-                    </div>
-                  </>
+                        Half (₹{Math.round(currentRemainingDue / 2).toLocaleString('en-IN')})
+                      </button>
+                    )}
+                    {[100, 200, 500, 1000, 2000].filter((a) => a <= fullTargetAmt && a !== currentRemainingDue).slice(0, 3).map((val) => (
+                      <button
+                        key={val}
+                        type="button"
+                        onClick={() => setCollectForm({ ...collectForm, amount: String(val) })}
+                        className="px-2 py-0.5 rounded-lg text-[10px] font-semibold bg-slate-50 text-slate-600 dark:bg-slate-800 dark:text-slate-400 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 cursor-pointer"
+                      >
+                        ₹{val}
+                      </button>
+                    ))}
+                  </div>
                 )}
 
-                {/* Collection Date Selector (Real-Life Flexibility for Backdated / Exact Date Collections) */}
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                    Collection Date (Today or Backdated) *
+                {/* Dynamic Real-time Balance Calculation Display */}
+                {selectedMem && enteredAmt > 0 && (
+                  <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-xs space-y-1">
+                    <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
+                      <span>Standard Installment: ₹{fullTargetAmt.toLocaleString('en-IN')}</span>
+                      <span>Already Paid: ₹{currentPaidInCycle.toLocaleString('en-IN')}</span>
+                    </div>
+                    <div className="flex items-center justify-between font-bold text-slate-800 dark:text-slate-200 pt-0.5 border-t border-slate-200/60 dark:border-slate-700/60">
+                      <span>Amount Now Collecting:</span>
+                      <span className="text-emerald-600 dark:text-emerald-400 font-extrabold">₹{enteredAmt.toLocaleString('en-IN')}</span>
+                    </div>
+
+                    {isAdvancePayment ? (
+                      <div className="mt-1 p-2 rounded-lg bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800/60 text-blue-800 dark:text-blue-300 text-[11px] font-semibold flex items-center gap-1.5">
+                        <Sparkles className="w-3.5 h-3.5 text-blue-600 shrink-0" />
+                        <span>
+                          <strong>Advance Collection:</strong> Subscriber has already cleared this cycle's installment. This ₹{enteredAmt.toLocaleString('en-IN')} payment will be saved as advance credit for upcoming cycles.
+                        </span>
+                      </div>
+                    ) : balanceAfter > 0 ? (
+                      <div className="mt-1 p-2 rounded-lg bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 text-amber-800 dark:text-amber-300 text-[11px] font-semibold flex items-start gap-1.5">
+                        <Clock className="w-3.5 h-3.5 text-amber-600 shrink-0 mt-0.5" />
+                        <span>
+                          <strong>Partial Payment:</strong> Remaining balance of <span className="underline font-bold">₹{balanceAfter.toLocaleString('en-IN')}</span> will stay as Pending Due on this subscriber and chit.
+                        </span>
+                      </div>
+                    ) : totalPaidAfter === fullTargetAmt ? (
+                      <div className="mt-1 p-2 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/60 text-emerald-800 dark:text-emerald-300 text-[11px] font-semibold flex items-center gap-1.5">
+                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                        <span>
+                          <strong>Full Settlement:</strong> This payment clears the cycle installment in full. Node will turn GREEN.
+                        </span>
+                      </div>
+                    ) : (
+                      <div className="mt-1 p-2 rounded-lg bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800/60 text-blue-800 dark:text-blue-300 text-[11px] font-semibold flex items-center gap-1.5">
+                        <Sparkles className="w-3.5 h-3.5 text-blue-600 shrink-0" />
+                        <span>
+                          <strong>Advance / Excess:</strong> ₹{(totalPaidAfter - fullTargetAmt).toLocaleString('en-IN')} paid in excess of standard installment.
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            );
+          })()}
+
+          {/* Payment Method */}
+          <div className="grid grid-cols-2 gap-2">
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                Payment Method *
+              </label>
+              <select
+                value={collectForm.payment_method}
+                onChange={(e) => setCollectForm({ ...collectForm, payment_method: e.target.value })}
+                className="w-full px-3 py-2 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-slate-900 dark:text-white text-xs focus:ring-2 focus:ring-emerald-600 focus:outline-none"
+              >
+                <option value="CASH">Cash</option>
+                <option value="UPI">UPI / GPay / PhonePe</option>
+                <option value="BANK_TRANSFER">Bank Transfer / NEFT</option>
+                <option value="CHEQUE">Cheque</option>
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                Ref # / UPI UTR
+              </label>
+              <input
+                type="text"
+                value={collectForm.payment_reference}
+                onChange={(e) => setCollectForm({ ...collectForm, payment_reference: e.target.value })}
+                placeholder="e.g. 329048293"
+                className="w-full px-3 py-2 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-slate-900 dark:text-white text-xs focus:ring-2 focus:ring-emerald-600 focus:outline-none"
+              />
+            </div>
+          </div>
+
+          {/* Notes */}
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+              Collection Note / Location
+            </label>
+            <input
+              type="text"
+              value={collectForm.notes}
+              onChange={(e) => setCollectForm({ ...collectForm, notes: e.target.value })}
+              placeholder="e.g. Collected at member shop"
+              className="w-full px-3 py-2 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-slate-900 dark:text-white text-xs focus:ring-2 focus:ring-emerald-600 focus:outline-none"
+            />
+          </div>
+        </div>
+      </div>
+
+      {/* Sticky Action Footer */}
+      <div className="p-3.5 sm:p-4 border-t border-slate-100 dark:border-slate-800 shrink-0 bg-slate-50/90 dark:bg-slate-900/90 backdrop-blur-sm flex items-center justify-end gap-2">
+        <button
+          type="button"
+          onClick={() => setShowCollectModal(false)}
+          className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+        >
+          Cancel
+        </button>
+        {isTodayShiftSubmitted && (
+          <span className="text-[11px] text-amber-600 dark:text-amber-400 font-medium hidden sm:inline-flex items-center gap-1">
+            <Info className="w-3.5 h-3.5" />
+            Shift submitted. You can re-submit updated handover in Day Closings.
+          </span>
+        )}
+        <button
+          type="submit"
+          disabled={submitting}
+          className="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-xs flex items-center gap-2 disabled:opacity-50 transition-colors cursor-pointer"
+        >
+          {submitting ? (
+            <>
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              <span>Recording...</span>
+            </>
+          ) : (
+            <span>Submit & Mark Paid</span>
+          )}
+        </button>
+      </div>
+    </form>
+  </div>
+</ModalPortal>
+
+{/* Unpaid Remark / Note Modal (Synchronous Not-Paid Entry) */ }
+{
+  showNoteModal && selectedMemberForNote && (
+    <ModalPortal
+      id="agent-note-modal"
+      isOpen={showNoteModal && Boolean(selectedMemberForNote)}
+      onClose={() => setShowNoteModal(false)}
+    >
+      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-md w-full shadow-2xl p-5 space-y-4 my-auto max-h-[90vh] overflow-y-auto">
+        <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
+          <div className="flex items-center gap-2">
+            <AlertCircle className="w-5 h-5 text-rose-500" />
+            <div>
+              <h3 className="font-bold text-slate-900 dark:text-white text-sm sm:text-base">
+                Record Unpaid Remark
+              </h3>
+              <p className="text-[11px] text-slate-400">
+                Synchronizes node as NOT PAID (Red) with agent note in Admin Route Tracking
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => setShowNoteModal(false)}
+            className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/60 text-xs space-y-1">
+          <div className="flex justify-between">
+            <span className="text-slate-400">Chit Group:</span>
+            <span className="font-semibold text-slate-800 dark:text-slate-200">
+              {selectedMemberForNote?.group?.group_name || 'Chit Scheme'} ({selectedMemberForNote?.group?.group_code || ''})
+            </span>
+          </div>
+          <div className="flex justify-between">
+            <span className="text-slate-400">Subscriber Member:</span>
+            <span className="font-bold text-slate-900 dark:text-white">
+              #{selectedMemberForNote?.member?.ticket_number || ''} - {selectedMemberForNote?.member?.full_name || ''}
+            </span>
+          </div>
+          <div className="flex justify-between">
+            <span className="text-slate-400">Installment Due:</span>
+            <span className="font-bold text-blue-600 dark:text-blue-400">
+              ₹{Number(selectedMemberForNote?.group?.installment_amount || 0).toLocaleString('en-IN')}
+            </span>
+          </div>
+        </div>
+
+        <form onSubmit={handleSaveUnpaidNote} className="space-y-3">
+          {noteError && (
+            <div className="p-2.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900 text-rose-700 dark:text-rose-300 text-xs">
+              {noteError}
+            </div>
+          )}
+
+          {/* Quick Preset Buttons */}
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+              Quick Reason Presets
+            </label>
+            <div className="flex flex-wrap gap-1.5 text-xs">
+              {[
+                'Shop was closed',
+                'Member not at home',
+                'Promised to pay tomorrow',
+                'Asked to come back at 6 PM',
+                'Out of station',
+                'Bank transfer initiated',
+              ].map((preset) => (
+                <button
+                  key={preset}
+                  type="button"
+                  onClick={() => setAgentNoteText(preset)}
+                  className={`px-2.5 py-1 rounded-lg border text-[11px] font-medium transition-colors cursor-pointer ${agentNoteText === preset
+                    ? 'bg-rose-50 border-rose-400 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300 dark:border-rose-700'
+                    : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-slate-300'
+                    }`}
+                >
+                  {preset}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Custom Note Input */}
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+              Agent Remark / Specific Note *
+            </label>
+            <textarea
+              required
+              rows="3"
+              value={agentNoteText}
+              onChange={(e) => setAgentNoteText(e.target.value)}
+              placeholder="e.g. Shop shutter closed, called member and promised cash payment tomorrow at 4 PM"
+              className="w-full px-3 py-2 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-xs text-slate-900 dark:text-white focus:ring-2 focus:ring-rose-500 focus:outline-none"
+            />
+          </div>
+
+          <div className="pt-2 flex justify-end gap-2 border-t border-slate-100 dark:border-slate-800">
+            <button
+              type="button"
+              onClick={() => setShowNoteModal(false)}
+              className="px-3.5 py-1.5 rounded-xl text-xs font-semibold text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={submittingNote}
+              className="px-4 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold shadow-xs disabled:opacity-50 flex items-center gap-1.5"
+            >
+              {submittingNote ? (
+                <>
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  <span>Saving...</span>
+                </>
+              ) : (
+                <span>Save Unpaid Remark</span>
+              )}
+            </button>
+          </div>
+        </form>
+      </div>
+    </ModalPortal>
+  )
+}
+
+
+{/* ========================================================================= */ }
+{/* MODAL 1: Relative Members of Selected Chit Scheme with Search              */ }
+{/* ========================================================================= */ }
+{
+  selectedPendingGroup && (
+    <ModalPortal
+      id="pending-chit-members-modal"
+      isOpen={Boolean(selectedPendingGroup)}
+      onClose={() => setSelectedPendingGroup(null)}
+    >
+      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl max-w-2xl w-full shadow-2xl p-5 sm:p-6 space-y-4 my-auto max-h-[92vh] flex flex-col">
+        {/* Modal Header */}
+        <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800 shrink-0">
+          <div className="flex items-center gap-2.5">
+            <div className="p-2.5 rounded-2xl bg-rose-100 dark:bg-rose-900/60 text-rose-600 dark:text-rose-300">
+              <AlertCircle className="w-5 h-5" />
+            </div>
+            <div>
+              <h3 className="font-extrabold text-slate-900 dark:text-white text-base font-heading">
+                Pending Subscribers · {selectedPendingGroup.group_name}
+              </h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                {selectedPendingGroup.group_code} · ₹{Number(selectedPendingGroup.installment_amount).toLocaleString('en-IN')}/installment · {membersInSelectedPendingGroup.length} Overdue
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => setSelectedPendingGroup(null)}
+            className="p-1.5 rounded-xl text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        {/* Search & Filter Controls */}
+        <div className="space-y-2 shrink-0">
+          <div className="relative">
+            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={memberSearchInChit}
+              onChange={(e) => setMemberSearchInChit(e.target.value)}
+              placeholder="Search member name, phone number, or ticket #..."
+              className="w-full pl-9 pr-3.5 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-rose-500"
+            />
+            {memberSearchInChit && (
+              <button
+                type="button"
+                onClick={() => setMemberSearchInChit('')}
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+            <button
+              type="button"
+              onClick={() => setMemberStatusFilterInChit('ALL')}
+              className={`px-3 py-1 rounded-lg text-xs font-bold cursor-pointer transition-colors ${memberStatusFilterInChit === 'ALL'
+                ? 'bg-rose-600 text-white'
+                : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400'
+                }`}
+            >
+              All Overdue ({membersInSelectedPendingGroup.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setMemberStatusFilterInChit('NOT_PAID')}
+              className={`px-3 py-1 rounded-lg text-xs font-bold cursor-pointer transition-colors ${memberStatusFilterInChit === 'NOT_PAID'
+                ? 'bg-rose-600 text-white'
+                : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400'
+                }`}
+            >
+              Unpaid (₹0 Paid)
+            </button>
+            <button
+              type="button"
+              onClick={() => setMemberStatusFilterInChit('PARTIAL')}
+              className={`px-3 py-1 rounded-lg text-xs font-bold cursor-pointer transition-colors ${memberStatusFilterInChit === 'PARTIAL'
+                ? 'bg-amber-600 text-white'
+                : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400'
+                }`}
+            >
+              Partially Paid
+            </button>
+          </div>
+        </div>
+
+        {/* Subscribers List */}
+        <div className="flex-1 overflow-y-auto space-y-2.5 pr-1">
+          {membersInSelectedPendingGroup.length === 0 ? (
+            <div className="p-8 text-center text-xs text-slate-400 border border-dashed border-slate-200 dark:border-slate-800 rounded-2xl">
+              No matching overdue subscribers found.
+            </div>
+          ) : (
+            membersInSelectedPendingGroup.map((mem) => {
+              const rem = mem.remaining_balance !== undefined && mem.remaining_balance !== null
+                ? Number(mem.remaining_balance)
+                : Number(selectedPendingGroup.installment_amount || 0);
+
+              return (
+                <div
+                  key={mem.member_id}
+                  className="p-3.5 rounded-2xl bg-slate-50/80 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:border-rose-400 dark:hover:border-rose-700 transition-all"
+                >
+                  <div className="flex items-start gap-3">
+                    <div className="w-8 h-8 rounded-xl bg-rose-100 dark:bg-rose-950/60 border border-rose-300 dark:border-rose-800 text-rose-700 dark:text-rose-300 flex items-center justify-center font-black font-mono text-xs shrink-0">
+                      #{mem.ticket_number}
+                    </div>
+                    <div>
+                      <div className="font-extrabold text-slate-900 dark:text-white text-sm font-heading flex items-center gap-2">
+                        <span>{mem.full_name}</span>
+                        {Number(mem.collected_amount || 0) > 0 ? (
+                          <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300">
+                            Partial (Paid ₹{Number(mem.collected_amount).toLocaleString('en-IN')})
+                          </span>
+                        ) : (
+                          <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300">
+                            Unpaid
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-xs text-slate-500 dark:text-slate-400 flex items-center gap-2 mt-0.5">
+                        <a
+                          href={`tel:${mem.phone}`}
+                          className="text-blue-600 dark:text-blue-400 hover:underline flex items-center gap-1 font-mono"
+                        >
+                          <PhoneCall className="w-3 h-3" />
+                          <span>{mem.phone}</span>
+                        </a>
+                        {mem.address && <span className="truncate max-w-[200px]">· {mem.address}</span>}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0 pt-2 sm:pt-0 border-t sm:border-t-0 border-slate-200 dark:border-slate-700">
+                    <div className="text-left sm:text-right">
+                      <span className="text-[10px] text-slate-500 dark:text-slate-400 block font-heading">
+                        Pending Due
+                      </span>
+                      <strong className="text-base font-black text-rose-600 dark:text-rose-400 font-mono">
+                        ₹{rem.toLocaleString('en-IN')}
+                      </strong>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => handleOpenPendingMember(selectedPendingGroup, mem)}
+                      className="px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 active:scale-95 text-white text-xs font-bold shadow-xs flex items-center gap-1.5 transition-all cursor-pointer font-heading"
+                    >
+                      <span>View Dates & Collect</span>
+                      <ArrowRight className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+              );
+            })
+          )}
+        </div>
+
+        {/* Modal Footer */}
+        <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-end shrink-0">
+          <button
+            type="button"
+            onClick={() => setSelectedPendingGroup(null)}
+            className="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+          >
+            Close Scheme Roster
+          </button>
+        </div>
+      </div>
+    </ModalPortal>
+  )
+}
+
+{/* ========================================================================= */ }
+{/* MODAL 2: Itemized Pending Dates Breakdown & Direct Collection Form         */ }
+{/* ========================================================================= */ }
+{
+  selectedPendingMember && (
+    <ModalPortal
+      id="pending-member-detail-modal"
+      isOpen={Boolean(selectedPendingMember)}
+      onClose={() => {
+        setSelectedPendingMember(null);
+        setMemberPendingBreakdown(null);
+      }}
+    >
+      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl max-w-xl w-full shadow-2xl p-5 sm:p-6 space-y-4 my-auto max-h-[92vh] flex flex-col">
+        {/* Header */}
+        <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800 shrink-0">
+          <div className="flex items-center gap-2.5">
+            <div className="p-2.5 rounded-2xl bg-rose-100 dark:bg-rose-900/60 text-rose-600 dark:text-rose-300">
+              <Receipt className="w-5 h-5" />
+            </div>
+            <div>
+              <h3 className="font-extrabold text-slate-900 dark:text-white text-base font-heading">
+                #{selectedPendingMember.ticket_number} - {selectedPendingMember.full_name}
+              </h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                {selectedPendingGroup?.group_name} ({selectedPendingGroup?.group_code}) · {selectedPendingMember.phone}
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setSelectedPendingMember(null);
+              setMemberPendingBreakdown(null);
+            }}
+            className="p-1.5 rounded-xl text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        <div className="flex-1 overflow-y-auto space-y-4 pr-1">
+          {pendingCollectError && (
+            <div className="p-3 rounded-xl bg-red-50 dark:bg-rose-950/40 border border-red-200 dark:border-rose-900/50 text-red-700 dark:text-rose-300 text-xs flex items-center gap-2">
+              <AlertCircle className="w-4 h-4 shrink-0 text-red-500" />
+              <span>{pendingCollectError}</span>
+            </div>
+          )}
+
+          {/* Itemized Pending Dates Table Section */}
+          <div className="space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider font-heading flex items-center gap-1.5">
+                <Calendar className="w-3.5 h-3.5 text-rose-600" />
+                <span>Itemized Pending Dates & Missed Amounts</span>
+              </span>
+              {memberPendingBreakdown && (
+                <span className="text-xs font-mono font-bold text-slate-500">
+                  {memberPendingBreakdown.pending_dates?.length || 0} Unpaid Cycle(s)
+                </span>
+              )}
+            </div>
+
+            {loadingBreakdown ? (
+              <div className="p-6 text-center text-xs text-slate-400 flex items-center justify-center gap-2">
+                <Loader2 className="w-4 h-4 animate-spin text-rose-600" />
+                <span>Auditing pending dates from server database...</span>
+              </div>
+            ) : (
+              <div className="border border-slate-200 dark:border-slate-700 rounded-2xl overflow-hidden">
+                <table className="w-full text-xs text-left">
+                  <thead className="bg-slate-50 dark:bg-slate-800 border-b border-slate-200 dark:border-slate-700 font-heading text-slate-600 dark:text-slate-400">
+                    <tr>
+                      <th className="py-2 px-3">Pending Date</th>
+                      <th className="py-2 px-3">Target</th>
+                      <th className="py-2 px-3">Paid</th>
+                      <th className="py-2 px-3 text-right">Pending Due</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                    {(memberPendingBreakdown?.pending_dates || []).map((item, idx) => (
+                      <tr key={idx} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/40">
+                        <td className="py-2.5 px-3 font-mono font-bold text-slate-800 dark:text-slate-200">
+                          <div>{formatDate(item.date)}</div>
+                          <span className="text-[10px] text-slate-400 font-sans block">{item.label}</span>
+                        </td>
+                        <td className="py-2.5 px-3 text-slate-500 font-mono">
+                          ₹{Number(item.due_amount).toLocaleString('en-IN')}
+                        </td>
+                        <td className="py-2.5 px-3 text-emerald-600 dark:text-emerald-400 font-mono">
+                          ₹{Number(item.paid_amount || 0).toLocaleString('en-IN')}
+                        </td>
+                        <td className="py-2.5 px-3 text-right font-mono font-black text-rose-600 dark:text-rose-400">
+                          ₹{Number(item.pending_amount).toLocaleString('en-IN')}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+
+                {/* Summary Row */}
+                <div className="p-3 bg-rose-50/70 dark:bg-rose-950/40 border-t border-rose-200 dark:border-rose-900/60 flex items-center justify-between text-xs">
+                  <span className="font-extrabold text-rose-900 dark:text-rose-200 font-heading">
+                    Total Amount Member Should Pay Now:
+                  </span>
+                  <strong className="text-base font-black text-rose-600 dark:text-rose-400 font-mono">
+                    ₹{Number(memberPendingBreakdown?.total_pending || selectedPendingMember.remaining_balance || selectedPendingGroup?.installment_amount || 0).toLocaleString('en-IN')}
+                  </strong>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Editable Collection Form */}
+          <form onSubmit={handleExecutePendingCollection} className="space-y-3.5 pt-2 border-t border-slate-100 dark:border-slate-800">
+            <div className="space-y-3.5">
+              {/* Amount to Collect (Fully Editable) */}
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="text-xs font-bold text-slate-700 dark:text-slate-300 font-heading">
+                    Collection Amount (₹) *
                   </label>
-                  <input
-                    type="date"
-                    required
-                    value={collectForm.collection_date || getServerYMD()}
-                    onChange={(e) => setCollectForm({ ...collectForm, collection_date: e.target.value })}
-                    className="w-full px-3 py-2 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-slate-900 dark:text-white text-xs font-medium focus:ring-2 focus:ring-emerald-600 focus:outline-none"
-                  />
+                  <span className="text-[11px] text-slate-400">
+                    Editable — Subscriber can pay any amount
+                  </span>
+                </div>
+                <input
+                  type="number"
+                  step="0.01"
+                  min="1"
+                  required
+                  onWheel={(e) => e.target.blur()}
+                  value={pendingCollectAmount}
+                  onChange={(e) => setPendingCollectAmount(e.target.value)}
+                  placeholder="e.g. 500"
+                  className="w-full px-3.5 py-2.5 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-base font-black text-slate-900 dark:text-white font-mono focus:ring-2 focus:ring-rose-500 focus:outline-none"
+                />
+
+                {/* Quick sets */}
+                <div className="flex items-center gap-1.5 mt-2 overflow-x-auto pb-1">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setPendingCollectAmount(
+                        String(
+                          memberPendingBreakdown?.total_pending ||
+                          selectedPendingMember.remaining_balance ||
+                          selectedPendingGroup?.installment_amount ||
+                          ''
+                        )
+                      )
+                    }
+                    className="px-2.5 py-1 rounded-lg bg-rose-100 dark:bg-rose-950/60 text-rose-800 dark:text-rose-300 text-[11px] font-bold hover:bg-rose-200 transition-colors cursor-pointer whitespace-nowrap"
+                  >
+                    Full Due (₹{Number(memberPendingBreakdown?.total_pending || selectedPendingMember.remaining_balance || 0).toLocaleString('en-IN')})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPendingCollectAmount(String(selectedPendingGroup?.installment_amount || ''))}
+                    className="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-[11px] font-bold hover:bg-slate-200 transition-colors cursor-pointer whitespace-nowrap"
+                  >
+                    1 Installment (₹{Number(selectedPendingGroup?.installment_amount || 0).toLocaleString('en-IN')})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setPendingCollectAmount(
+                        String(Math.round(Number(selectedPendingGroup?.installment_amount || 0) / 2))
+                      )
+                    }
+                    className="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-[11px] font-bold hover:bg-slate-200 transition-colors cursor-pointer whitespace-nowrap"
+                  >
+                    Half (₹{Math.round(Number(selectedPendingGroup?.installment_amount || 0) / 2).toLocaleString('en-IN')})
+                  </button>
                 </div>
 
-                {/* Amount and Live Balance Computation */}
+                {/* Live Balance Computation Box */}
                 {(() => {
-                  const selectedGrp = routesData.groups.find((g) => String(g.id) === String(collectForm.group_id));
-                  const selectedMem = routesData.members.find((m) => String(m.member_id) === String(collectForm.member_id) && String(m.group_id) === String(collectForm.group_id));
-                  const fullTargetAmt = Number(selectedGrp?.installment_amount || 0);
-                  const currentPaidInCycle = Number(selectedMem?.total_cycle_collected || 0);
-                  const currentRemainingDue = selectedMem?.remaining_balance !== undefined && selectedMem?.remaining_balance !== null
-                    ? Number(selectedMem.remaining_balance)
-                    : Math.max(0, fullTargetAmt - currentPaidInCycle);
-                  const enteredAmt = Number(collectForm.amount || 0);
-                  const totalPaidAfter = currentPaidInCycle + enteredAmt;
-                  const balanceAfter = Math.max(0, fullTargetAmt - totalPaidAfter);
-                  const isAdvancePayment = currentPaidInCycle >= fullTargetAmt;
+                  const totalDue = Number(
+                    memberPendingBreakdown?.total_pending ||
+                    selectedPendingMember.remaining_balance ||
+                    selectedPendingGroup?.installment_amount ||
+                    0
+                  );
+                  const entered = Number(pendingCollectAmount || 0);
+                  const remAfter = Math.max(0, totalDue - entered);
 
                   return (
                     <div className="space-y-2">
@@ -3896,7 +4551,7 @@ export default function AgentDashboard({ defaultTab = 'tasks' }) {
                       {selectedMem && enteredAmt > 0 && (
                         <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-xs space-y-1">
                           <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
-                            <span>Cycle Target: ₹{fullTargetAmt.toLocaleString('en-IN')}</span>
+                            <span>Installment: ₹{fullTargetAmt.toLocaleString('en-IN')}</span>
                             <span>Already Paid: ₹{currentPaidInCycle.toLocaleString('en-IN')}</span>
                           </div>
                           <div className="flex items-center justify-between font-bold text-slate-800 dark:text-slate-200 pt-0.5 border-t border-slate-200/60 dark:border-slate-700/60">
@@ -3938,461 +4593,657 @@ export default function AgentDashboard({ defaultTab = 'tasks' }) {
                     </div>
                   );
                 })()}
+              </div>
 
-                {/* Payment Method */}
-                <div className="grid grid-cols-2 gap-2">
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                      Payment Method *
-                    </label>
-                    <select
-                      value={collectForm.payment_method}
-                      onChange={(e) => setCollectForm({ ...collectForm, payment_method: e.target.value })}
-                      className="w-full px-3 py-2 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-slate-900 dark:text-white text-xs focus:ring-2 focus:ring-emerald-600 focus:outline-none"
-                    >
-                      <option value="CASH">Cash</option>
-                      <option value="UPI">UPI / GPay / PhonePe</option>
-                      <option value="BANK_TRANSFER">Bank Transfer / NEFT</option>
-                      <option value="CHEQUE">Cheque</option>
-                    </select>
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                      Ref # / UPI UTR
-                    </label>
-                    <input
-                      type="text"
-                      value={collectForm.payment_reference}
-                      onChange={(e) => setCollectForm({ ...collectForm, payment_reference: e.target.value })}
-                      placeholder="e.g. 329048293"
-                      className="w-full px-3 py-2 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-slate-900 dark:text-white text-xs focus:ring-2 focus:ring-emerald-600 focus:outline-none"
-                    />
-                  </div>
-                </div>
-
-                {/* Notes */}
+              {/* Payment Method & Reference */}
+              <div className="grid grid-cols-2 gap-2">
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                    Collection Note / Location
+                    Payment Method *
+                  </label>
+                  <select
+                    value={pendingCollectMethod}
+                    onChange={(e) => setPendingCollectMethod(e.target.value)}
+                    className="w-full px-3 py-2 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-slate-900 dark:text-white text-xs focus:ring-2 focus:ring-rose-500 focus:outline-none"
+                  >
+                    <option value="CASH">Cash</option>
+                    <option value="UPI">UPI / GPay / PhonePe</option>
+                    <option value="BANK_TRANSFER">Bank Transfer / NEFT</option>
+                    <option value="CHEQUE">Cheque</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                    Ref # / UPI UTR
                   </label>
                   <input
                     type="text"
-                    value={collectForm.notes}
-                    onChange={(e) => setCollectForm({ ...collectForm, notes: e.target.value })}
-                    placeholder="e.g. Collected at member shop"
-                    className="w-full px-3 py-2 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-slate-900 dark:text-white text-xs focus:ring-2 focus:ring-emerald-600 focus:outline-none"
+                    value={pendingCollectRef}
+                    onChange={(e) => setPendingCollectRef(e.target.value)}
+                    placeholder="e.g. 329048293"
+                    className="w-full px-3 py-2 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-slate-900 dark:text-white text-xs focus:ring-2 focus:ring-rose-500 focus:outline-none"
                   />
                 </div>
               </div>
-            </div>
 
-            {/* Sticky Action Footer */}
-            <div className="p-3.5 sm:p-4 border-t border-slate-100 dark:border-slate-800 shrink-0 bg-slate-50/90 dark:bg-slate-900/90 backdrop-blur-sm flex items-center justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setShowCollectModal(false)}
-                className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-800 transition-colors cursor-pointer"
-              >
-                Cancel
-              </button>
-              {isTodayShiftSubmitted && (
-                <span className="text-[11px] text-amber-600 dark:text-amber-400 font-medium hidden sm:inline-flex items-center gap-1">
-                  <Info className="w-3.5 h-3.5" />
-                  Shift submitted. You can re-submit updated handover in Day Closings.
-                </span>
-              )}
-              <button
-                type="submit"
-                disabled={submitting}
-                className="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-xs flex items-center gap-2 disabled:opacity-50 transition-colors cursor-pointer"
-              >
-                {submitting ? (
-                  <>
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    <span>Recording...</span>
-                  </>
-                ) : (
-                  <span>Submit & Mark Paid</span>
-                )}
-              </button>
-            </div>
-          </form>
-        </div>
-      </ModalPortal>
-
-      {/* Unpaid Remark / Note Modal (Synchronous Not-Paid Entry) */}
-      {showNoteModal && selectedMemberForNote && (
-        <ModalPortal
-          id="agent-note-modal"
-          isOpen={showNoteModal && Boolean(selectedMemberForNote)}
-          onClose={() => setShowNoteModal(false)}
-        >
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-md w-full shadow-2xl p-5 space-y-4 my-auto max-h-[90vh] overflow-y-auto">
-            <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
-              <div className="flex items-center gap-2">
-                <AlertCircle className="w-5 h-5 text-rose-500" />
-                <div>
-                  <h3 className="font-bold text-slate-900 dark:text-white text-sm sm:text-base">
-                    Record Unpaid Remark
-                  </h3>
-                  <p className="text-[11px] text-slate-400">
-                    Synchronizes node as NOT PAID (Red) with agent note in Admin Route Tracking
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowNoteModal(false)}
-                className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/60 text-xs space-y-1">
-              <div className="flex justify-between">
-                <span className="text-slate-400">Chit Group:</span>
-                <span className="font-semibold text-slate-800 dark:text-slate-200">
-                  {selectedMemberForNote?.group?.group_name || 'Chit Scheme'} ({selectedMemberForNote?.group?.group_code || ''})
-                </span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-slate-400">Subscriber Member:</span>
-                <span className="font-bold text-slate-900 dark:text-white">
-                  #{selectedMemberForNote?.member?.ticket_number || ''} - {selectedMemberForNote?.member?.full_name || ''}
-                </span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-slate-400">Installment Due:</span>
-                <span className="font-bold text-blue-600 dark:text-blue-400">
-                  ₹{Number(selectedMemberForNote?.group?.installment_amount || 0).toLocaleString('en-IN')}
-                </span>
-              </div>
-            </div>
-
-            <form onSubmit={handleSaveUnpaidNote} className="space-y-3">
-              {noteError && (
-                <div className="p-2.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900 text-rose-700 dark:text-rose-300 text-xs">
-                  {noteError}
-                </div>
-              )}
-
-              {/* Quick Preset Buttons */}
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
-                  Quick Reason Presets
-                </label>
-                <div className="flex flex-wrap gap-1.5 text-xs">
-                  {[
-                    'Shop was closed',
-                    'Member not at home',
-                    'Promised to pay tomorrow',
-                    'Asked to come back at 6 PM',
-                    'Out of station',
-                    'Bank transfer initiated',
-                  ].map((preset) => (
-                    <button
-                      key={preset}
-                      type="button"
-                      onClick={() => setAgentNoteText(preset)}
-                      className={`px-2.5 py-1 rounded-lg border text-[11px] font-medium transition-colors cursor-pointer ${agentNoteText === preset
-                        ? 'bg-rose-50 border-rose-400 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300 dark:border-rose-700'
-                        : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-slate-300'
-                        }`}
-                    >
-                      {preset}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {/* Custom Note Input */}
+              {/* Collection Date */}
               <div>
                 <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                  Agent Remark / Specific Note *
+                  Collection Date *
                 </label>
-                <textarea
+                <input
+                  type="date"
                   required
-                  rows="3"
-                  value={agentNoteText}
-                  onChange={(e) => setAgentNoteText(e.target.value)}
-                  placeholder="e.g. Shop shutter closed, called member and promised cash payment tomorrow at 4 PM"
-                  className="w-full px-3 py-2 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-xs text-slate-900 dark:text-white focus:ring-2 focus:ring-rose-500 focus:outline-none"
+                  value={pendingCollectDate}
+                  onChange={(e) => setPendingCollectDate(e.target.value)}
+                  className="w-full px-3 py-2 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-slate-900 dark:text-white text-xs focus:ring-2 focus:ring-rose-500 focus:outline-none"
                 />
               </div>
 
-              <div className="pt-2 flex justify-end gap-2 border-t border-slate-100 dark:border-slate-800">
-                <button
-                  type="button"
-                  onClick={() => setShowNoteModal(false)}
-                  className="px-3.5 py-1.5 rounded-xl text-xs font-semibold text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={submittingNote}
-                  className="px-4 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold shadow-xs disabled:opacity-50 flex items-center gap-1.5"
-                >
-                  {submittingNote ? (
-                    <>
-                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                      <span>Saving...</span>
-                    </>
-                  ) : (
-                    <span>Save Unpaid Remark</span>
-                  )}
-                </button>
-              </div>
-            </form>
-          </div>
-        </ModalPortal>
-      )}
-
-
-      {/* ========================================================================= */}
-      {/* MODAL 1: Relative Members of Selected Chit Scheme with Search              */}
-      {/* ========================================================================= */}
-      {selectedPendingGroup && (
-        <ModalPortal
-          id="pending-chit-members-modal"
-          isOpen={Boolean(selectedPendingGroup)}
-          onClose={() => setSelectedPendingGroup(null)}
-        >
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl max-w-2xl w-full shadow-2xl p-5 sm:p-6 space-y-4 my-auto max-h-[92vh] flex flex-col">
-            {/* Modal Header */}
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800 shrink-0">
-              <div className="flex items-center gap-2.5">
-                <div className="p-2.5 rounded-2xl bg-rose-100 dark:bg-rose-900/60 text-rose-600 dark:text-rose-300">
-                  <AlertCircle className="w-5 h-5" />
-                </div>
-                <div>
-                  <h3 className="font-extrabold text-slate-900 dark:text-white text-base font-heading">
-                    Pending Subscribers · {selectedPendingGroup.group_name}
-                  </h3>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">
-                    {selectedPendingGroup.group_code} · ₹{Number(selectedPendingGroup.installment_amount).toLocaleString('en-IN')}/installment · {membersInSelectedPendingGroup.length} Overdue
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setSelectedPendingGroup(null)}
-                className="p-1.5 rounded-xl text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            {/* Search & Filter Controls */}
-            <div className="space-y-2 shrink-0">
-              <div className="relative">
-                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              {/* Notes */}
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                  Collection Remarks / Notes
+                </label>
                 <input
                   type="text"
-                  value={memberSearchInChit}
-                  onChange={(e) => setMemberSearchInChit(e.target.value)}
-                  placeholder="Search member name, phone number, or ticket #..."
-                  className="w-full pl-9 pr-3.5 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-rose-500"
+                  value={pendingCollectNotes}
+                  onChange={(e) => setPendingCollectNotes(e.target.value)}
+                  placeholder="e.g. Cleared 2 pending days at subscriber house"
+                  className="w-full px-3 py-2 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-slate-900 dark:text-white text-xs focus:ring-2 focus:ring-rose-500 focus:outline-none"
                 />
-                {memberSearchInChit && (
-                  <button
-                    type="button"
-                    onClick={() => setMemberSearchInChit('')}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
-                  >
-                    <X className="w-3.5 h-3.5" />
-                  </button>
-                )}
-              </div>
-
-              <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
-                <button
-                  type="button"
-                  onClick={() => setMemberStatusFilterInChit('ALL')}
-                  className={`px-3 py-1 rounded-lg text-xs font-bold cursor-pointer transition-colors ${memberStatusFilterInChit === 'ALL'
-                    ? 'bg-rose-600 text-white'
-                    : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400'
-                    }`}
-                >
-                  All Overdue ({membersInSelectedPendingGroup.length})
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setMemberStatusFilterInChit('NOT_PAID')}
-                  className={`px-3 py-1 rounded-lg text-xs font-bold cursor-pointer transition-colors ${memberStatusFilterInChit === 'NOT_PAID'
-                    ? 'bg-rose-600 text-white'
-                    : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400'
-                    }`}
-                >
-                  Unpaid (₹0 Paid)
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setMemberStatusFilterInChit('PARTIAL')}
-                  className={`px-3 py-1 rounded-lg text-xs font-bold cursor-pointer transition-colors ${memberStatusFilterInChit === 'PARTIAL'
-                    ? 'bg-amber-600 text-white'
-                    : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400'
-                    }`}
-                >
-                  Partially Paid
-                </button>
               </div>
             </div>
 
-            {/* Subscribers List */}
-            <div className="flex-1 overflow-y-auto space-y-2.5 pr-1">
-              {membersInSelectedPendingGroup.length === 0 ? (
-                <div className="p-8 text-center text-xs text-slate-400 border border-dashed border-slate-200 dark:border-slate-800 rounded-2xl">
-                  No matching overdue subscribers found.
-                </div>
-              ) : (
-                membersInSelectedPendingGroup.map((mem) => {
-                  const rem = mem.remaining_balance !== undefined && mem.remaining_balance !== null
-                    ? Number(mem.remaining_balance)
-                    : Number(selectedPendingGroup.installment_amount || 0);
-
-                  return (
-                    <div
-                      key={mem.member_id}
-                      className="p-3.5 rounded-2xl bg-slate-50/80 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:border-rose-400 dark:hover:border-rose-700 transition-all"
-                    >
-                      <div className="flex items-start gap-3">
-                        <div className="w-8 h-8 rounded-xl bg-rose-100 dark:bg-rose-950/60 border border-rose-300 dark:border-rose-800 text-rose-700 dark:text-rose-300 flex items-center justify-center font-black font-mono text-xs shrink-0">
-                          #{mem.ticket_number}
-                        </div>
-                        <div>
-                          <div className="font-extrabold text-slate-900 dark:text-white text-sm font-heading flex items-center gap-2">
-                            <span>{mem.full_name}</span>
-                            {Number(mem.collected_amount || 0) > 0 ? (
-                              <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300">
-                                Partial (Paid ₹{Number(mem.collected_amount).toLocaleString('en-IN')})
-                              </span>
-                            ) : (
-                              <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300">
-                                Unpaid
-                              </span>
-                            )}
-                          </div>
-                          <div className="text-xs text-slate-500 dark:text-slate-400 flex items-center gap-2 mt-0.5">
-                            <a
-                              href={`tel:${mem.phone}`}
-                              className="text-blue-600 dark:text-blue-400 hover:underline flex items-center gap-1 font-mono"
-                            >
-                              <PhoneCall className="w-3 h-3" />
-                              <span>{mem.phone}</span>
-                            </a>
-                            {mem.address && <span className="truncate max-w-[200px]">· {mem.address}</span>}
-                          </div>
-                        </div>
-                      </div>
-
-                      <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0 pt-2 sm:pt-0 border-t sm:border-t-0 border-slate-200 dark:border-slate-700">
-                        <div className="text-left sm:text-right">
-                          <span className="text-[10px] text-slate-500 dark:text-slate-400 block font-heading">
-                            Pending Due
-                          </span>
-                          <strong className="text-base font-black text-rose-600 dark:text-rose-400 font-mono">
-                            ₹{rem.toLocaleString('en-IN')}
-                          </strong>
-                        </div>
-
-                        <button
-                          type="button"
-                          onClick={() => handleOpenPendingMember(selectedPendingGroup, mem)}
-                          className="px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 active:scale-95 text-white text-xs font-bold shadow-xs flex items-center gap-1.5 transition-all cursor-pointer font-heading"
-                        >
-                          <span>View Dates & Collect</span>
-                          <ArrowRight className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    </div>
-                  );
-                })
-              )}
-            </div>
-
-            {/* Modal Footer */}
-            <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-end shrink-0">
-              <button
-                type="button"
-                onClick={() => setSelectedPendingGroup(null)}
-                className="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
-              >
-                Close Scheme Roster
-              </button>
-            </div>
-          </div>
-        </ModalPortal>
-      )}
-
-      {/* ========================================================================= */}
-      {/* MODAL 2: Itemized Pending Dates Breakdown & Direct Collection Form         */}
-      {/* ========================================================================= */}
-      {selectedPendingMember && (
-        <ModalPortal
-          id="pending-member-detail-modal"
-          isOpen={Boolean(selectedPendingMember)}
-          onClose={() => {
-            setSelectedPendingMember(null);
-            setMemberPendingBreakdown(null);
-          }}
-        >
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl max-w-xl w-full shadow-2xl p-5 sm:p-6 space-y-4 my-auto max-h-[92vh] flex flex-col">
-            {/* Header */}
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800 shrink-0">
-              <div className="flex items-center gap-2.5">
-                <div className="p-2.5 rounded-2xl bg-rose-100 dark:bg-rose-900/60 text-rose-600 dark:text-rose-300">
-                  <Receipt className="w-5 h-5" />
-                </div>
-                <div>
-                  <h3 className="font-extrabold text-slate-900 dark:text-white text-base font-heading">
-                    #{selectedPendingMember.ticket_number} - {selectedPendingMember.full_name}
-                  </h3>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">
-                    {selectedPendingGroup?.group_name} ({selectedPendingGroup?.group_code}) · {selectedPendingMember.phone}
-                  </p>
-                </div>
-              </div>
+            {/* Footer Buttons */}
+            <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-end gap-2 shrink-0">
               <button
                 type="button"
                 onClick={() => {
                   setSelectedPendingMember(null);
                   setMemberPendingBreakdown(null);
                 }}
-                className="p-1.5 rounded-xl text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                className="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
               >
-                <X className="w-5 h-5" />
+                Cancel
+              </button>
+
+              <button
+                type="submit"
+                disabled={submittingPendingCollect}
+                className="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white text-xs font-bold shadow-xs flex items-center gap-2 transition-all cursor-pointer font-heading"
+              >
+                {submittingPendingCollect ? (
+                  <>
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    <span>Recording...</span>
+                  </>
+                ) : (
+                  <>
+                    <CheckCircle2 className="w-4 h-4" />
+                    <span>Submit & Mark Paid</span>
+                  </>
+                )}
               </button>
             </div>
+          </form>
+        </div>
+      </div>
+    </ModalPortal>
+  )
+}
 
-            <div className="flex-1 overflow-y-auto space-y-4 pr-1">
-              {pendingCollectError && (
-                <div className="p-3 rounded-xl bg-red-50 dark:bg-rose-950/40 border border-red-200 dark:border-rose-900/50 text-red-700 dark:text-rose-300 text-xs flex items-center gap-2">
-                  <AlertCircle className="w-4 h-4 shrink-0 text-red-500" />
-                  <span>{pendingCollectError}</span>
-                </div>
-              )}
+{/* Printable Receipt Modal with Final Success Animation */ }
+{
+  receiptModal && (
+    <ModalPortal
+      id="agent-receipt-modal"
+      isOpen={Boolean(receiptModal)}
+      onClose={() => setReceiptModal(null)}
+    >
+      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl max-w-sm w-full shadow-2xl p-5 sm:p-6 space-y-4 my-auto max-h-[90vh] overflow-y-auto animate-confirmScale">
+        <div className="text-center space-y-1">
+          <div className="w-12 h-12 rounded-full bg-emerald-100 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center mx-auto animate-successPop shadow-md shadow-emerald-500/20">
+            <CheckCircle2 className="w-7 h-7" />
+          </div>
+          <h3 className="font-extrabold text-slate-900 dark:text-white text-lg">Payment Receipt</h3>
+          <p className="text-xs text-slate-400 font-mono">{receiptModal?.receiptNumber}</p>
+        </div>
 
-              {/* Itemized Pending Dates Table Section */}
-              <div className="space-y-2">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider font-heading flex items-center gap-1.5">
-                    <Calendar className="w-3.5 h-3.5 text-rose-600" />
-                    <span>Itemized Pending Dates & Missed Amounts</span>
-                  </span>
-                  {memberPendingBreakdown && (
-                    <span className="text-xs font-mono font-bold text-slate-500">
-                      {memberPendingBreakdown.pending_dates?.length || 0} Unpaid Cycle(s)
+        <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/60 space-y-2 text-xs">
+          <div className="flex justify-between">
+            <span className="text-slate-500">Member:</span>
+            <span className="font-bold text-slate-900 dark:text-white">{receiptModal?.memberName}</span>
+          </div>
+          <div className="flex justify-between">
+            <span className="text-slate-500">Group:</span>
+            <span className="font-medium text-slate-700 dark:text-slate-300">{receiptModal?.groupName}</span>
+          </div>
+          <div className="flex justify-between">
+            <span className="text-slate-500">Amount Paid:</span>
+            <span className="font-extrabold text-emerald-600 dark:text-emerald-400 text-sm">
+              ₹{Number(receiptModal?.amount || 0).toLocaleString('en-IN')}
+            </span>
+          </div>
+          <div className="flex justify-between">
+            <span className="text-slate-500">Mode:</span>
+            <span className="font-semibold text-slate-800 dark:text-slate-200">{receiptModal?.paymentMethod}</span>
+          </div>
+          <div className="flex justify-between">
+            <span className="text-slate-500">Agent:</span>
+            <span className="text-slate-700 dark:text-slate-300">{receiptModal?.agentName}</span>
+          </div>
+          <div className="flex justify-between">
+            <span className="text-slate-500">Date:</span>
+            <span className="text-slate-700 dark:text-slate-300 font-mono">{formatDate(receiptModal?.date)}</span>
+          </div>
+        </div>
+
+        <div className="space-y-2">
+          <button
+            type="button"
+            onClick={() => {
+              const text = getReceiptWhatsAppText(receiptModal);
+              sendWhatsAppMessage(receiptModal?.memberPhone, text);
+            }}
+            disabled={!receiptModal?.memberPhone}
+            className="w-full py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer shadow-xs disabled:opacity-40"
+          >
+            <MessageSquare className="w-4 h-4" />
+            <span>Send via WhatsApp</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              const modalData = receiptModal;
+              setReceiptModal(null);
+              openRequestEditModal(
+                { id: modalData.groupId, group_name: modalData.groupName, group_code: modalData.groupCode },
+                { member_id: modalData.memberId, full_name: modalData.memberName, ticket_number: modalData.ticketNumber },
+                modalData
+              );
+            }}
+            className="w-full py-2 px-3 rounded-xl border border-amber-300 dark:border-amber-800 bg-amber-50/70 dark:bg-amber-950/40 text-amber-800 dark:text-amber-200 text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer hover:bg-amber-100"
+          >
+            <FilePenLine className="w-3.5 h-3.5 text-amber-600" />
+            <span>Entered Wrong Amount? Request Edit</span>
+          </button>
+
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => window.print()}
+              className="flex-1 py-2 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+            >
+              <Printer className="w-4 h-4" />
+              <span>Print Receipt</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setReceiptModal(null)}
+              className="flex-1 py-2 px-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold transition-colors cursor-pointer"
+            >
+              Done
+            </button>
+          </div>
+        </div>
+      </div>
+    </ModalPortal>
+  )
+}
+
+{/* Member Information Form Modal */ }
+{
+  showMemberInfoModal && selectedMemberForInfo && (() => {
+    const group = selectedMemberForInfo?.group || {};
+    const member = selectedMemberForInfo?.member || {};
+    const isPaid = member?.is_paid || member?.today_status === 'PAID';
+    const isPartial = member?.is_partial || (!isPaid && Number(member?.total_cycle_collected || 0) > 0);
+    const installmentAmt = Number(group?.installment_amount || 0);
+    const cyclePaidAmt = Number(member?.total_cycle_collected || member?.collected_amount || 0);
+    const remainingDueAmt = member?.remaining_balance !== undefined && member?.remaining_balance !== null
+      ? Number(member.remaining_balance)
+      : (isPaid ? 0 : Math.max(0, installmentAmt - cyclePaidAmt));
+
+    return (
+      <ModalPortal
+        id="agent-member-info-modal"
+        isOpen={showMemberInfoModal && Boolean(selectedMemberForInfo)}
+        onClose={() => setShowMemberInfoModal(false)}
+      >
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl sm:rounded-3xl max-w-xl w-full shadow-2xl overflow-hidden my-auto max-h-[90vh] flex flex-col">
+          {/* Modal Header */}
+          <div className="p-4 sm:p-5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between shrink-0">
+            <div className="flex items-center gap-3">
+              <div
+                className={`w-12 h-12 rounded-2xl flex items-center justify-center font-bold text-white text-base shadow-xs ${isPaid ? 'bg-emerald-600' : (isPartial ? 'bg-amber-500' : 'bg-rose-600')
+                  }`}
+              >
+                #{member.ticket_number}
+              </div>
+              <div>
+                <div className="flex items-center gap-2">
+                  <h3 className="font-bold text-slate-900 dark:text-white text-base sm:text-lg">
+                    Member Information Form
+                  </h3>
+                  {isPaid ? (
+                    <span className="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 border border-emerald-400 dark:border-emerald-700 flex items-center gap-1">
+                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                      <span>PAID</span>
+                    </span>
+                  ) : isPartial ? (
+                    <span className="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300 border border-amber-400 dark:border-amber-700 flex items-center gap-1">
+                      <Clock className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
+                      <span>PARTIAL (Due: ₹{remainingDueAmt.toLocaleString('en-IN')})</span>
+                    </span>
+                  ) : (
+                    <span className="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300 border border-rose-300 dark:border-rose-700 flex items-center gap-1">
+                      <span className="w-2 h-2 rounded-full bg-rose-500 animate-pulse" />
+                      <span>NOT PAID</span>
                     </span>
                   )}
                 </div>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Ticket #{member?.ticket_number || ''} · {group?.group_name || 'Chit Scheme'} ({group?.group_code || ''})
+                </p>
+              </div>
+            </div>
 
-                {loadingBreakdown ? (
-                  <div className="p-6 text-center text-xs text-slate-400 flex items-center justify-center gap-2">
-                    <Loader2 className="w-4 h-4 animate-spin text-rose-600" />
-                    <span>Auditing pending dates from server database...</span>
+            <button
+              type="button"
+              onClick={() => setShowMemberInfoModal(false)}
+              className="p-2 rounded-xl text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
+
+          {/* Form Body */}
+          <div className="p-5 space-y-4 max-h-[70vh] overflow-y-auto">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-500 dark:text-slate-400 mb-1">
+                  Full Legal Name
+                </label>
+                <input
+                  type="text"
+                  readOnly
+                  value={member?.full_name || ''}
+                  className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-bold text-slate-900 dark:text-white"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-500 dark:text-slate-400 mb-1">
+                  Contact Phone
+                </label>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="text"
+                    readOnly
+                    value={member?.phone || 'None'}
+                    className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-medium text-slate-900 dark:text-white"
+                  />
+                  {member?.phone && (
+                    <a
+                      href={`tel:${member.phone}`}
+                      className="p-2 rounded-xl bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 border border-blue-200 dark:border-blue-800 hover:bg-blue-100 transition-colors shrink-0"
+                    >
+                      <Smartphone className="w-4 h-4" />
+                    </a>
+                  )}
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-500 dark:text-slate-400 mb-1">
+                  Alternate Phone
+                </label>
+                <input
+                  type="text"
+                  readOnly
+                  value={member?.alternate_phone || 'None Registered'}
+                  className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs text-slate-700 dark:text-slate-300"
+                />
+              </div>
+
+              <div className="sm:col-span-2">
+                <label className="block text-[11px] font-semibold text-slate-500 dark:text-slate-400 mb-1">
+                  Physical Address
+                </label>
+                <input
+                  type="text"
+                  readOnly
+                  value={member?.address || `${group?.location_name || 'Field Route'} (Route Stop #${member?.ticket_number || ''})`}
+                  className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs text-slate-700 dark:text-slate-300"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-500 dark:text-slate-400 mb-1">
+                  KYC Document
+                </label>
+                <input
+                  type="text"
+                  readOnly
+                  value={`${member?.kyc_type || 'Aadhaar Card'}: ${member?.kyc_number || 'Verified'}`}
+                  className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs text-slate-700 dark:text-slate-300"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-500 dark:text-slate-400 mb-1">
+                  Cycle Installment Target
+                </label>
+                <input
+                  type="text"
+                  readOnly
+                  value={`₹${installmentAmt.toLocaleString('en-IN')}`}
+                  className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-bold text-blue-600 dark:text-blue-400"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-500 dark:text-slate-400 mb-1">
+                  Paid in Current Cycle
+                </label>
+                <input
+                  type="text"
+                  readOnly
+                  value={`₹${cyclePaidAmt.toLocaleString('en-IN')}`}
+                  className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-bold text-emerald-600 dark:text-emerald-400"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-500 dark:text-slate-400 mb-1">
+                  Remaining Balance Due
+                </label>
+                <input
+                  type="text"
+                  readOnly
+                  value={`₹${remainingDueAmt.toLocaleString('en-IN')}`}
+                  className={`w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border rounded-xl text-xs font-extrabold ${remainingDueAmt > 0
+                    ? 'border-amber-300 text-amber-600 dark:border-amber-800 dark:text-amber-400'
+                    : 'border-emerald-300 text-emerald-600 dark:border-emerald-800 dark:text-emerald-400'
+                    }`}
+                />
+              </div>
+            </div>
+
+            {/* Status Box */}
+            {isPaid ? (
+              <div className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/60 text-xs text-emerald-800 dark:text-emerald-300 space-y-1">
+                <div className="font-bold flex items-center gap-1.5">
+                  <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                  <span>Payment Fully Collected & Reconciled</span>
+                </div>
+                <div className="font-mono text-[11px]">
+                  Receipt: <strong>{member?.receipt_number || 'REC-TODAY'}</strong> · ₹
+                  {Number(member?.collected_amount || group?.installment_amount || 0).toLocaleString('en-IN')} (
+                  {member?.payment_method || 'CASH'})
+                  {member?.collection_time && ` at ${formatTime(member.collection_time)}`}
+                </div>
+              </div>
+            ) : isPartial ? (
+              <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 text-xs text-amber-800 dark:text-amber-300 space-y-1">
+                <div className="font-bold flex items-center gap-1.5">
+                  <Clock className="w-4 h-4 text-amber-600" />
+                  <span>Partial Payment Collected (₹{cyclePaidAmt.toLocaleString('en-IN')})</span>
+                </div>
+                <div>
+                  Remaining deficit of <strong className="text-amber-900 dark:text-amber-200">₹{remainingDueAmt.toLocaleString('en-IN')}</strong> remains pending due on this subscriber and chit.
+                </div>
+              </div>
+            ) : (
+              <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900/60 text-xs text-rose-800 dark:text-rose-300 space-y-1">
+                <div className="font-bold flex items-center gap-1.5">
+                  <AlertCircle className="w-4 h-4 text-rose-600" />
+                  <span>Payment Awaiting Collection</span>
+                </div>
+                <div>Agent Remark: <strong>{member?.today_notes || 'Awaiting payment'}</strong></div>
+              </div>
+            )}
+          </div>
+
+          {/* Form Footer */}
+          <div className="p-4 border-t border-slate-100 dark:border-slate-800 flex items-center justify-end gap-2 bg-slate-50/50 dark:bg-slate-800/40">
+            <button
+              type="button"
+              onClick={() => {
+                const text = isPaid
+                  ? getReceiptWhatsAppText({
+                    receiptNumber: member?.receipt_number,
+                    memberName: member?.full_name,
+                    groupName: group?.group_name,
+                    groupCode: group?.group_code,
+                    amount: member?.collected_amount || group?.installment_amount,
+                    paymentMethod: member?.payment_method || 'CASH',
+                    agentName: user?.full_name || 'Field Agent',
+                    date: getServerYMD(),
+                  })
+                  : `*CHITFUND PRO - PAYMENT REMINDER*\nSubscriber: ${member?.full_name}\nChit Scheme: ${group?.group_name} (${group?.group_code || ''})\nInstallment Due: ₹${Number(remainingDueAmt || group?.installment_amount || 0).toLocaleString('en-IN')}\n\nPlease clear your pending chit installment today. Thank you!`;
+                sendWhatsAppMessage(member?.phone, text);
+              }}
+              disabled={!member?.phone}
+              className="px-3 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/60 dark:hover:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-40"
+              title="Send WhatsApp Message"
+            >
+              <MessageSquare className="w-3.5 h-3.5" />
+              <span>WhatsApp</span>
+            </button>
+
+            {!isPaid && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowMemberInfoModal(false);
+                    openNoteForMember(group, member);
+                  }}
+                  className="px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 text-xs font-semibold cursor-pointer"
+                >
+                  Add Note
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowMemberInfoModal(false);
+                    openCollectForMember(group.id, member.member_id, remainingDueAmt);
+                  }}
+                  className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-xs flex items-center gap-1.5 cursor-pointer"
+                >
+                  <CheckCircle2 className="w-3.5 h-3.5" />
+                  <span>{isPartial ? `Collect Remaining (₹${remainingDueAmt.toLocaleString('en-IN')})` : 'Collect / Paid'}</span>
+                </button>
+              </>
+            )}
+            <button
+              type="button"
+              onClick={() => setShowMemberInfoModal(false)}
+              className="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-semibold cursor-pointer"
+            >
+              Close Form
+            </button>
+          </div>
+        </div>
+      </ModalPortal>
+    );
+  })()
+}
+
+{/* Field Day Submission & Cash Handover Modal */ }
+{
+  showDaySubmitModal && (
+    <ModalPortal
+      id="agent-day-submit-modal"
+      isOpen={showDaySubmitModal}
+      onClose={() => setShowDaySubmitModal(false)}
+    >
+      <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-2xl max-w-4xl w-full p-6 sm:p-8 max-h-[92vh] overflow-y-auto space-y-6">
+        {/* Modal Header */}
+        <div className="flex items-start justify-between gap-4 pb-4 border-b border-slate-100 dark:border-slate-800">
+          <div className="flex items-center gap-3">
+            <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-indigo-500 to-indigo-700 flex items-center justify-center text-white shadow-md shadow-indigo-500/20">
+              <PackageCheck className="w-6 h-6" />
+            </div>
+            <div>
+              <h3 className="text-xl font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                <span>Field Day Submission & Cash Handover</span>
+                {currentDaySubmission?.status === 'APPROVED' ? (
+                  <span className="text-xs px-2.5 py-0.5 rounded-full font-bold bg-emerald-100 text-emerald-800 dark:bg-emerald-950/80 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700">
+                    ✓ APPROVED & CLOSED
+                  </span>
+                ) : currentDaySubmission?.status === 'PENDING_APPROVAL' ? (
+                  <span className="text-xs px-2.5 py-0.5 rounded-full font-bold bg-amber-100 text-amber-800 dark:bg-amber-950/80 dark:text-amber-300 border border-amber-300 dark:border-amber-700">
+                    ⏳ AWAITING ADMIN COUNT
+                  </span>
+                ) : (
+                  <span className="text-xs px-2.5 py-0.5 rounded-full font-bold bg-blue-100 text-blue-800 dark:bg-blue-950/80 dark:text-blue-300 border border-blue-300 dark:border-blue-700">
+                    OPEN / READY TO SUBMIT
+                  </span>
+                )}
+              </h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                Submit today's collected cash & UPI breakdown to Admin for physical cash counting and formal day closing.
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => setShowDaySubmitModal(false)}
+            className="w-9 h-9 rounded-xl flex items-center justify-center bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 cursor-pointer transition-colors"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        {/* Date Selector Strip */}
+        <div className="flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700">
+          <div className="flex items-center gap-2">
+            <Calendar className="w-4 h-4 text-indigo-500" />
+            <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+              Collection Work Date:
+            </span>
+            <input
+              type="date"
+              value={daySubmitDate}
+              onChange={(e) => {
+                const newDate = e.target.value;
+                setDaySubmitDate(newDate);
+                fetchDaySubmissionStatus(newDate);
+              }}
+              className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-slate-900 dark:text-white text-xs font-medium focus:ring-2 focus:ring-indigo-500 outline-hidden"
+            />
+          </div>
+          <div className="text-xs text-slate-500 dark:text-slate-400">
+            Agent: <span className="font-semibold text-slate-800 dark:text-slate-200">{user?.full_name || user?.name || 'Agent'}</span>
+          </div>
+        </div>
+
+        {/* Status Alert Banner */}
+        {dayPreviewData?.hasAdditionalWork ? (
+          <div className="p-4 rounded-2xl bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800/60 flex items-start gap-3 animate-fadeIn">
+            <Sparkles className="w-5 h-5 text-indigo-600 dark:text-indigo-400 shrink-0 mt-0.5" />
+            <div className="text-xs space-y-1">
+              <p className="font-bold text-indigo-900 dark:text-indigo-200">
+                Shift #1 Handover Approved · Shift #{dayPreviewData.shiftNumber || 2} Open (New Work Assigned)
+              </p>
+              <p className="text-indigo-800 dark:text-indigo-300">
+                Admin assigned additional chit work today. Shift #1 physical cash (₹{Number(dayPreviewData.previouslyApprovedCash || 0).toLocaleString('en-IN')}) was verified and closed. Complete your new collections and submit Shift #{dayPreviewData.shiftNumber || 2} below.
+              </p>
+            </div>
+          </div>
+        ) : currentDaySubmission?.status === 'APPROVED' ? (
+          <div className="p-4 rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/60 flex items-start gap-3">
+            <CheckCircle2 className="w-5 h-5 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
+            <div className="text-xs space-y-1">
+              <p className="font-bold text-emerald-900 dark:text-emerald-200">
+                Day Closed & Formally Approved by Admin
+              </p>
+              <p className="text-emerald-800 dark:text-emerald-300">
+                Approved by <span className="font-bold">{currentDaySubmission.approved_by_name || 'Admin'}</span> on{' '}
+                <span className="font-bold">{formatDateTime(currentDaySubmission.approved_at || currentDaySubmission.approval_date)}</span>.
+              </p>
+              <div className="flex flex-wrap items-center gap-3 mt-1.5 pt-1.5 border-t border-emerald-200 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200 font-semibold">
+                <span>Verified Cash Counted: ₹{Number(currentDaySubmission.verified_cash_amount || 0).toLocaleString('en-IN')}</span>
+                <span>•</span>
+                <span>Verified UPI: ₹{Number(currentDaySubmission.verified_upi_amount || 0).toLocaleString('en-IN')}</span>
+                {currentDaySubmission.admin_notes && (
+                  <span className="w-full text-slate-600 dark:text-slate-300 font-normal italic">
+                    Admin Note: "{currentDaySubmission.admin_notes}"
+                  </span>
+                )}
+              </div>
+            </div>
+          </div>
+        ) : currentDaySubmission?.status === 'PENDING_APPROVAL' ? (
+          <div className="p-4 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 flex items-start gap-3">
+            <Clock className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5 animate-pulse" />
+            <div className="text-xs space-y-1">
+              <p className="font-bold text-amber-900 dark:text-amber-200">
+                Submitted to Admin — Awaiting Physical Cash Count & Approval
+              </p>
+              <p className="text-amber-800 dark:text-amber-300">
+                Your collection report was submitted on <span className="font-semibold">{formatDateTime(currentDaySubmission.submitted_at)}</span>.
+                Please hand over ₹{Number(currentDaySubmission.cash_collected || 0).toLocaleString('en-IN')} in physical cash to Admin.
+              </p>
+              <p className="text-amber-700 dark:text-amber-400">
+                Admin can count and approve your day closing at any time or any subsequent day. You may re-submit notes if cash denominations change.
+              </p>
+            </div>
+          </div>
+        ) : (
+          <div className="p-4 rounded-2xl bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800/60 flex items-start gap-3">
+            <Info className="w-5 h-5 text-indigo-600 dark:text-indigo-400 shrink-0 mt-0.5" />
+            <div className="text-xs space-y-1">
+              <p className="font-bold text-indigo-900 dark:text-indigo-200">
+                Daily Shift Closing & Handover Preview
+              </p>
+              <p className="text-indigo-800 dark:text-indigo-300">
+                Review your collected amounts, chit-by-chit distribution, and subscriber pending dues. When you are done with your rounds, click "Submit Day Work to Admin" to transfer cash responsibility.
+              </p>
+            </div>
+          </div>
+        )}
+
+        {/* Unsubmitted Past Shifts Warning Banner (Separated by Date) */}
+        {unsubmittedDays && unsubmittedDays.length > 0 && (
+          <div className="p-4 sm:p-5 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900 shadow-sm space-y-3">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-amber-200 dark:border-amber-800/80 pb-3">
+              <div className="flex items-center gap-2">
+                <AlertCircle className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0" />
+                <div>
+                  <h4 className="font-extrabold text-sm text-amber-900 dark:text-amber-200 font-heading">
+                    Unsubmitted Past Shifts Detected ({unsubmittedDays.length} Days Pending)
+                  </h4>
+                  <p className="text-xs text-amber-700 dark:text-amber-300">
+                    Amounts for previous dates and today remain completely segregated.
+                  </p>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={handleSubmitAllUnsubmittedDays}
+                disabled={submittingAllDays}
+                className="px-3.5 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold shadow-xs cursor-pointer disabled:opacity-50"
+              >
+                {submittingAllDays ? 'Submitting All...' : 'Submit All Separately'}
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              {unsubmittedDays.map((unsub) => (
+                <div
+                  key={unsub.work_date}
+                  className="p-3 rounded-xl bg-white dark:bg-slate-900 border border-amber-200 dark:border-amber-800 text-xs space-y-1 shadow-2xs"
+                >
+                  <div className="flex items-center justify-between font-bold text-slate-900 dark:text-white font-heading">
+                    <span>{formatDate(unsub.work_date)}</span>
+                    <span className="font-mono text-amber-600 dark:text-amber-400">Cash: ₹{unsub.cash_collected.toLocaleString('en-IN')}</span>
                   </div>
                 ) : (
                   <div className="border border-slate-200 dark:border-slate-700 rounded-2xl overflow-hidden">
@@ -4400,7 +5251,7 @@ export default function AgentDashboard({ defaultTab = 'tasks' }) {
                       <thead className="bg-slate-50 dark:bg-slate-800 border-b border-slate-200 dark:border-slate-700 font-heading text-slate-600 dark:text-slate-400">
                         <tr>
                           <th className="py-2 px-3">Pending Date</th>
-                          <th className="py-2 px-3">Target</th>
+                          <th className="py-2 px-3">Installment</th>
                           <th className="py-2 px-3">Paid</th>
                           <th className="py-2 px-3 text-right">Pending Due</th>
                         </tr>
@@ -4436,781 +5287,47 @@ export default function AgentDashboard({ defaultTab = 'tasks' }) {
                       </strong>
                     </div>
                   </div>
-                )}
-              </div>
-
-              {/* Editable Collection Form */}
-              <form onSubmit={handleExecutePendingCollection} className="space-y-3.5 pt-2 border-t border-slate-100 dark:border-slate-800">
-                <div className="space-y-3.5">
-                  {/* Amount to Collect (Fully Editable) */}
-                  <div>
-                    <div className="flex items-center justify-between mb-1">
-                      <label className="text-xs font-bold text-slate-700 dark:text-slate-300 font-heading">
-                        Collection Amount (₹) *
-                      </label>
-                      <span className="text-[11px] text-slate-400">
-                        Editable — Subscriber can pay any amount
-                      </span>
-                    </div>
-                    <input
-                      type="number"
-                      step="0.01"
-                      min="1"
-                      required
-                      onWheel={(e) => e.target.blur()}
-                      value={pendingCollectAmount}
-                      onChange={(e) => setPendingCollectAmount(e.target.value)}
-                      placeholder="e.g. 500"
-                      className="w-full px-3.5 py-2.5 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-base font-black text-slate-900 dark:text-white font-mono focus:ring-2 focus:ring-rose-500 focus:outline-none"
-                    />
-
-                    {/* Quick sets */}
-                    <div className="flex items-center gap-1.5 mt-2 overflow-x-auto pb-1">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setPendingCollectAmount(
-                            String(
-                              memberPendingBreakdown?.total_pending ||
-                              selectedPendingMember.remaining_balance ||
-                              selectedPendingGroup?.installment_amount ||
-                              ''
-                            )
-                          )
-                        }
-                        className="px-2.5 py-1 rounded-lg bg-rose-100 dark:bg-rose-950/60 text-rose-800 dark:text-rose-300 text-[11px] font-bold hover:bg-rose-200 transition-colors cursor-pointer whitespace-nowrap"
-                      >
-                        Full Due (₹{Number(memberPendingBreakdown?.total_pending || selectedPendingMember.remaining_balance || 0).toLocaleString('en-IN')})
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setPendingCollectAmount(String(selectedPendingGroup?.installment_amount || ''))}
-                        className="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-[11px] font-bold hover:bg-slate-200 transition-colors cursor-pointer whitespace-nowrap"
-                      >
-                        1 Installment (₹{Number(selectedPendingGroup?.installment_amount || 0).toLocaleString('en-IN')})
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setPendingCollectAmount(
-                            String(Math.round(Number(selectedPendingGroup?.installment_amount || 0) / 2))
-                          )
-                        }
-                        className="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-[11px] font-bold hover:bg-slate-200 transition-colors cursor-pointer whitespace-nowrap"
-                      >
-                        Half (₹{Math.round(Number(selectedPendingGroup?.installment_amount || 0) / 2).toLocaleString('en-IN')})
-                      </button>
-                    </div>
-
-                    {/* Live Balance Computation Box */}
-                    {(() => {
-                      const totalDue = Number(
-                        memberPendingBreakdown?.total_pending ||
-                        selectedPendingMember.remaining_balance ||
-                        selectedPendingGroup?.installment_amount ||
-                        0
-                      );
-                      const entered = Number(pendingCollectAmount || 0);
-                      const remAfter = Math.max(0, totalDue - entered);
-
-                      return (
-                        <div className="mt-2 p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 flex items-center justify-between text-xs">
-                          <span className="text-slate-500 dark:text-slate-400">
-                            Balance After This Collection:
-                          </span>
-                          <strong className={`font-mono font-bold ${remAfter === 0 ? 'text-emerald-600' : 'text-amber-600'}`}>
-                            {remAfter === 0 ? '✓ Cleared in Full' : `₹${remAfter.toLocaleString('en-IN')} remaining`}
-                          </strong>
-                        </div>
-                      );
-                    })()}
-                  </div>
-
-                  {/* Payment Method & Reference */}
-                  <div className="grid grid-cols-2 gap-2">
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                        Payment Method *
-                      </label>
-                      <select
-                        value={pendingCollectMethod}
-                        onChange={(e) => setPendingCollectMethod(e.target.value)}
-                        className="w-full px-3 py-2 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-slate-900 dark:text-white text-xs focus:ring-2 focus:ring-rose-500 focus:outline-none"
-                      >
-                        <option value="CASH">Cash</option>
-                        <option value="UPI">UPI / GPay / PhonePe</option>
-                        <option value="BANK_TRANSFER">Bank Transfer / NEFT</option>
-                        <option value="CHEQUE">Cheque</option>
-                      </select>
-                    </div>
-
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                        Ref # / UPI UTR
-                      </label>
-                      <input
-                        type="text"
-                        value={pendingCollectRef}
-                        onChange={(e) => setPendingCollectRef(e.target.value)}
-                        placeholder="e.g. 329048293"
-                        className="w-full px-3 py-2 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-slate-900 dark:text-white text-xs focus:ring-2 focus:ring-rose-500 focus:outline-none"
-                      />
-                    </div>
-                  </div>
-
-                  {/* Collection Date */}
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                      Collection Date *
-                    </label>
-                    <input
-                      type="date"
-                      required
-                      value={pendingCollectDate}
-                      onChange={(e) => setPendingCollectDate(e.target.value)}
-                      className="w-full px-3 py-2 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-slate-900 dark:text-white text-xs focus:ring-2 focus:ring-rose-500 focus:outline-none"
-                    />
-                  </div>
-
-                  {/* Notes */}
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                      Collection Remarks / Notes
-                    </label>
-                    <input
-                      type="text"
-                      value={pendingCollectNotes}
-                      onChange={(e) => setPendingCollectNotes(e.target.value)}
-                      placeholder="e.g. Cleared 2 pending days at subscriber house"
-                      className="w-full px-3 py-2 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-slate-900 dark:text-white text-xs focus:ring-2 focus:ring-rose-500 focus:outline-none"
-                    />
-                  </div>
-                </div>
-
-                {/* Footer Buttons */}
-                <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-end gap-2 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSelectedPendingMember(null);
-                      setMemberPendingBreakdown(null);
-                    }}
-                    className="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
-                  >
-                    Cancel
-                  </button>
-
-                  <button
-                    type="submit"
-                    disabled={submittingPendingCollect}
-                    className="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white text-xs font-bold shadow-xs flex items-center gap-2 transition-all cursor-pointer font-heading"
-                  >
-                    {submittingPendingCollect ? (
-                      <>
-                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                        <span>Recording...</span>
-                      </>
-                    ) : (
-                      <>
-                        <CheckCircle2 className="w-4 h-4" />
-                        <span>Submit & Mark Paid</span>
-                      </>
-                    )}
-                  </button>
-                </div>
-              </form>
-            </div>
-          </div>
-        </ModalPortal>
-      )}
-
-      {/* Printable Receipt Modal with Final Success Animation */}
-      {receiptModal && (
-        <ModalPortal
-          id="agent-receipt-modal"
-          isOpen={Boolean(receiptModal)}
-          onClose={() => setReceiptModal(null)}
-        >
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl max-w-sm w-full shadow-2xl p-5 sm:p-6 space-y-4 my-auto max-h-[90vh] overflow-y-auto animate-confirmScale">
-            <div className="text-center space-y-1">
-              <div className="w-12 h-12 rounded-full bg-emerald-100 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center mx-auto animate-successPop shadow-md shadow-emerald-500/20">
-                <CheckCircle2 className="w-7 h-7" />
-              </div>
-              <h3 className="font-extrabold text-slate-900 dark:text-white text-lg">Payment Receipt</h3>
-              <p className="text-xs text-slate-400 font-mono">{receiptModal?.receiptNumber}</p>
-            </div>
-
-            <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/60 space-y-2 text-xs">
-              <div className="flex justify-between">
-                <span className="text-slate-500">Member:</span>
-                <span className="font-bold text-slate-900 dark:text-white">{receiptModal?.memberName}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-slate-500">Group:</span>
-                <span className="font-medium text-slate-700 dark:text-slate-300">{receiptModal?.groupName}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-slate-500">Amount Paid:</span>
-                <span className="font-extrabold text-emerald-600 dark:text-emerald-400 text-sm">
-                  ₹{Number(receiptModal?.amount || 0).toLocaleString('en-IN')}
-                </span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-slate-500">Mode:</span>
-                <span className="font-semibold text-slate-800 dark:text-slate-200">{receiptModal?.paymentMethod}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-slate-500">Agent:</span>
-                <span className="text-slate-700 dark:text-slate-300">{receiptModal?.agentName}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-slate-500">Date:</span>
-                <span className="text-slate-700 dark:text-slate-300 font-mono">{formatDate(receiptModal?.date)}</span>
-              </div>
-            </div>
-
-            <div className="space-y-2">
-              <button
-                type="button"
-                onClick={() => {
-                  const text = getReceiptWhatsAppText(receiptModal);
-                  sendWhatsAppMessage(receiptModal?.memberPhone, text);
-                }}
-                disabled={!receiptModal?.memberPhone}
-                className="w-full py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer shadow-xs disabled:opacity-40"
-              >
-                <MessageSquare className="w-4 h-4" />
-                <span>Send via WhatsApp</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  const modalData = receiptModal;
-                  setReceiptModal(null);
-                  openRequestEditModal(
-                    { id: modalData.groupId, group_name: modalData.groupName, group_code: modalData.groupCode },
-                    { member_id: modalData.memberId, full_name: modalData.memberName, ticket_number: modalData.ticketNumber },
-                    modalData
-                  );
-                }}
-                className="w-full py-2 px-3 rounded-xl border border-amber-300 dark:border-amber-800 bg-amber-50/70 dark:bg-amber-950/40 text-amber-800 dark:text-amber-200 text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer hover:bg-amber-100"
-              >
-                <FilePenLine className="w-3.5 h-3.5 text-amber-600" />
-                <span>Entered Wrong Amount? Request Edit</span>
-              </button>
-
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => window.print()}
-                  className="flex-1 py-2 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
-                >
-                  <Printer className="w-4 h-4" />
-                  <span>Print Receipt</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setReceiptModal(null)}
-                  className="flex-1 py-2 px-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold transition-colors cursor-pointer"
-                >
-                  Done
-                </button>
-              </div>
-            </div>
-          </div>
-        </ModalPortal>
-      )}
-
-      {/* Member Information Form Modal */}
-      {showMemberInfoModal && selectedMemberForInfo && (() => {
-        const group = selectedMemberForInfo?.group || {};
-        const member = selectedMemberForInfo?.member || {};
-        const isPaid = member?.is_paid || member?.today_status === 'PAID';
-        const isPartial = member?.is_partial || (!isPaid && Number(member?.total_cycle_collected || 0) > 0);
-        const installmentAmt = Number(group?.installment_amount || 0);
-        const cyclePaidAmt = Number(member?.total_cycle_collected || member?.collected_amount || 0);
-        const remainingDueAmt = member?.remaining_balance !== undefined && member?.remaining_balance !== null
-          ? Number(member.remaining_balance)
-          : (isPaid ? 0 : Math.max(0, installmentAmt - cyclePaidAmt));
-
-        return (
-          <ModalPortal
-            id="agent-member-info-modal"
-            isOpen={showMemberInfoModal && Boolean(selectedMemberForInfo)}
-            onClose={() => setShowMemberInfoModal(false)}
-          >
-            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl sm:rounded-3xl max-w-xl w-full shadow-2xl overflow-hidden my-auto max-h-[90vh] flex flex-col">
-              {/* Modal Header */}
-              <div className="p-4 sm:p-5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between shrink-0">
-                <div className="flex items-center gap-3">
-                  <div
-                    className={`w-12 h-12 rounded-2xl flex items-center justify-center font-bold text-white text-base shadow-xs ${isPaid ? 'bg-emerald-600' : (isPartial ? 'bg-amber-500' : 'bg-rose-600')
-                      }`}
-                  >
-                    #{member.ticket_number}
-                  </div>
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <h3 className="font-bold text-slate-900 dark:text-white text-base sm:text-lg">
-                        Member Information Form
-                      </h3>
-                      {isPaid ? (
-                        <span className="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 border border-emerald-400 dark:border-emerald-700 flex items-center gap-1">
-                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                          <span>PAID</span>
-                        </span>
-                      ) : isPartial ? (
-                        <span className="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300 border border-amber-400 dark:border-amber-700 flex items-center gap-1">
-                          <Clock className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
-                          <span>PARTIAL (Due: ₹{remainingDueAmt.toLocaleString('en-IN')})</span>
-                        </span>
-                      ) : (
-                        <span className="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300 border border-rose-300 dark:border-rose-700 flex items-center gap-1">
-                          <span className="w-2 h-2 rounded-full bg-rose-500 animate-pulse" />
-                          <span>NOT PAID</span>
-                        </span>
-                      )}
-                    </div>
-                    <p className="text-xs text-slate-500 dark:text-slate-400">
-                      Ticket #{member?.ticket_number || ''} · {group?.group_name || 'Chit Scheme'} ({group?.group_code || ''})
-                    </p>
-                  </div>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => setShowMemberInfoModal(false)}
-                  className="p-2 rounded-xl text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
-                >
-                  <X className="w-5 h-5" />
-                </button>
-              </div>
-
-              {/* Form Body */}
-              <div className="p-5 space-y-4 max-h-[70vh] overflow-y-auto">
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-[11px] font-semibold text-slate-500 dark:text-slate-400 mb-1">
-                      Full Legal Name
-                    </label>
-                    <input
-                      type="text"
-                      readOnly
-                      value={member?.full_name || ''}
-                      className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-bold text-slate-900 dark:text-white"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-[11px] font-semibold text-slate-500 dark:text-slate-400 mb-1">
-                      Contact Phone
-                    </label>
-                    <div className="flex items-center gap-2">
-                      <input
-                        type="text"
-                        readOnly
-                        value={member?.phone || 'None'}
-                        className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-medium text-slate-900 dark:text-white"
-                      />
-                      {member?.phone && (
-                        <a
-                          href={`tel:${member.phone}`}
-                          className="p-2 rounded-xl bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 border border-blue-200 dark:border-blue-800 hover:bg-blue-100 transition-colors shrink-0"
-                        >
-                          <Smartphone className="w-4 h-4" />
-                        </a>
-                      )}
-                    </div>
-                  </div>
-
-                  <div>
-                    <label className="block text-[11px] font-semibold text-slate-500 dark:text-slate-400 mb-1">
-                      Alternate Phone
-                    </label>
-                    <input
-                      type="text"
-                      readOnly
-                      value={member?.alternate_phone || 'None Registered'}
-                      className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs text-slate-700 dark:text-slate-300"
-                    />
-                  </div>
-
-                  <div className="sm:col-span-2">
-                    <label className="block text-[11px] font-semibold text-slate-500 dark:text-slate-400 mb-1">
-                      Physical Address
-                    </label>
-                    <input
-                      type="text"
-                      readOnly
-                      value={member?.address || `${group?.location_name || 'Field Route'} (Route Stop #${member?.ticket_number || ''})`}
-                      className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs text-slate-700 dark:text-slate-300"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-[11px] font-semibold text-slate-500 dark:text-slate-400 mb-1">
-                      KYC Document
-                    </label>
-                    <input
-                      type="text"
-                      readOnly
-                      value={`${member?.kyc_type || 'Aadhaar Card'}: ${member?.kyc_number || 'Verified'}`}
-                      className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs text-slate-700 dark:text-slate-300"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-[11px] font-semibold text-slate-500 dark:text-slate-400 mb-1">
-                      Cycle Installment Target
-                    </label>
-                    <input
-                      type="text"
-                      readOnly
-                      value={`₹${installmentAmt.toLocaleString('en-IN')}`}
-                      className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-bold text-blue-600 dark:text-blue-400"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-[11px] font-semibold text-slate-500 dark:text-slate-400 mb-1">
-                      Paid in Current Cycle
-                    </label>
-                    <input
-                      type="text"
-                      readOnly
-                      value={`₹${cyclePaidAmt.toLocaleString('en-IN')}`}
-                      className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-bold text-emerald-600 dark:text-emerald-400"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-[11px] font-semibold text-slate-500 dark:text-slate-400 mb-1">
-                      Remaining Balance Due
-                    </label>
-                    <input
-                      type="text"
-                      readOnly
-                      value={`₹${remainingDueAmt.toLocaleString('en-IN')}`}
-                      className={`w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border rounded-xl text-xs font-extrabold ${remainingDueAmt > 0
-                        ? 'border-amber-300 text-amber-600 dark:border-amber-800 dark:text-amber-400'
-                        : 'border-emerald-300 text-emerald-600 dark:border-emerald-800 dark:text-emerald-400'
-                        }`}
-                    />
-                  </div>
-                </div>
-
-                {/* Status Box */}
-                {isPaid ? (
-                  <div className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/60 text-xs text-emerald-800 dark:text-emerald-300 space-y-1">
-                    <div className="font-bold flex items-center gap-1.5">
-                      <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                      <span>Payment Fully Collected & Reconciled</span>
-                    </div>
-                    <div className="font-mono text-[11px]">
-                      Receipt: <strong>{member?.receipt_number || 'REC-TODAY'}</strong> · ₹
-                      {Number(member?.collected_amount || group?.installment_amount || 0).toLocaleString('en-IN')} (
-                      {member?.payment_method || 'CASH'})
-                      {member?.collection_time && ` at ${formatTime(member.collection_time)}`}
-                    </div>
-                  </div>
-                ) : isPartial ? (
-                  <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 text-xs text-amber-800 dark:text-amber-300 space-y-1">
-                    <div className="font-bold flex items-center gap-1.5">
-                      <Clock className="w-4 h-4 text-amber-600" />
-                      <span>Partial Payment Collected (₹{cyclePaidAmt.toLocaleString('en-IN')})</span>
-                    </div>
-                    <div>
-                      Remaining deficit of <strong className="text-amber-900 dark:text-amber-200">₹{remainingDueAmt.toLocaleString('en-IN')}</strong> remains pending due on this subscriber and chit.
-                    </div>
-                  </div>
-                ) : (
-                  <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900/60 text-xs text-rose-800 dark:text-rose-300 space-y-1">
-                    <div className="font-bold flex items-center gap-1.5">
-                      <AlertCircle className="w-4 h-4 text-rose-600" />
-                      <span>Payment Awaiting Collection</span>
-                    </div>
-                    <div>Agent Remark: <strong>{member?.today_notes || 'Awaiting payment'}</strong></div>
-                  </div>
-                )}
-              </div>
-
-              {/* Form Footer */}
-              <div className="p-4 border-t border-slate-100 dark:border-slate-800 flex items-center justify-end gap-2 bg-slate-50/50 dark:bg-slate-800/40">
-                <button
-                  type="button"
-                  onClick={() => {
-                    const text = isPaid
-                      ? getReceiptWhatsAppText({
-                        receiptNumber: member?.receipt_number,
-                        memberName: member?.full_name,
-                        groupName: group?.group_name,
-                        groupCode: group?.group_code,
-                        amount: member?.collected_amount || group?.installment_amount,
-                        paymentMethod: member?.payment_method || 'CASH',
-                        agentName: user?.full_name || 'Field Agent',
-                        date: getServerYMD(),
-                      })
-                      : `*CHITFUND PRO - PAYMENT REMINDER*\nSubscriber: ${member?.full_name}\nChit Scheme: ${group?.group_name} (${group?.group_code || ''})\nInstallment Due: ₹${Number(remainingDueAmt || group?.installment_amount || 0).toLocaleString('en-IN')}\n\nPlease clear your pending chit installment today. Thank you!`;
-                    sendWhatsAppMessage(member?.phone, text);
-                  }}
-                  disabled={!member?.phone}
-                  className="px-3 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/60 dark:hover:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-40"
-                  title="Send WhatsApp Message"
-                >
-                  <MessageSquare className="w-3.5 h-3.5" />
-                  <span>WhatsApp</span>
-                </button>
-
-                {!isPaid && (
-                  <>
+                  <div className="flex justify-end pt-1">
                     <button
                       type="button"
                       onClick={() => {
-                        setShowMemberInfoModal(false);
-                        openNoteForMember(group, member);
+                        setDaySubmitDate(unsub.work_date);
+                        fetchDaySubmissionStatus(unsub.work_date);
                       }}
-                      className="px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 text-xs font-semibold cursor-pointer"
+                      className="px-2 py-1 rounded-lg bg-amber-100 hover:bg-amber-200 dark:bg-amber-950 dark:hover:bg-amber-900 text-amber-800 dark:text-amber-200 text-[11px] font-bold cursor-pointer transition-colors"
                     >
-                      Add Note
+                      Review & Submit Date →
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setShowMemberInfoModal(false);
-                        openCollectForMember(group.id, member.member_id, remainingDueAmt);
-                      }}
-                      className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-xs flex items-center gap-1.5 cursor-pointer"
-                    >
-                      <CheckCircle2 className="w-3.5 h-3.5" />
-                      <span>{isPartial ? `Collect Remaining (₹${remainingDueAmt.toLocaleString('en-IN')})` : 'Collect / Paid'}</span>
-                    </button>
-                  </>
-                )}
-                <button
-                  type="button"
-                  onClick={() => setShowMemberInfoModal(false)}
-                  className="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-semibold cursor-pointer"
-                >
-                  Close Form
-                </button>
-              </div>
-            </div>
-          </ModalPortal>
-        );
-      })()}
-
-      {/* Field Day Submission & Cash Handover Modal */}
-      {showDaySubmitModal && (
-        <ModalPortal id="agent-day-submit-modal">
-          <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-2xl max-w-4xl w-full p-6 sm:p-8 max-h-[92vh] overflow-y-auto space-y-6">
-            {/* Modal Header */}
-            <div className="flex items-start justify-between gap-4 pb-4 border-b border-slate-100 dark:border-slate-800">
-              <div className="flex items-center gap-3">
-                <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-indigo-500 to-indigo-700 flex items-center justify-center text-white shadow-md shadow-indigo-500/20">
-                  <PackageCheck className="w-6 h-6" />
-                </div>
-                <div>
-                  <h3 className="text-xl font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                    <span>Field Day Submission & Cash Handover</span>
-                    {currentDaySubmission?.status === 'APPROVED' ? (
-                      <span className="text-xs px-2.5 py-0.5 rounded-full font-bold bg-emerald-100 text-emerald-800 dark:bg-emerald-950/80 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700">
-                        ✓ APPROVED & CLOSED
-                      </span>
-                    ) : currentDaySubmission?.status === 'PENDING_APPROVAL' ? (
-                      <span className="text-xs px-2.5 py-0.5 rounded-full font-bold bg-amber-100 text-amber-800 dark:bg-amber-950/80 dark:text-amber-300 border border-amber-300 dark:border-amber-700">
-                        ⏳ AWAITING ADMIN COUNT
-                      </span>
-                    ) : (
-                      <span className="text-xs px-2.5 py-0.5 rounded-full font-bold bg-blue-100 text-blue-800 dark:bg-blue-950/80 dark:text-blue-300 border border-blue-300 dark:border-blue-700">
-                        OPEN / READY TO SUBMIT
-                      </span>
-                    )}
-                  </h3>
-                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                    Submit today's collected cash & UPI breakdown to Admin for physical cash counting and formal day closing.
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowDaySubmitModal(false)}
-                className="w-9 h-9 rounded-xl flex items-center justify-center bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 cursor-pointer transition-colors"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            {/* Date Selector Strip */}
-            <div className="flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700">
-              <div className="flex items-center gap-2">
-                <Calendar className="w-4 h-4 text-indigo-500" />
-                <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-                  Collection Work Date:
-                </span>
-                <input
-                  type="date"
-                  value={daySubmitDate}
-                  onChange={(e) => {
-                    const newDate = e.target.value;
-                    setDaySubmitDate(newDate);
-                    fetchDaySubmissionStatus(newDate);
-                  }}
-                  className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-slate-900 dark:text-white text-xs font-medium focus:ring-2 focus:ring-indigo-500 outline-hidden"
-                />
-              </div>
-              <div className="text-xs text-slate-500 dark:text-slate-400">
-                Agent: <span className="font-semibold text-slate-800 dark:text-slate-200">{user?.full_name || user?.name || 'Agent'}</span>
-              </div>
-            </div>
-
-            {/* Status Alert Banner */}
-            {dayPreviewData?.hasAdditionalWork ? (
-              <div className="p-4 rounded-2xl bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800/60 flex items-start gap-3 animate-fadeIn">
-                <Sparkles className="w-5 h-5 text-indigo-600 dark:text-indigo-400 shrink-0 mt-0.5" />
-                <div className="text-xs space-y-1">
-                  <p className="font-bold text-indigo-900 dark:text-indigo-200">
-                    Shift #1 Handover Approved · Shift #{dayPreviewData.shiftNumber || 2} Open (New Work Assigned)
-                  </p>
-                  <p className="text-indigo-800 dark:text-indigo-300">
-                    Admin assigned additional chit work today. Shift #1 physical cash (₹{Number(dayPreviewData.previouslyApprovedCash || 0).toLocaleString('en-IN')}) was verified and closed. Complete your new collections and submit Shift #{dayPreviewData.shiftNumber || 2} below.
-                  </p>
-                </div>
-              </div>
-            ) : currentDaySubmission?.status === 'APPROVED' ? (
-              <div className="p-4 rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/60 flex items-start gap-3">
-                <CheckCircle2 className="w-5 h-5 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
-                <div className="text-xs space-y-1">
-                  <p className="font-bold text-emerald-900 dark:text-emerald-200">
-                    Day Closed & Formally Approved by Admin
-                  </p>
-                  <p className="text-emerald-800 dark:text-emerald-300">
-                    Approved by <span className="font-bold">{currentDaySubmission.approved_by_name || 'Admin'}</span> on{' '}
-                    <span className="font-bold">{formatDateTime(currentDaySubmission.approved_at || currentDaySubmission.approval_date)}</span>.
-                  </p>
-                  <div className="flex flex-wrap items-center gap-3 mt-1.5 pt-1.5 border-t border-emerald-200 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200 font-semibold">
-                    <span>Verified Cash Counted: ₹{Number(currentDaySubmission.verified_cash_amount || 0).toLocaleString('en-IN')}</span>
-                    <span>•</span>
-                    <span>Verified UPI: ₹{Number(currentDaySubmission.verified_upi_amount || 0).toLocaleString('en-IN')}</span>
-                    {currentDaySubmission.admin_notes && (
-                      <span className="w-full text-slate-600 dark:text-slate-300 font-normal italic">
-                        Admin Note: "{currentDaySubmission.admin_notes}"
-                      </span>
-                    )}
                   </div>
                 </div>
-              </div>
-            ) : currentDaySubmission?.status === 'PENDING_APPROVAL' ? (
-              <div className="p-4 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 flex items-start gap-3">
-                <Clock className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5 animate-pulse" />
-                <div className="text-xs space-y-1">
-                  <p className="font-bold text-amber-900 dark:text-amber-200">
-                    Submitted to Admin — Awaiting Physical Cash Count & Approval
-                  </p>
-                  <p className="text-amber-800 dark:text-amber-300">
-                    Your collection report was submitted on <span className="font-semibold">{formatDateTime(currentDaySubmission.submitted_at)}</span>.
-                    Please hand over ₹{Number(currentDaySubmission.cash_collected || 0).toLocaleString('en-IN')} in physical cash to Admin.
-                  </p>
-                  <p className="text-amber-700 dark:text-amber-400">
-                    Admin can count and approve your day closing at any time or any subsequent day. You may re-submit notes if cash denominations change.
-                  </p>
-                </div>
-              </div>
-            ) : (
-              <div className="p-4 rounded-2xl bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800/60 flex items-start gap-3">
-                <Info className="w-5 h-5 text-indigo-600 dark:text-indigo-400 shrink-0 mt-0.5" />
-                <div className="text-xs space-y-1">
-                  <p className="font-bold text-indigo-900 dark:text-indigo-200">
-                    Daily Shift Closing & Handover Preview
-                  </p>
-                  <p className="text-indigo-800 dark:text-indigo-300">
-                    Review your collected amounts, chit-by-chit distribution, and subscriber pending dues. When you are done with your rounds, click "Submit Day Work to Admin" to transfer cash responsibility.
-                  </p>
-                </div>
-              </div>
-            )}
+              ))}
+            </div>
+          </div>
+        )}
 
-            {/* Unsubmitted Past Shifts Warning Banner (Separated by Date) */}
-            {unsubmittedDays && unsubmittedDays.length > 0 && (
-              <div className="p-4 sm:p-5 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900 shadow-sm space-y-3">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-amber-200 dark:border-amber-800/80 pb-3">
-                  <div className="flex items-center gap-2">
-                    <AlertCircle className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0" />
-                    <div>
-                      <h4 className="font-extrabold text-sm text-amber-900 dark:text-amber-200 font-heading">
-                        Unsubmitted Past Shifts Detected ({unsubmittedDays.length} Days Pending)
-                      </h4>
-                      <p className="text-xs text-amber-700 dark:text-amber-300">
-                        Amounts for previous dates and today remain completely segregated.
-                      </p>
-                    </div>
-                  </div>
+        {/* KPI Summary Cards */}
+        {(() => {
+          const myCollectedMembers = (routesData.members || []).filter(
+            (m) => (m.is_collected_by_me || (user?.id && Number(m.completed_by_agent_id) === Number(user.id))) && (m.is_paid || m.today_status === 'PAID')
+          );
+          const liveCash = Number(routesData.summary?.todayCash ?? myCollectedMembers
+            .filter((m) => m.payment_method === 'CASH')
+            .reduce((s, m) => s + Number(m.collected_amount || 0), 0));
+          const liveUpi = Number(routesData.summary?.todayUpi ?? myCollectedMembers
+            .filter((m) => m.payment_method !== 'CASH')
+            .reduce((s, m) => s + Number(m.collected_amount || 0), 0));
+          const liveTotal = Number(routesData.summary?.todayTotal ?? (liveCash + liveUpi));
+          const liveReceipts = Number(routesData.summary?.totalCollectionsCount ?? myCollectedMembers.length);
 
-                  <button
-                    type="button"
-                    onClick={handleSubmitAllUnsubmittedDays}
-                    disabled={submittingAllDays}
-                    className="px-3.5 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold shadow-xs cursor-pointer disabled:opacity-50"
-                  >
-                    {submittingAllDays ? 'Submitting All...' : 'Submit All Separately'}
-                  </button>
-                </div>
+          const totalCol = currentDaySubmission ? Number(currentDaySubmission.total_collected || 0) : liveTotal;
+          const cashCol = currentDaySubmission ? Number(currentDaySubmission.cash_collected || 0) : liveCash;
+          const upiCol = currentDaySubmission ? Number(currentDaySubmission.upi_collected || 0) : liveUpi;
+          const recCount = currentDaySubmission ? Number(currentDaySubmission.total_receipts || 0) : liveReceipts;
+          const visitedStops = currentDaySubmission ? Number(currentDaySubmission.total_stops_visited || 0) : completedTasksCount;
+          const pendingStops = currentDaySubmission ? Number(currentDaySubmission.total_stops_pending || 0) : pendingTasksCount;
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                  {unsubmittedDays.map((unsub) => (
-                    <div
-                      key={unsub.work_date}
-                      className="p-3 rounded-xl bg-white dark:bg-slate-900 border border-amber-200 dark:border-amber-800 text-xs space-y-1 shadow-2xs"
-                    >
-                      <div className="flex items-center justify-between font-bold text-slate-900 dark:text-white font-heading">
-                        <span>{formatDate(unsub.work_date)}</span>
-                        <span className="font-mono text-amber-600 dark:text-amber-400">Cash: ₹{unsub.cash_collected.toLocaleString('en-IN')}</span>
-                      </div>
-                      <div className="flex items-center justify-between text-[11px] text-slate-500">
-                        <span>UPI: ₹{unsub.upi_collected.toLocaleString('en-IN')}</span>
-                        <span>Total: ₹{unsub.total_collected.toLocaleString('en-IN')}</span>
-                      </div>
-                      <div className="flex justify-end pt-1">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setDaySubmitDate(unsub.work_date);
-                            fetchDaySubmissionStatus(unsub.work_date);
-                          }}
-                          className="px-2 py-1 rounded-lg bg-amber-100 hover:bg-amber-200 dark:bg-amber-950 dark:hover:bg-amber-900 text-amber-800 dark:text-amber-200 text-[11px] font-bold cursor-pointer transition-colors"
-                        >
-                          Review & Submit Date →
-                        </button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {/* KPI Summary Cards */}
-            {(() => {
-              const myCollectedMembers = (routesData.members || []).filter(
-                (m) => (m.is_collected_by_me || (user?.id && Number(m.completed_by_agent_id) === Number(user.id))) && (m.is_paid || m.today_status === 'PAID')
-              );
-              const liveCash = Number(routesData.summary?.todayCash ?? myCollectedMembers
-                .filter((m) => m.payment_method === 'CASH')
-                .reduce((s, m) => s + Number(m.collected_amount || 0), 0));
-              const liveUpi = Number(routesData.summary?.todayUpi ?? myCollectedMembers
-                .filter((m) => m.payment_method !== 'CASH')
-                .reduce((s, m) => s + Number(m.collected_amount || 0), 0));
-              const liveTotal = Number(routesData.summary?.todayTotal ?? (liveCash + liveUpi));
-              const liveReceipts = Number(routesData.summary?.totalCollectionsCount ?? myCollectedMembers.length);
-
-              const totalCol = currentDaySubmission ? Number(currentDaySubmission.total_collected || 0) : liveTotal;
-              const cashCol = currentDaySubmission ? Number(currentDaySubmission.cash_collected || 0) : liveCash;
-              const upiCol = currentDaySubmission ? Number(currentDaySubmission.upi_collected || 0) : liveUpi;
-              const recCount = currentDaySubmission ? Number(currentDaySubmission.total_receipts || 0) : liveReceipts;
-              const visitedStops = currentDaySubmission ? Number(currentDaySubmission.total_stops_visited || 0) : completedTasksCount;
-              const pendingStops = currentDaySubmission ? Number(currentDaySubmission.total_stops_pending || 0) : pendingTasksCount;
-
-              const cashPct = totalCol > 0 ? Math.round((cashCol / totalCol) * 100) : 0;
-              const upiPct = totalCol > 0 ? 100 - cashPct : 0;
+          const cashPct = totalCol > 0 ? Math.round((cashCol / totalCol) * 100) : 0;
+          const upiPct = totalCol > 0 ? 100 - cashPct : 0;
 
               return (
                 <div className="space-y-4">
@@ -5252,12 +5369,12 @@ export default function AgentDashboard({ defaultTab = 'tasks' }) {
                     </div>
 
                     <div className="p-3.5 rounded-2xl bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/50">
-                      <div className="text-[10px] font-bold uppercase tracking-wider text-amber-600 dark:text-amber-400">Route Progress</div>
+                      <div className="text-[10px] font-bold uppercase tracking-wider text-amber-600 dark:text-amber-400">Subscribers Collected</div>
                       <div className="text-xl font-black text-amber-700 dark:text-amber-300 mt-1">
-                        {visitedStops} / {visitedStops + pendingStops}
+                        {visitedStops} Paid
                       </div>
                       <div className="text-[11px] text-amber-700 dark:text-amber-400 font-medium mt-0.5">
-                        {pendingStops} stops remaining
+                        {recCount} official receipt{recCount === 1 ? '' : 's'} today
                       </div>
                     </div>
                   </div>
@@ -5267,7 +5384,7 @@ export default function AgentDashboard({ defaultTab = 'tasks' }) {
                     <div className="flex items-center justify-between text-xs font-bold text-slate-700 dark:text-slate-300">
                       <span className="flex items-center gap-1.5">
                         <Sparkles className="w-3.5 h-3.5 text-indigo-500" />
-                        Payment Split & Route Analysis
+                        Payment Split & Collection Analysis
                       </span>
                       <span>Total: ₹{totalCol.toLocaleString('en-IN')}</span>
                     </div>
@@ -5314,14 +5431,26 @@ export default function AgentDashboard({ defaultTab = 'tasks' }) {
 
               {(() => {
                 let breakdownItems = [];
-                if (currentDaySubmission?.chit_breakdown_json) {
+                if (dayPreviewData?.hasAdditionalWork && Array.isArray(dayPreviewData?.chitBreakdown) && dayPreviewData.chitBreakdown.length > 0) {
+                  breakdownItems = dayPreviewData.chitBreakdown;
+                } else if (currentDaySubmission?.chit_breakdown_json) {
                   try {
-                    breakdownItems = typeof currentDaySubmission.chit_breakdown_json === 'string'
+                    const raw = typeof currentDaySubmission.chit_breakdown_json === 'string'
                       ? JSON.parse(currentDaySubmission.chit_breakdown_json)
                       : currentDaySubmission.chit_breakdown_json;
+                    if (Array.isArray(raw)) {
+                      breakdownItems = raw;
+                    } else if (raw && typeof raw === 'object') {
+                      if (Array.isArray(raw.chitBreakdown)) breakdownItems = raw.chitBreakdown;
+                      else if (Array.isArray(raw.items)) breakdownItems = raw.items;
+                      else if (Array.isArray(raw.chits)) breakdownItems = raw.chits;
+                      else breakdownItems = Object.values(raw).filter((v) => v && typeof v === 'object' && (v.group_id || v.groupId));
+                    }
                   } catch (_) {
                     breakdownItems = [];
                   }
+                } else if (Array.isArray(dayPreviewData?.chitBreakdown) && dayPreviewData.chitBreakdown.length > 0) {
+                  breakdownItems = dayPreviewData.chitBreakdown;
                 } else {
                   // Generate preview live from routesData
                   breakdownItems = (routesData.groups || []).map((g) => {
@@ -5388,591 +5517,596 @@ export default function AgentDashboard({ defaultTab = 'tasks' }) {
                       const upiAmt = Number(chit.upi_collected ?? chit.upiCollected ?? 0);
                       const paidList = Array.isArray(chit.paid_roster || chit.paidMembers) ? (chit.paid_roster || chit.paidMembers) : [];
                       const unpaidList = Array.isArray(chit.unpaid_roster || chit.unpaidMembers) ? (chit.unpaid_roster || chit.unpaidMembers) : [];
-                      const hasCollections = totalAmt > 0;
                       return (
                         <div
                           key={chitGid}
                           className="rounded-2xl border border-slate-200 dark:border-slate-700/80 bg-white dark:bg-slate-900 overflow-hidden"
                         >
-                          <div
-                            onClick={() => setExpandedChitSubmitId(isExpanded ? null : chitGid)}
-                            className="p-3.5 flex items-center justify-between cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/60 transition-colors"
+                      <div
+                        onClick={() => setExpandedChitSubmitId(isExpanded ? null : chitGid)}
+                        className="p-3.5 flex items-center justify-between cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/60 transition-colors"
+                      >
+                        <div className="flex items-center gap-3">
+                          <span
+                            className={`text-[11px] font-bold px-2 py-0.5 rounded-lg border ${chit.frequency === 'DAILY'
+                              ? 'bg-amber-100 text-amber-800 border-amber-300 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-700'
+                              : 'bg-blue-100 text-blue-800 border-blue-300 dark:bg-blue-950/60 dark:text-blue-300 dark:border-blue-700'
+                              }`}
                           >
-                            <div className="flex items-center gap-3">
-                              <span
-                                className={`text-[11px] font-bold px-2 py-0.5 rounded-lg border ${chit.frequency === 'DAILY'
-                                  ? 'bg-amber-100 text-amber-800 border-amber-300 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-700'
-                                  : 'bg-blue-100 text-blue-800 border-blue-300 dark:bg-blue-950/60 dark:text-blue-300 dark:border-blue-700'
-                                  }`}
-                              >
-                                {chit.frequency}
-                              </span>
-                              <div>
-                                <div className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                                  <span>{chit.group_name || chit.groupName}</span>
-                                  <span className="text-xs text-slate-400 font-mono">({chit.group_code || chit.groupCode})</span>
-                                </div>
-                                <div className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                                  Installment: ₹{Number(chit.installment_amount || 0).toLocaleString('en-IN')} • Paid: {chit.paid_members_count ?? paidList.length} / {chit.total_members ?? (paidList.length + unpaidList.length)} subscribers
-                                </div>
-                              </div>
+                            {chit.frequency}
+                          </span>
+                          <div>
+                            <div className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                              <span>{chit.group_name || chit.groupName}</span>
+                              <span className="text-xs text-slate-400 font-mono">({chit.group_code || chit.groupCode})</span>
                             </div>
-
-                            <div className="flex items-center gap-4">
-                              <div className="text-right">
-                                <div className="text-sm font-black text-indigo-600 dark:text-indigo-400">
-                                  ₹{totalAmt.toLocaleString('en-IN')}
-                                </div>
-                                <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                                  Cash: ₹{cashAmt.toLocaleString('en-IN')} | UPI: ₹{upiAmt.toLocaleString('en-IN')}
-                                </div>
-                              </div>
-                              <button
-                                type="button"
-                                className="w-7 h-7 rounded-lg flex items-center justify-center bg-slate-100 dark:bg-slate-800 text-slate-500"
-                              >
-                                {isExpanded ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
-                              </button>
+                            <div className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                              Installment: ₹{Number(chit.installment_amount || 0).toLocaleString('en-IN')} • Paid: {chit.paid_members_count ?? paidList.length} / {chit.total_members ?? (paidList.length + unpaidList.length)} subscribers
                             </div>
                           </div>
+                        </div>
 
-                          {/* Expanded Chit Roster: Paid & Unpaid Members */}
-                          {isExpanded && (
-                            <div className="p-4 border-t border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/40 space-y-4">
-                              {/* Paid Members Section */}
-                              <div>
-                                <div className="text-xs font-bold text-emerald-700 dark:text-emerald-400 uppercase tracking-wider mb-2 flex items-center gap-1.5">
-                                  <CheckCircle2 className="w-3.5 h-3.5" />
-                                  <span>Paid Subscribers ({paidList.length})</span>
-                                </div>
-                                {(!paidList || paidList.length === 0) ? (
-                                  <div className="text-xs text-slate-400 italic py-1">No payments collected for this chit today yet.</div>
+                        <div className="flex items-center gap-4">
+                          <div className="text-right">
+                            <div className="text-sm font-black text-indigo-600 dark:text-indigo-400">
+                              ₹{totalAmt.toLocaleString('en-IN')}
+                            </div>
+                            <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                              Cash: ₹{cashAmt.toLocaleString('en-IN')} | UPI: ₹{upiAmt.toLocaleString('en-IN')}
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            className="w-7 h-7 rounded-lg flex items-center justify-center bg-slate-100 dark:bg-slate-800 text-slate-500"
+                          >
+                            {isExpanded ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* Expanded Chit Roster: Paid & Unpaid Members */}
+                      {isExpanded && (
+                        <div className="p-4 border-t border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/40 space-y-4">
+                          {/* Paid Members Section */}
+                          <div>
+                            <div className="text-xs font-bold text-emerald-700 dark:text-emerald-400 uppercase tracking-wider mb-2 flex items-center gap-1.5">
+                              <CheckCircle2 className="w-3.5 h-3.5" />
+                              <span>Paid Subscribers ({paidList.length})</span>
+                            </div>
+                            {(!paidList || paidList.length === 0) ? (
+                              <div className="text-xs text-slate-400 italic py-1">No payments collected for this chit today yet.</div>
+                            ) : (
+                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                {paidList.map((p, idx) => (
+                                  <div
+                                    key={idx}
+                                    className="p-2.5 rounded-xl bg-white dark:bg-slate-900 border border-emerald-200 dark:border-emerald-800/40 flex items-center justify-between text-xs"
+                                  >
+                                    <div>
+                                      <div className="font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
+                                        <span>{p.full_name || p.memberName}</span>
+                                        <span className="text-[10px] text-slate-400 font-mono">T#{p.ticket_number || p.ticketNumber}</span>
+                                      </div>
+                                      <div className="text-[11px] text-slate-500 dark:text-slate-400 flex items-center gap-2 mt-0.5">
+                                        <span className="font-medium text-emerald-600 dark:text-emerald-400">{p.payment_method || p.paymentMethod || 'CASH'}</span>
+                                        {(p.receipt_number || p.receiptNumber) && <span>• Rcpt #{p.receipt_number || p.receiptNumber}</span>}
+                                      </div>
+                                    </div>
+                                    <div className="text-right font-black text-emerald-600 dark:text-emerald-400">
+                                      ₹{Number(p.amount_paid ?? p.amount ?? 0).toLocaleString('en-IN')}
+                                    </div>
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+
+                          {/* Unpaid / Active Cycle Members Section */}
+                          <div>
+                            <div className="text-xs font-bold uppercase tracking-wider mb-2 flex items-center justify-between">
+                              <div className="flex items-center gap-1.5">
+                                {chit.frequency === 'MONTHLY' ? (
+                                  <>
+                                    <Clock className="w-3.5 h-3.5 text-blue-600" />
+                                    <span className="text-blue-700 dark:text-blue-400">
+                                      Monthly Cycle Subscribers & Status ({unpaidList.length})
+                                    </span>
+                                  </>
                                 ) : (
-                                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                                    {paidList.map((p, idx) => (
-                                      <div
-                                        key={idx}
-                                        className="p-2.5 rounded-xl bg-white dark:bg-slate-900 border border-emerald-200 dark:border-emerald-800/40 flex items-center justify-between text-xs"
-                                      >
-                                        <div>
-                                          <div className="font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
-                                            <span>{p.full_name || p.memberName}</span>
-                                            <span className="text-[10px] text-slate-400 font-mono">T#{p.ticket_number || p.ticketNumber}</span>
-                                          </div>
-                                          <div className="text-[11px] text-slate-500 dark:text-slate-400 flex items-center gap-2 mt-0.5">
-                                            <span className="font-medium text-emerald-600 dark:text-emerald-400">{p.payment_method || p.paymentMethod || 'CASH'}</span>
-                                            {(p.receipt_number || p.receiptNumber) && <span>• Rcpt #{p.receipt_number || p.receiptNumber}</span>}
-                                          </div>
+                                  <>
+                                    <AlertCircle className="w-3.5 h-3.5 text-rose-600" />
+                                    <span className="text-rose-700 dark:text-rose-400">
+                                      Unpaid Subscribers Today ({unpaidList.length})
+                                    </span>
+                                  </>
+                                )}
+                              </div>
+                              {chit.frequency === 'MONTHLY' && (
+                                <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 normal-case">
+                                  {chit.statusNotice || 'Collected anytime during monthly cycle'}
+                                </span>
+                              )}
+                            </div>
+                            {(!unpaidList || unpaidList.length === 0) ? (
+                              <div className="text-xs text-emerald-600 dark:text-emerald-400 font-medium py-1">
+                                ✓ All subscribers in this chit scheme have cleared their installments!
+                              </div>
+                            ) : (
+                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                {unpaidList.map((u, idx) => {
+                                  const isMonthlyTimeLeft = chit.frequency === 'MONTHLY' && (u.hasTimeRemaining || u.statusType === 'TIME_REMAINING_NO_WORRY');
+                                  return (
+                                    <div
+                                      key={idx}
+                                      className={`p-2.5 rounded-xl bg-white dark:bg-slate-900 border flex items-center justify-between text-xs ${isMonthlyTimeLeft
+                                        ? 'border-blue-200 dark:border-blue-800/40'
+                                        : 'border-rose-200 dark:border-rose-800/40'
+                                        }`}
+                                    >
+                                      <div>
+                                        <div className="font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
+                                          <span>{u.full_name || u.memberName}</span>
+                                          <span className="text-[10px] text-slate-400 font-mono">T#{u.ticket_number || u.ticketNumber}</span>
                                         </div>
-                                        <div className="text-right font-black text-emerald-600 dark:text-emerald-400">
-                                          ₹{Number(p.amount_paid ?? p.amount ?? 0).toLocaleString('en-IN')}
+                                        <div className="text-[11px] text-slate-500 dark:text-slate-400 flex items-center gap-2 mt-0.5">
+                                          {u.phone && <span>Ph: {u.phone}</span>}
+                                          {u.notes && <span className="italic text-amber-600 dark:text-amber-400">"{u.notes}"</span>}
+                                        </div>
+                                        {isMonthlyTimeLeft && (
+                                          <div className="text-[10px] text-blue-600 dark:text-blue-400 font-medium mt-0.5">
+                                            ⏳ Time remaining this month (Due: {u.cycleDue || chit.cycle_due || 'Anchor Date'}) · No worry
+                                          </div>
+                                        )}
+                                      </div>
+                                      <div className="text-right">
+                                        <div className={`text-xs font-black ${isMonthlyTimeLeft ? 'text-blue-600 dark:text-blue-400' : 'text-rose-600 dark:text-rose-400'}`}>
+                                          ₹{Number(u.pending_amount ?? u.amount ?? 0).toLocaleString('en-IN')}
+                                        </div>
+                                        <div className={`text-[10px] font-semibold uppercase ${isMonthlyTimeLeft ? 'text-blue-500' : 'text-rose-500'}`}>
+                                          {isMonthlyTimeLeft ? 'Within Monthly Cycle' : (u.isDeadlineToday ? 'Deadline Today' : 'Pending Due')}
                                         </div>
                                       </div>
-                                    ))}
-                                  </div>
-                                )}
+                                    </div>
+                                  );
+                                })}
                               </div>
-
-                              {/* Unpaid / Active Cycle Members Section */}
-                              <div>
-                                <div className="text-xs font-bold uppercase tracking-wider mb-2 flex items-center justify-between">
-                                  <div className="flex items-center gap-1.5">
-                                    {chit.frequency === 'MONTHLY' ? (
-                                      <>
-                                        <Clock className="w-3.5 h-3.5 text-blue-600" />
-                                        <span className="text-blue-700 dark:text-blue-400">
-                                          Monthly Cycle Subscribers & Status ({unpaidList.length})
-                                        </span>
-                                      </>
-                                    ) : (
-                                      <>
-                                        <AlertCircle className="w-3.5 h-3.5 text-rose-600" />
-                                        <span className="text-rose-700 dark:text-rose-400">
-                                          Unpaid Subscribers Today ({unpaidList.length})
-                                        </span>
-                                      </>
-                                    )}
-                                  </div>
-                                  {chit.frequency === 'MONTHLY' && (
-                                    <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 normal-case">
-                                      {chit.statusNotice || 'Collected anytime during monthly cycle'}
-                                    </span>
-                                  )}
-                                </div>
-                                {(!unpaidList || unpaidList.length === 0) ? (
-                                  <div className="text-xs text-emerald-600 dark:text-emerald-400 font-medium py-1">
-                                    ✓ All subscribers in this chit scheme have cleared their installments!
-                                  </div>
-                                ) : (
-                                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                                    {unpaidList.map((u, idx) => {
-                                      const isMonthlyTimeLeft = chit.frequency === 'MONTHLY' && (u.hasTimeRemaining || u.statusType === 'TIME_REMAINING_NO_WORRY');
-                                      return (
-                                        <div
-                                          key={idx}
-                                          className={`p-2.5 rounded-xl bg-white dark:bg-slate-900 border flex items-center justify-between text-xs ${isMonthlyTimeLeft
-                                            ? 'border-blue-200 dark:border-blue-800/40'
-                                            : 'border-rose-200 dark:border-rose-800/40'
-                                            }`}
-                                        >
-                                          <div>
-                                            <div className="font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
-                                              <span>{u.full_name || u.memberName}</span>
-                                              <span className="text-[10px] text-slate-400 font-mono">T#{u.ticket_number || u.ticketNumber}</span>
-                                            </div>
-                                            <div className="text-[11px] text-slate-500 dark:text-slate-400 flex items-center gap-2 mt-0.5">
-                                              {u.phone && <span>Ph: {u.phone}</span>}
-                                              {u.notes && <span className="italic text-amber-600 dark:text-amber-400">"{u.notes}"</span>}
-                                            </div>
-                                            {isMonthlyTimeLeft && (
-                                              <div className="text-[10px] text-blue-600 dark:text-blue-400 font-medium mt-0.5">
-                                                ⏳ Time remaining this month (Due: {u.cycleDue || chit.cycle_due || 'Anchor Date'}) · No worry
-                                              </div>
-                                            )}
-                                          </div>
-                                          <div className="text-right">
-                                            <div className={`text-xs font-black ${isMonthlyTimeLeft ? 'text-blue-600 dark:text-blue-400' : 'text-rose-600 dark:text-rose-400'}`}>
-                                              ₹{Number(u.pending_amount ?? u.amount ?? 0).toLocaleString('en-IN')}
-                                            </div>
-                                            <div className={`text-[10px] font-semibold uppercase ${isMonthlyTimeLeft ? 'text-blue-500' : 'text-rose-500'}`}>
-                                              {isMonthlyTimeLeft ? 'Cycle Target' : (u.isDeadlineToday ? 'Deadline Today' : 'Pending Due')}
-                                            </div>
-                                          </div>
-                                        </div>
-                                      );
-                                    })}
-                                  </div>
-                                )}
-                              </div>
-                            </div>
-                          )}
+                            )}
+                          </div>
                         </div>
-                      );
-                    })}
-                  </div>
-                );
-              })()}
-            </div>
-
-            {/* Handover Notes & Cash Denominations */}
-            <form onSubmit={handleSubmitDayWork} className="space-y-4 pt-2 border-t border-slate-100 dark:border-slate-800">
-              <div>
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                  Cash Denominations & Handover Remarks (Optional)
-                </label>
-                <textarea
-                  rows={2}
-                  disabled={currentDaySubmission?.status === 'APPROVED' && !dayPreviewData?.hasAdditionalWork}
-                  value={daySubmitNotes}
-                  onChange={(e) => setDaySubmitNotes(e.target.value)}
-                  placeholder={dayPreviewData?.hasAdditionalWork ? `Shift #${dayPreviewData.shiftNumber || 2} notes (e.g. cash envelope details for newly assigned chit)...` : "e.g., Cash Count: ₹500x12, ₹200x5 = ₹7,000 in physical cash envelope. 2 members promised to clear dues tomorrow."}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 text-xs focus:ring-2 focus:ring-indigo-500 outline-hidden disabled:opacity-60"
-                />
-              </div>
-
-              {daySubmitError && (
-                <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-xs text-rose-700 dark:text-rose-300 flex items-center gap-2">
-                  <AlertCircle className="w-4 h-4 shrink-0" />
-                  <span>{daySubmitError}</span>
-                </div>
-              )}
-
-              {daySubmitSuccess && (
-                <div className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-xs text-emerald-700 dark:text-emerald-300 flex items-center gap-2">
-                  <CheckCircle2 className="w-4 h-4 shrink-0" />
-                  <span>{daySubmitSuccess}</span>
-                </div>
-              )}
-
-              {/* Action Buttons */}
-              <div className="flex items-center justify-end gap-3 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setShowDaySubmitModal(false)}
-                  className="px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-semibold cursor-pointer"
-                >
-                  Close
-                </button>
-                {currentDaySubmission?.status === 'APPROVED' && !dayPreviewData?.hasAdditionalWork ? (
-                  <button
-                    type="button"
-                    disabled
-                    className="px-5 py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-semibold flex items-center gap-2 opacity-80 cursor-not-allowed"
-                  >
-                    <CheckCircle2 className="w-4 h-4" />
-                    <span>✓ Day Work Approved & Closed by Admin</span>
-                  </button>
-                ) : (
-                  <button
-                    type="submit"
-                    disabled={submittingDayWork}
-                    className="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold shadow-md flex items-center gap-2 cursor-pointer transition-colors disabled:opacity-50"
-                  >
-                    {submittingDayWork ? (
-                      <>
-                        <Loader2 className="w-4 h-4 animate-spin" />
-                        <span>Submitting...</span>
-                      </>
-                    ) : (
-                      <>
-                        <Send className="w-4 h-4" />
-                        <span>{dayPreviewData?.hasAdditionalWork ? `Submit Shift #${dayPreviewData.shiftNumber || 2} Day Work` : (currentDaySubmission ? 'Re-Submit / Update Handover' : 'Submit Day Work')}</span>
-                      </>
-                    )}
-                  </button>
-                )}
-              </div>
-            </form>
-          </div>
-        </ModalPortal>
-      )}
-
-      {/* Confirmation Dialog for Agent Logout */}
-      <ConfirmModal
-        isOpen={showLogoutConfirm}
-        onClose={() => setShowLogoutConfirm(false)}
-        onConfirm={logout}
-        title="Confirm Sign Out"
-        message="Are you sure you want to log out from your Collection Agent account? Any unsaved notes will be cleared."
-        confirmLabel="Yes, Sign Out"
-        cancelLabel="Stay Logged In"
-        variant="danger"
-        icon={LogOut}
-        subtext="Tip: All recorded cash collections are already safely stored in the MySQL database."
-      />
-
-      {/* Confirmation Dialog for Cash/Digital Collection */}
-      {(() => {
-        const selectedGrp = routesData.groups.find((g) => String(g.id) === String(collectForm.group_id));
-        const selectedMem = routesData.members.find((m) => String(m.member_id) === String(collectForm.member_id) && String(m.group_id) === String(collectForm.group_id));
-        const fullTargetAmt = Number(selectedGrp?.installment_amount || 0);
-        const currentPaidInCycle = Number(selectedMem?.total_cycle_collected || 0);
-        const enteredAmt = Number(collectForm.amount || 0);
-        const totalPaidAfter = currentPaidInCycle + enteredAmt;
-        const balanceAfter = Math.max(0, fullTargetAmt - totalPaidAfter);
-        const isAdvancePayment = currentPaidInCycle >= fullTargetAmt;
-        const isPartial = !isAdvancePayment && balanceAfter > 0;
-
-        return (
-          <ConfirmModal
-            isOpen={showCollectConfirm}
-            onClose={() => setShowCollectConfirm(false)}
-            onConfirm={executeConfirmedCollection}
-            isLoading={submitting}
-            title={
-              isAdvancePayment
-                ? "Confirm Advance Payment Collection"
-                : isPartial
-                  ? "Confirm Partial Payment Collection"
-                  : "Confirm Payment Collection"
-            }
-            message={`Are you sure you want to record ₹${enteredAmt.toLocaleString('en-IN')} via ${collectForm.payment_method} for ${selectedMem?.full_name || 'the selected subscriber'
-              }?`}
-            confirmLabel="Confirm & Issue Receipt"
-            cancelLabel="Review Details"
-            variant={isAdvancePayment ? "info" : isPartial ? "warning" : "success"}
-            icon={Receipt}
-            subtext={
-              isAdvancePayment
-                ? `Advance Payment Notice: ₹${enteredAmt.toLocaleString('en-IN')} will be safely recorded as advance payment credit for ${selectedMem?.full_name || 'this subscriber'} on date ${formatDate(collectForm.collection_date) || 'today'}.`
-                : isPartial
-                  ? `Partial Payment Notice: ₹${enteredAmt.toLocaleString('en-IN')} will be recorded. The remaining deficit balance of ₹${balanceAfter.toLocaleString('en-IN')} will remain as Pending Due on this subscriber and chit scheme.`
-                  : "This action will issue an official collection receipt and immediately update the member's node to PAID (Green) across the entire system."
-            }
-          />
-        );
-      })()}
-
-      {/* 1. Request Collection Edit Modal (When agent entered wrong amount) */}
-      {requestEditModal.isOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs">
-          <div className="w-full max-w-md rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 shadow-2xl space-y-4 animate-scaleUp">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
-              <div className="flex items-center gap-2">
-                <div className="p-2 rounded-xl bg-amber-100 dark:bg-amber-950 text-amber-700 dark:text-amber-300">
-                  <FilePenLine className="w-5 h-5" />
-                </div>
-                <div>
-                  <h3 className="text-base font-black text-slate-900 dark:text-white font-heading">
-                    Request Amount Correction
-                  </h3>
-                  <p className="text-[11px] text-slate-500">
-                    Submit a correction request for Admin approval
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setRequestEditModal((prev) => ({ ...prev, isOpen: false }))}
-                className="p-1 rounded-lg text-slate-400 hover:text-slate-600 cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            {requestEditModal.success ? (
-              <div className="p-4 rounded-2xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200 text-xs font-bold text-center space-y-2">
-                <CheckCircle2 className="w-8 h-8 mx-auto text-emerald-600" />
-                <p>{requestEditModal.success}</p>
-              </div>
-            ) : (
-              <form onSubmit={handleRequestEditSubmit} className="space-y-4 text-xs">
-                {requestEditModal.error && (
-                  <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/60 border border-rose-200 text-rose-700 text-xs font-semibold">
-                    {requestEditModal.error}
-                  </div>
-                )}
-
-                {/* Subscriber and Scheme Details */}
-                <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-1.5">
-                  <div className="flex justify-between">
-                    <span className="text-slate-500 font-medium">Subscriber:</span>
-                    <span className="font-bold text-slate-900 dark:text-white">
-                      {requestEditModal.member?.full_name} {requestEditModal.member?.ticket_number ? `(#${requestEditModal.member?.ticket_number})` : ''}
-                    </span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-slate-500 font-medium">Scheme:</span>
-                    <span className="font-semibold text-blue-600 dark:text-blue-400">
-                      {requestEditModal.group?.group_name} ({requestEditModal.group?.group_code})
-                    </span>
-                  </div>
-                  <div className="flex justify-between pt-1 border-t border-slate-200 dark:border-slate-700">
-                    <span className="text-rose-600 font-semibold">Currently Recorded:</span>
-                    <span className="font-black text-rose-600">
-                      ₹{Number(requestEditModal.currentAmount).toLocaleString('en-IN')} ({requestEditModal.currentMethod})
-                    </span>
-                  </div>
-                </div>
-
-                {/* Requested Correct Amount Input */}
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 uppercase mb-1 font-heading">
-                    Proposed Collection Amount (₹) *
-                  </label>
-                  <input
-                    type="number"
-                    min="1"
-                    step="any"
-                    required
-                    placeholder="Enter total amount to collect..."
-                    value={requestEditModal.requestedAmount}
-                    onChange={(e) => setRequestEditModal({ ...requestEditModal, requestedAmount: e.target.value })}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white text-sm font-bold focus:outline-none focus:ring-2 focus:ring-amber-500"
-                  />
-                </div>
-
-                {/* Live Advance / Correction Breakdown Box */}
-                {(() => {
-                  const instAmt = Number(requestEditModal.group?.installment_amount || requestEditModal.currentAmount || 0);
-                  const requested = Number(requestEditModal.requestedAmount || 0);
-                  const normalDue = instAmt > 0 ? instAmt : Number(requestEditModal.currentAmount || 0);
-                  const advanceAmount = requested > normalDue ? requested - normalDue : 0;
-                  const isAdvance = advanceAmount > 0;
-
-                  if (requested <= 0) return null;
-
-                  return (
-                    <div className={`p-3 rounded-2xl border text-xs space-y-1.5 ${isAdvance
-                      ? 'bg-teal-50 dark:bg-teal-950/40 border-teal-200 dark:border-teal-800 text-teal-900 dark:text-teal-200'
-                      : 'bg-amber-50 dark:bg-amber-950/40 border-amber-200 dark:border-amber-800 text-amber-900 dark:text-amber-200'
-                      }`}>
-                      <div className="flex justify-between font-bold">
-                        <span>Classification:</span>
-                        <span className="font-extrabold">{isAdvance ? '⚡ ADVANCE / EXCESS COLLECTION' : '✏️ AMOUNT CORRECTION'}</span>
-                      </div>
-                      <div className="flex justify-between">
-                        <span>Normal Installment (Today Due):</span>
-                        <span className="font-mono font-semibold">₹{normalDue.toLocaleString('en-IN')}</span>
-                      </div>
-                      {isAdvance && (
-                        <div className="flex justify-between text-teal-700 dark:text-teal-300 font-bold">
-                          <span>Advance Credit (Future Days):</span>
-                          <span className="font-mono font-black">+₹{advanceAmount.toLocaleString('en-IN')}</span>
-                        </div>
-                      )}
-                      <div className="flex justify-between pt-1 border-t border-slate-200 dark:border-slate-700 font-black">
-                        <span>Total Money to Collect:</span>
-                        <span className="font-mono text-sm">₹{requested.toLocaleString('en-IN')}</span>
-                      </div>
-                      {isAdvance && (
-                        <p className="text-[10px] text-teal-600 dark:text-teal-400 italic mt-1 leading-relaxed">
-                          ✓ Target remains ₹{instAmt.toLocaleString('en-IN')}. The extra ₹{advanceAmount.toLocaleString('en-IN')} is credited to subscriber and automatically adjusts future collection days.
-                        </p>
                       )}
                     </div>
                   );
-                })()}
+                })}
+              </div>
+            );
+          })()}
+        </div>
 
-                {/* Payment Method */}
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 uppercase mb-1 font-heading">
-                    Payment Method
-                  </label>
-                  <select
-                    value={requestEditModal.requestedMethod}
-                    onChange={(e) => setRequestEditModal({ ...requestEditModal, requestedMethod: e.target.value })}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white text-xs font-bold"
-                  >
-                    <option value="CASH">CASH</option>
-                    <option value="UPI">UPI / Digital</option>
-                    <option value="BANK_TRANSFER">Bank Transfer</option>
-                    <option value="CHEQUE">Cheque</option>
-                  </select>
-                </div>
+        {/* Handover Notes & Cash Denominations */}
+        <form onSubmit={handleSubmitDayWork} className="space-y-4 pt-2 border-t border-slate-100 dark:border-slate-800">
+          <div>
+            <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+              Cash Denominations & Handover Remarks (Optional)
+            </label>
+            <textarea
+              rows={2}
+              disabled={currentDaySubmission?.status === 'APPROVED' && !dayPreviewData?.hasAdditionalWork}
+              value={daySubmitNotes}
+              onChange={(e) => setDaySubmitNotes(e.target.value)}
+              placeholder={dayPreviewData?.hasAdditionalWork ? `Shift #${dayPreviewData.shiftNumber || 2} notes (e.g. cash envelope details for newly assigned chit)...` : "e.g., Cash Count: ₹500x12, ₹200x5 = ₹7,000 in physical cash envelope. 2 members promised to clear dues tomorrow."}
+              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 text-xs focus:ring-2 focus:ring-indigo-500 outline-hidden disabled:opacity-60"
+            />
+          </div>
 
-                {/* Reason Explanation */}
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 uppercase mb-1 font-heading">
-                    Reason for Correction *
-                  </label>
-                  <textarea
-                    rows={3}
-                    required
-                    placeholder="e.g. Accidental typo: subscriber gave ₹400 but entered ₹500 by mistake..."
-                    value={requestEditModal.reason}
-                    onChange={(e) => setRequestEditModal({ ...requestEditModal, reason: e.target.value })}
-                    className="w-full p-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white text-xs font-medium focus:outline-none focus:ring-2 focus:ring-amber-500"
-                  />
-                </div>
+          {daySubmitError && (
+            <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-xs text-rose-700 dark:text-rose-300 flex items-center gap-2">
+              <AlertCircle className="w-4 h-4 shrink-0" />
+              <span>{daySubmitError}</span>
+            </div>
+          )}
 
-                <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-slate-100 dark:border-slate-800">
-                  <button
-                    type="button"
-                    onClick={() => setRequestEditModal((prev) => ({ ...prev, isOpen: false }))}
-                    className="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-600 hover:bg-slate-100 cursor-pointer"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={requestEditModal.submitting}
-                    className="px-5 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-black shadow-sm flex items-center gap-2 cursor-pointer"
-                  >
-                    {requestEditModal.submitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                    <span>Submit Request to Admin</span>
-                  </button>
+          {daySubmitSuccess && (
+            <div className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-xs text-emerald-700 dark:text-emerald-300 flex items-center gap-2">
+              <CheckCircle2 className="w-4 h-4 shrink-0" />
+              <span>{daySubmitSuccess}</span>
+            </div>
+          )}
+
+          {/* Action Buttons */}
+          <div className="flex items-center justify-end gap-3 pt-2">
+            <button
+              type="button"
+              onClick={() => setShowDaySubmitModal(false)}
+              className="px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-semibold cursor-pointer"
+            >
+              Close
+            </button>
+            {currentDaySubmission?.status === 'APPROVED' && !dayPreviewData?.hasAdditionalWork ? (
+              <button
+                type="button"
+                disabled
+                className="px-5 py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-semibold flex items-center gap-2 opacity-80 cursor-not-allowed"
+              >
+                <CheckCircle2 className="w-4 h-4" />
+                <span>✓ Day Work Approved & Closed by Admin</span>
+              </button>
+            ) : (
+              <button
+                type="submit"
+                disabled={submittingDayWork}
+                className="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold shadow-md flex items-center gap-2 cursor-pointer transition-colors disabled:opacity-50"
+              >
+                {submittingDayWork ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    <span>Submitting...</span>
+                  </>
+                ) : (
+                  <>
+                    <Send className="w-4 h-4" />
+                    <span>{dayPreviewData?.hasAdditionalWork ? `Submit Shift #${dayPreviewData.shiftNumber || 2} Day Work` : (currentDaySubmission ? 'Re-Submit / Update Handover' : 'Submit Day Work')}</span>
+                  </>
+                )}
+              </button>
+            )}
+          </div>
+        </form>
+      </div>
+    </ModalPortal>
+  )
+}
+
+{/* Confirmation Dialog for Agent Logout */ }
+<ConfirmModal
+  isOpen={showLogoutConfirm}
+  onClose={() => setShowLogoutConfirm(false)}
+  onConfirm={logout}
+  title="Confirm Sign Out"
+  message="Are you sure you want to log out from your Collection Agent account? Any unsaved notes will be cleared."
+  confirmLabel="Yes, Sign Out"
+  cancelLabel="Stay Logged In"
+  variant="danger"
+  icon={LogOut}
+  subtext="Tip: All recorded cash collections are already safely stored in the MySQL database."
+/>
+
+{/* Confirmation Dialog for Cash/Digital Collection */ }
+{
+  (() => {
+    const selectedGrp = routesData.groups.find((g) => String(g.id) === String(collectForm.group_id));
+    const selectedMem = routesData.members.find((m) => String(m.member_id) === String(collectForm.member_id) && String(m.group_id) === String(collectForm.group_id));
+    const fullTargetAmt = Number(selectedGrp?.installment_amount || 0);
+    const currentPaidInCycle = Number(selectedMem?.total_cycle_collected || 0);
+    const enteredAmt = Number(collectForm.amount || 0);
+    const totalPaidAfter = currentPaidInCycle + enteredAmt;
+    const balanceAfter = Math.max(0, fullTargetAmt - totalPaidAfter);
+    const isAdvancePayment = currentPaidInCycle >= fullTargetAmt;
+    const isPartial = !isAdvancePayment && balanceAfter > 0;
+
+    return (
+      <ConfirmModal
+        isOpen={showCollectConfirm}
+        onClose={() => setShowCollectConfirm(false)}
+        onConfirm={executeConfirmedCollection}
+        isLoading={submitting}
+        title={
+          isAdvancePayment
+            ? "Confirm Advance Payment Collection"
+            : isPartial
+              ? "Confirm Partial Payment Collection"
+              : "Confirm Payment Collection"
+        }
+        message={`Are you sure you want to record ₹${enteredAmt.toLocaleString('en-IN')} via ${collectForm.payment_method} for ${selectedMem?.full_name || 'the selected subscriber'
+          }?`}
+        confirmLabel="Confirm & Issue Receipt"
+        cancelLabel="Review Details"
+        variant={isAdvancePayment ? "info" : isPartial ? "warning" : "success"}
+        icon={Receipt}
+        subtext={
+          isAdvancePayment
+            ? `Advance Payment Notice: ₹${enteredAmt.toLocaleString('en-IN')} will be safely recorded as advance payment credit for ${selectedMem?.full_name || 'this subscriber'} on date ${formatDate(collectForm.collection_date) || 'today'}.`
+            : isPartial
+              ? `Partial Payment Notice: ₹${enteredAmt.toLocaleString('en-IN')} will be recorded. The remaining deficit balance of ₹${balanceAfter.toLocaleString('en-IN')} will remain as Pending Due on this subscriber and chit scheme.`
+              : "This action will issue an official collection receipt and immediately update the member's node to PAID (Green) across the entire system."
+        }
+      />
+    );
+  })()
+}
+
+{/* 1. Request Collection Edit Modal (When agent entered wrong amount) */ }
+{
+  requestEditModal.isOpen && (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs">
+      <div className="w-full max-w-md rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 shadow-2xl space-y-4 animate-scaleUp">
+        <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
+          <div className="flex items-center gap-2">
+            <div className="p-2 rounded-xl bg-amber-100 dark:bg-amber-950 text-amber-700 dark:text-amber-300">
+              <FilePenLine className="w-5 h-5" />
+            </div>
+            <div>
+              <h3 className="text-base font-black text-slate-900 dark:text-white font-heading">
+                Request Amount Correction
+              </h3>
+              <p className="text-[11px] text-slate-500">
+                Submit a correction request for Admin approval
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => setRequestEditModal((prev) => ({ ...prev, isOpen: false }))}
+            className="p-1 rounded-lg text-slate-400 hover:text-slate-600 cursor-pointer"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        {requestEditModal.success ? (
+          <div className="p-4 rounded-2xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200 text-xs font-bold text-center space-y-2">
+            <CheckCircle2 className="w-8 h-8 mx-auto text-emerald-600" />
+            <p>{requestEditModal.success}</p>
+          </div>
+        ) : (
+          <form onSubmit={handleRequestEditSubmit} className="space-y-4 text-xs">
+            {requestEditModal.error && (
+              <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/60 border border-rose-200 text-rose-700 text-xs font-semibold">
+                {requestEditModal.error}
+              </div>
+            )}
+
+            {/* Subscriber and Scheme Details */}
+            <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-1.5">
+              <div className="flex justify-between">
+                <span className="text-slate-500 font-medium">Subscriber:</span>
+                <span className="font-bold text-slate-900 dark:text-white">
+                  {requestEditModal.member?.full_name} {requestEditModal.member?.ticket_number ? `(#${requestEditModal.member?.ticket_number})` : ''}
+                </span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-slate-500 font-medium">Scheme:</span>
+                <span className="font-semibold text-blue-600 dark:text-blue-400">
+                  {requestEditModal.group?.group_name} ({requestEditModal.group?.group_code})
+                </span>
+              </div>
+              <div className="flex justify-between pt-1 border-t border-slate-200 dark:border-slate-700">
+                <span className="text-rose-600 font-semibold">Currently Recorded:</span>
+                <span className="font-black text-rose-600">
+                  ₹{Number(requestEditModal.currentAmount).toLocaleString('en-IN')} ({requestEditModal.currentMethod})
+                </span>
+              </div>
+            </div>
+
+            {/* Requested Correct Amount Input */}
+            <div>
+              <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 uppercase mb-1 font-heading">
+                Proposed Collection Amount (₹) *
+              </label>
+              <input
+                type="number"
+                min="1"
+                step="any"
+                required
+                placeholder="Enter total amount to collect..."
+                value={requestEditModal.requestedAmount}
+                onChange={(e) => setRequestEditModal({ ...requestEditModal, requestedAmount: e.target.value })}
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white text-sm font-bold focus:outline-none focus:ring-2 focus:ring-amber-500"
+              />
+            </div>
+
+            {/* Live Advance / Correction Breakdown Box */}
+            {(() => {
+              const instAmt = Number(requestEditModal.group?.installment_amount || requestEditModal.currentAmount || 0);
+              const requested = Number(requestEditModal.requestedAmount || 0);
+              const normalDue = instAmt > 0 ? instAmt : Number(requestEditModal.currentAmount || 0);
+              const advanceAmount = requested > normalDue ? requested - normalDue : 0;
+              const isAdvance = advanceAmount > 0;
+
+              if (requested <= 0) return null;
+
+              return (
+                <div className={`p-3 rounded-2xl border text-xs space-y-1.5 ${isAdvance
+                  ? 'bg-teal-50 dark:bg-teal-950/40 border-teal-200 dark:border-teal-800 text-teal-900 dark:text-teal-200'
+                  : 'bg-amber-50 dark:bg-amber-950/40 border-amber-200 dark:border-amber-800 text-amber-900 dark:text-amber-200'
+                  }`}>
+                  <div className="flex justify-between font-bold">
+                    <span>Classification:</span>
+                    <span className="font-extrabold">{isAdvance ? '⚡ ADVANCE / EXCESS COLLECTION' : '✏️ AMOUNT CORRECTION'}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span>Normal Installment (Today Due):</span>
+                    <span className="font-mono font-semibold">₹{normalDue.toLocaleString('en-IN')}</span>
+                  </div>
+                  {isAdvance && (
+                    <div className="flex justify-between text-teal-700 dark:text-teal-300 font-bold">
+                      <span>Advance Credit (Future Days):</span>
+                      <span className="font-mono font-black">+₹{advanceAmount.toLocaleString('en-IN')}</span>
+                    </div>
+                  )}
+                  <div className="flex justify-between pt-1 border-t border-slate-200 dark:border-slate-700 font-black">
+                    <span>Total Money to Collect:</span>
+                    <span className="font-mono text-sm">₹{requested.toLocaleString('en-IN')}</span>
+                  </div>
+                  {isAdvance && (
+                    <p className="text-[10px] text-teal-600 dark:text-teal-400 italic mt-1 leading-relaxed">
+                      ✓ Standard installment is ₹{instAmt.toLocaleString('en-IN')}. The extra ₹{advanceAmount.toLocaleString('en-IN')} is credited to subscriber and automatically adjusts future collection days.
+                    </p>
+                  )}
                 </div>
-              </form>
+              );
+            })()}
+
+            {/* Payment Method */}
+            <div>
+              <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 uppercase mb-1 font-heading">
+                Payment Method
+              </label>
+              <select
+                value={requestEditModal.requestedMethod}
+                onChange={(e) => setRequestEditModal({ ...requestEditModal, requestedMethod: e.target.value })}
+                className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white text-xs font-bold"
+              >
+                <option value="CASH">CASH</option>
+                <option value="UPI">UPI / Digital</option>
+                <option value="BANK_TRANSFER">Bank Transfer</option>
+                <option value="CHEQUE">Cheque</option>
+              </select>
+            </div>
+
+            {/* Reason Explanation */}
+            <div>
+              <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 uppercase mb-1 font-heading">
+                Reason for Correction *
+              </label>
+              <textarea
+                rows={3}
+                required
+                placeholder="e.g. Accidental typo: subscriber gave ₹400 but entered ₹500 by mistake..."
+                value={requestEditModal.reason}
+                onChange={(e) => setRequestEditModal({ ...requestEditModal, reason: e.target.value })}
+                className="w-full p-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white text-xs font-medium focus:outline-none focus:ring-2 focus:ring-amber-500"
+              />
+            </div>
+
+            <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-slate-100 dark:border-slate-800">
+              <button
+                type="button"
+                onClick={() => setRequestEditModal((prev) => ({ ...prev, isOpen: false }))}
+                className="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-600 hover:bg-slate-100 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={requestEditModal.submitting}
+                className="px-5 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-black shadow-sm flex items-center gap-2 cursor-pointer"
+              >
+                {requestEditModal.submitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                <span>Submit Request to Admin</span>
+              </button>
+            </div>
+          </form>
             )}
           </div>
         </div>
       )}
 
       {/* 2. Apply Collection Edit Modal (When Admin approved and Agent can edit ONLY this payment) */}
-      {applyEditModal.isOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs">
-          <div className="w-full max-w-md rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 shadow-2xl space-y-4 animate-scaleUp">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
-              <div className="flex items-center gap-2">
-                <div className="p-2 rounded-xl bg-blue-100 dark:bg-blue-950 text-blue-700 dark:text-blue-300">
-                  <Edit3 className="w-5 h-5" />
-                </div>
-                <div>
-                  <h3 className="text-base font-black text-slate-900 dark:text-white font-heading">
-                    Edit Collection (Approved)
-                  </h3>
-                  <p className="text-[11px] text-emerald-600 dark:text-emerald-400 font-semibold">
-                    Admin approved edit access for this payment
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setApplyEditModal((prev) => ({ ...prev, isOpen: false }))}
-                className="p-1 rounded-lg text-slate-400 hover:text-slate-600 cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
+{
+  applyEditModal.isOpen && (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs">
+      <div className="w-full max-w-md rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 shadow-2xl space-y-4 animate-scaleUp">
+        <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
+          <div className="flex items-center gap-2">
+            <div className="p-2 rounded-xl bg-blue-100 dark:bg-blue-950 text-blue-700 dark:text-blue-300">
+              <Edit3 className="w-5 h-5" />
             </div>
-
-            <form onSubmit={handleApplyEditSubmit} className="space-y-4 text-xs">
-              {applyEditModal.error && (
-                <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/60 border border-rose-200 text-rose-700 text-xs font-semibold">
-                  {applyEditModal.error}
-                </div>
-              )}
-
-              {/* Security Banner: Strictly limited to this payment only */}
-              <div className="p-3 rounded-2xl bg-blue-50/70 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-900/60 text-blue-900 dark:text-blue-200 text-[11px] leading-relaxed">
-                <strong>🔒 Single Payment Edit Lock:</strong> This edit permission is unlocked exclusively for <strong>{applyEditModal.member?.full_name} (#{applyEditModal.member?.ticket_number})</strong>. Once saved, this payment will lock again automatically.
-              </div>
-
-              {applyEditModal.adminNotes && (
-                <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 text-xs">
-                  <span className="font-bold text-slate-500">Admin Remark: </span>
-                  <span className="text-slate-700 dark:text-slate-300">{applyEditModal.adminNotes}</span>
-                </div>
-              )}
-
-              {/* Corrected Amount Input */}
-              <div>
-                <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 uppercase mb-1 font-heading">
-                  Correct Amount (₹) *
-                </label>
-                <input
-                  type="number"
-                  min="1"
-                  step="any"
-                  required
-                  value={applyEditModal.amount}
-                  onChange={(e) => setApplyEditModal({ ...applyEditModal, amount: e.target.value })}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white text-base font-black focus:outline-none focus:ring-2 focus:ring-blue-500"
-                />
-              </div>
-
-              {/* Payment Method */}
-              <div>
-                <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 uppercase mb-1 font-heading">
-                  Payment Method
-                </label>
-                <select
-                  value={applyEditModal.paymentMethod}
-                  onChange={(e) => setApplyEditModal({ ...applyEditModal, paymentMethod: e.target.value })}
-                  className="w-full px-3 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white text-xs font-bold"
-                >
-                  <option value="CASH">CASH</option>
-                  <option value="UPI">UPI / Digital</option>
-                  <option value="BANK_TRANSFER">Bank Transfer</option>
-                  <option value="CHEQUE">Cheque</option>
-                </select>
-              </div>
-
-              {/* Optional Notes */}
-              <div>
-                <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 uppercase mb-1 font-heading">
-                  Correction Note (Optional)
-                </label>
-                <input
-                  type="text"
-                  placeholder="e.g. Corrected cash count confirmed with subscriber"
-                  value={applyEditModal.notes}
-                  onChange={(e) => setApplyEditModal({ ...applyEditModal, notes: e.target.value })}
-                  className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500"
-                />
-              </div>
-
-              <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-slate-100 dark:border-slate-800">
-                <button
-                  type="button"
-                  onClick={() => setApplyEditModal((prev) => ({ ...prev, isOpen: false }))}
-                  className="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-600 hover:bg-slate-100 cursor-pointer"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={applyEditModal.submitting}
-                  className="px-5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-black shadow-sm flex items-center gap-2 cursor-pointer"
-                >
-                  {applyEditModal.submitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                  <span>Save & Lock Correction</span>
-                </button>
-              </div>
-            </form>
+            <div>
+              <h3 className="text-base font-black text-slate-900 dark:text-white font-heading">
+                Edit Collection (Approved)
+              </h3>
+              <p className="text-[11px] text-emerald-600 dark:text-emerald-400 font-semibold">
+                Admin approved edit access for this payment
+              </p>
+            </div>
           </div>
+          <button
+            type="button"
+            onClick={() => setApplyEditModal((prev) => ({ ...prev, isOpen: false }))}
+            className="p-1 rounded-lg text-slate-400 hover:text-slate-600 cursor-pointer"
+          >
+            <X className="w-5 h-5" />
+          </button>
         </div>
-      )}
+
+        <form onSubmit={handleApplyEditSubmit} className="space-y-4 text-xs">
+          {applyEditModal.error && (
+            <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/60 border border-rose-200 text-rose-700 text-xs font-semibold">
+              {applyEditModal.error}
+            </div>
+          )}
+
+          {/* Security Banner: Strictly limited to this payment only */}
+          <div className="p-3 rounded-2xl bg-blue-50/70 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-900/60 text-blue-900 dark:text-blue-200 text-[11px] leading-relaxed">
+            <strong>🔒 Single Payment Edit Lock:</strong> This edit permission is unlocked exclusively for <strong>{applyEditModal.member?.full_name} (#{applyEditModal.member?.ticket_number})</strong>. Once saved, this payment will lock again automatically.
+          </div>
+
+          {applyEditModal.adminNotes && (
+            <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 text-xs">
+              <span className="font-bold text-slate-500">Admin Remark: </span>
+              <span className="text-slate-700 dark:text-slate-300">{applyEditModal.adminNotes}</span>
+            </div>
+          )}
+
+          {/* Corrected Amount Input */}
+          <div>
+            <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 uppercase mb-1 font-heading">
+              Correct Amount (₹) *
+            </label>
+            <input
+              type="number"
+              min="1"
+              step="any"
+              required
+              value={applyEditModal.amount}
+              onChange={(e) => setApplyEditModal({ ...applyEditModal, amount: e.target.value })}
+              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white text-base font-black focus:outline-none focus:ring-2 focus:ring-blue-500"
+            />
+          </div>
+
+          {/* Payment Method */}
+          <div>
+            <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 uppercase mb-1 font-heading">
+              Payment Method
+            </label>
+            <select
+              value={applyEditModal.paymentMethod}
+              onChange={(e) => setApplyEditModal({ ...applyEditModal, paymentMethod: e.target.value })}
+              className="w-full px-3 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white text-xs font-bold"
+            >
+              <option value="CASH">CASH</option>
+              <option value="UPI">UPI / Digital</option>
+              <option value="BANK_TRANSFER">Bank Transfer</option>
+              <option value="CHEQUE">Cheque</option>
+            </select>
+          </div>
+
+          {/* Optional Notes */}
+          <div>
+            <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 uppercase mb-1 font-heading">
+              Correction Note (Optional)
+            </label>
+            <input
+              type="text"
+              placeholder="e.g. Corrected cash count confirmed with subscriber"
+              value={applyEditModal.notes}
+              onChange={(e) => setApplyEditModal({ ...applyEditModal, notes: e.target.value })}
+              className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500"
+            />
+          </div>
+
+          <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-slate-100 dark:border-slate-800">
+            <button
+              type="button"
+              onClick={() => setApplyEditModal((prev) => ({ ...prev, isOpen: false }))}
+              className="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-600 hover:bg-slate-100 cursor-pointer"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={applyEditModal.submitting}
+              className="px-5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-black shadow-sm flex items-center gap-2 cursor-pointer"
+            >
+              {applyEditModal.submitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+              <span>Save & Lock Correction</span>
+            </button>
+          </div>
+        </form>
+      </div>
     </div>
+  )
+}
+    </div >
   );
 }

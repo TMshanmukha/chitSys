@@ -132,13 +132,31 @@ app.get(['/time', '/api/time', '/server-time', '/api/server-time'], (req, res) =
   });
 });
 
+// Skip non-/api legacy route mounts when a browser directly navigates to SPA HTML routes (e.g. /agent/tasks, /admin/dashboard, /interest/loans)
+const mountLegacyApi = (router) => (req, res, next) => {
+  if (
+    req.method === 'GET' &&
+    !req.headers.authorization &&
+    (req.headers.accept || '').includes('text/html')
+  ) {
+    return next();
+  }
+  return router(req, res, next);
+};
+
 // Mount Routes (support both /api/path and /path in case proxy rewrites differ)
-app.use(['/api/auth', '/auth'], authRoutes);
-app.use(['/api/admin', '/admin'], adminRoutes);
-app.use(['/api/agent', '/agent'], agentRoutes);
-app.use(['/api/notifications', '/notifications'], notificationRoutes);
-app.use(['/api/interest', '/interest'], interestRoutes);
-app.use(['/api/upload', '/upload'], uploadRoutes);
+app.use('/api/auth', authRoutes);
+app.use('/auth', mountLegacyApi(authRoutes));
+app.use('/api/admin', adminRoutes);
+app.use('/admin', mountLegacyApi(adminRoutes));
+app.use('/api/agent', agentRoutes);
+app.use('/agent', mountLegacyApi(agentRoutes));
+app.use('/api/notifications', notificationRoutes);
+app.use('/notifications', mountLegacyApi(notificationRoutes));
+app.use('/api/interest', interestRoutes);
+app.use('/interest', mountLegacyApi(interestRoutes));
+app.use('/api/upload', uploadRoutes);
+app.use('/upload', mountLegacyApi(uploadRoutes));
 
 
 // Serve frontend static assets (Vite production build)

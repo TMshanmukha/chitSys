@@ -459,9 +459,12 @@ export default function AgentDayClosingPage() {
           <p className="text-[11px] text-emerald-700 dark:text-emerald-400 truncate">
             {Math.max(0, effectiveStopsVisited - adminPaidCount)} subscriber{Math.max(0, effectiveStopsVisited - adminPaidCount) === 1 ? '' : 's'} collected today
             {adminPaidCount > 0 && (
-              <span className="ml-1 text-purple-600 dark:text-purple-400 font-bold">
-                (⚡ {adminPaidCount} at Office)
-              </span>
+              <>
+                {' '}
+                <span className="ml-1 text-purple-600 dark:text-purple-400 font-bold">
+                  (⚡ {adminPaidCount} at Office)
+                </span>
+              </>
             )}
           </p>
         </div>

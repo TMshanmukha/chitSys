@@ -3104,7 +3104,11 @@ export default function RouteTrackingPage() {
 
       {/* Admin Day Closing & Cash Counting Approval Modal */}
       {approvalModalSubmission && (
-        <ModalPortal id="admin-day-closing-modal">
+        <ModalPortal
+          id="admin-day-closing-modal"
+          isOpen={Boolean(approvalModalSubmission)}
+          onClose={() => setApprovalModalSubmission(null)}
+        >
           <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl max-w-2xl w-full shadow-2xl p-6 sm:p-8 space-y-6 my-auto max-h-[92vh] overflow-y-auto">
             {/* Modal Header */}
             <div className="flex items-start justify-between border-b border-slate-100 dark:border-slate-800 pb-4">
