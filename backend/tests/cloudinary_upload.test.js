@@ -5,8 +5,10 @@ import app from '../src/server.js';
 import { pool } from '../src/config/db.js';
 import { env } from '../src/config/env.js';
 import {
+  CLOUDINARY_FOLDERS,
   detectImageMimeFromMagicBytes,
   isCloudinaryConfigured,
+  resolveCloudinaryFolder,
 } from '../src/services/cloudinaryService.js';
 import { normalizeGender, sanitizePhotoUrl } from '../src/utils/profileUtils.js';
 import { uploadPhoto } from '../src/controllers/uploadController.js';
@@ -90,6 +92,16 @@ test('sanitizePhotoUrl allows explicit empty clear, HTTPS CDN URLs, small data U
 
   const oversized = `data:image/jpeg;base64,${'A'.repeat(950000)}`;
   assert.throws(() => sanitizePhotoUrl(oversized), (err) => err.statusCode === 413);
+});
+
+test('resolveCloudinaryFolder maps business entities and legacy folders cleanly', () => {
+  assert.equal(resolveCloudinaryFolder({ folder: 'chitsys/members' }), CLOUDINARY_FOLDERS.CHITFUND_MEMBERS);
+  assert.equal(resolveCloudinaryFolder({ folder: 'chitsys/customers' }), CLOUDINARY_FOLDERS.FINLEND_CUSTOMERS);
+  assert.equal(resolveCloudinaryFolder({ folder: 'chitsys/agents' }), CLOUDINARY_FOLDERS.CHITFUND_AGENTS);
+  assert.equal(resolveCloudinaryFolder({ folder: 'chitsys/staff' }), CLOUDINARY_FOLDERS.FINLEND_STAFF);
+  assert.equal(resolveCloudinaryFolder({ business: 'chitfund', category: 'member' }), CLOUDINARY_FOLDERS.CHITFUND_MEMBERS);
+  assert.equal(resolveCloudinaryFolder({ business: 'finlend', category: 'customer' }), CLOUDINARY_FOLDERS.FINLEND_CUSTOMERS);
+  assert.equal(resolveCloudinaryFolder({ folder: '../../etc/passwd' }), CLOUDINARY_FOLDERS.SHARED_AVATARS);
 });
 
 test('uploadPhoto returns 400 when missing file and 503 when Cloudinary env vars are unconfigured', async () => {

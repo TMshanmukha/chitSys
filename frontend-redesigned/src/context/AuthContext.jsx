@@ -1,0 +1,111 @@
+import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import api from '../api/client';
+import { getFriendlyErrorMessage } from '../utils/friendlyError';
+
+const AuthContext = createContext(null);
+
+export function AuthProvider({ children }) {
+  const [user, setUser] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [authError, setAuthError] = useState(null);
+
+  // Check existing session via HttpOnly cookie
+  const checkAuth = useCallback(async () => {
+    try {
+      setLoading(true);
+      setAuthError(null);
+      const res = await api.get('/auth/me');
+      if (res.data?.success && res.data?.user) {
+        setUser(res.data.user);
+      } else {
+        setUser(null);
+      }
+    } catch (err) {
+      setUser(null);
+      // Not logged in or expired session is normal on initial load
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    checkAuth();
+
+    const handleUnauthorized = () => {
+      setUser(null);
+      setAuthError('Your session has expired. Please sign in again.');
+    };
+
+    window.addEventListener('auth:unauthorized', handleUnauthorized);
+    return () => {
+      window.removeEventListener('auth:unauthorized', handleUnauthorized);
+    };
+  }, [checkAuth]);
+
+  // Login action
+  const login = async ({ role, username, password, business }) => {
+    try {
+      setAuthError(null);
+      const payloadUsername = role === 'ADMIN' ? (username?.trim() || 'admin') : username?.trim();
+      const res = await api.post('/auth/login', { role, username: payloadUsername, password, business });
+      if (res.data?.success && res.data?.user) {
+        if (res.data.token) {
+          try {
+            localStorage.setItem('chit_token', res.data.token);
+          } catch (e) {
+            // Ignore storage errors
+          }
+        }
+        setUser(res.data.user);
+        return { success: true, user: res.data.user };
+      }
+      throw new Error(res.data?.message || 'Authentication failed.');
+    } catch (err) {
+      const message = getFriendlyErrorMessage(err, 'Invalid username or password. Please verify your credentials and try again.');
+      setAuthError(message);
+      throw new Error(message);
+    }
+  };
+
+  // Logout action
+  const logout = async () => {
+    try {
+      await api.post('/auth/logout');
+    } catch (_) {
+      // Ignore network or expired session error during logout
+    } finally {
+      try {
+        localStorage.removeItem('chit_token');
+      } catch (e) {
+        // Ignore storage errors
+      }
+      setUser(null);
+      setAuthError(null);
+    }
+  };
+
+  const value = {
+    user,
+    loading,
+    authError,
+    setAuthError,
+    login,
+    logout,
+    checkAuth,
+    isAuthenticated: !!user,
+    isAdmin: user?.role === 'SUPER_ADMIN' || user?.role === 'ADMIN',
+    isAgent: user?.role === 'COLLECTION_AGENT',
+  };
+
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+}
+
+export function useAuth() {
+  const context = useContext(AuthContext);
+  if (!context) {
+    throw new Error('useAuth must be used within an AuthProvider');
+  }
+  return context;
+}
+
+export default AuthContext;

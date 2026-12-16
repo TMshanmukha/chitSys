@@ -1,6 +1,7 @@
 import { logger } from '../utils/logger.js';
 import {
   isCloudinaryConfigured,
+  resolveCloudinaryFolder,
   uploadImageBuffer,
 } from '../services/cloudinaryService.js';
 
@@ -55,11 +56,11 @@ export async function uploadPhoto(req, res) {
       });
     }
 
-    const folderInput = req.body?.folder;
-    const safeFolder =
-      typeof folderInput === 'string' && /^[a-zA-Z0-9/_-]{2,64}$/.test(folderInput.trim())
-        ? folderInput.trim()
-        : undefined;
+    const safeFolder = resolveCloudinaryFolder({
+      folder: req.body?.folder,
+      business: req.body?.business,
+      category: req.body?.category,
+    });
 
     const uploaded = await uploadImageBuffer(buffer, { folder: safeFolder });
 

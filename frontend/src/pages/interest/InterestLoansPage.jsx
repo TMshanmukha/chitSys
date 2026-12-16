@@ -84,7 +84,7 @@ export default function InterestLoansPage() {
       if (agentRes.data?.success) {
         setAgentsList(agentRes.data.data.filter((u) => u.role === 'COLLECTION_AGENT'));
       }
-    } catch (_) {}
+    } catch (_) { }
   };
 
   useEffect(() => {
@@ -258,11 +258,10 @@ export default function InterestLoansPage() {
               key={st}
               type="button"
               onClick={() => setStatusFilter(st)}
-              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer font-heading ${
-                statusFilter === st
-                  ? 'bg-white dark:bg-slate-800 text-indigo-600 dark:text-indigo-400 shadow-xs'
-                  : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'
-              }`}
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer font-heading ${statusFilter === st
+                ? 'bg-white dark:bg-slate-800 text-indigo-600 dark:text-indigo-400 shadow-xs'
+                : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'
+                }`}
             >
               {st}
             </button>
@@ -329,13 +328,12 @@ export default function InterestLoansPage() {
                     </td>
                     <td className="py-3.5 px-4">
                       <span
-                        className={`px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider border ${
-                          l.loan_status === 'ACTIVE'
-                            ? 'bg-emerald-50 dark:bg-emerald-950/80 text-emerald-600 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800'
-                            : l.loan_status === 'OVERDUE'
+                        className={`px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider border ${l.loan_status === 'ACTIVE'
+                          ? 'bg-emerald-50 dark:bg-emerald-950/80 text-emerald-600 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800'
+                          : l.loan_status === 'OVERDUE'
                             ? 'bg-rose-50 dark:bg-rose-950/80 text-rose-600 dark:text-rose-300 border-rose-200 dark:border-rose-800 animate-pulse'
                             : 'bg-slate-100 dark:bg-slate-800 text-slate-500 border-slate-200 dark:border-slate-700'
-                        }`}
+                          }`}
                       >
                         {l.loan_status}
                       </span>
@@ -615,13 +613,12 @@ export default function InterestLoansPage() {
                             </td>
                             <td className="py-2 px-3">
                               <span
-                                className={`px-2 py-0.5 rounded-full text-[9px] font-bold uppercase ${
-                                  s.status === 'PAID'
-                                    ? 'bg-emerald-50 dark:bg-emerald-950/80 text-emerald-600'
-                                    : s.status === 'PARTIAL'
+                                className={`px-2 py-0.5 rounded-full text-[9px] font-bold uppercase ${s.status === 'PAID'
+                                  ? 'bg-emerald-50 dark:bg-emerald-950/80 text-emerald-600'
+                                  : s.status === 'PARTIAL'
                                     ? 'bg-amber-50 dark:bg-amber-950/80 text-amber-600'
                                     : 'bg-slate-100 dark:bg-slate-800 text-slate-500'
-                                }`}
+                                  }`}
                               >
                                 {s.status}
                               </span>

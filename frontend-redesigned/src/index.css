@@ -1,0 +1,608 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Inter", system-ui, sans-serif;
+  --font-heading: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Inter", system-ui, sans-serif;
+}
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* ==========================================================================
+   CHIT MANAGER REDESIGNED SYSTEM: Calm Apple-Inspired Porcelain Light UI
+   Zero animations · Zero decorative background themes · Same exact workflows
+   ========================================================================== */
+:root {
+  color-scheme: light;
+  --cm-blue: #2463c7;
+  --cm-blue-dark: #1d54af;
+  --cm-blue-soft: #edf3ff;
+  --cm-ink: #172033;
+  --cm-muted: #748096;
+  --cm-line: #e6eaf0;
+  --cm-bg: #f5f6f8;
+  --cm-surface: #ffffff;
+  --cm-green: #16845b;
+  --cm-green-soft: #effaf5;
+  --cm-red: #c34848;
+  --cm-red-soft: #fff0f0;
+  --cm-amber: #775b18;
+  --cm-amber-soft: #fff8e8;
+  --cm-amber-line: #f4e2b4;
+}
+
+@layer base {
+  html {
+    background-color: var(--cm-bg);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+    scroll-behavior: auto;
+  }
+
+  body {
+    margin: 0;
+    background-color: var(--cm-bg);
+    color: var(--cm-ink);
+    font-family: var(--font-sans);
+    font-size: 14px;
+    line-height: 1.5;
+    min-height: 100vh;
+    padding-top: env(safe-area-inset-top, 0px);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+    padding-left: env(safe-area-inset-left, 0px);
+    padding-right: env(safe-area-inset-right, 0px);
+  }
+
+  h1, h2, h3 {
+    font-family: var(--font-heading);
+    font-weight: 700;
+    letter-spacing: -0.025em;
+    color: #18243a;
+    line-height: 1.25;
+  }
+
+  h4, h5, h6, .font-heading {
+    font-family: var(--font-heading);
+    letter-spacing: -0.015em;
+  }
+
+  button, [role="button"] {
+    font-family: inherit;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  button:focus-visible,
+  [role="button"]:focus-visible {
+    outline: none;
+    box-shadow: 0 0 0 2px rgba(36, 99, 199, 0.22);
+  }
+
+  input:not([type="checkbox"]):not([type="radio"]),
+  select,
+  textarea {
+    font-family: inherit;
+    border-color: #dfe4ec;
+    background-color: #ffffff;
+    color: var(--cm-ink);
+    border-radius: 10px;
+  }
+
+  input:not([type="checkbox"]):not([type="radio"]):focus,
+  select:focus,
+  textarea:focus {
+    outline: none !important;
+    border-color: #79a5e9 !important;
+    box-shadow: 0 0 0 3px rgba(48, 111, 210, 0.12) !important;
+  }
+
+  select option {
+    background-color: #ffffff;
+    color: #172033;
+  }
+
+  #root {
+    width: 100%;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    background-color: var(--cm-bg);
+  }
+}
+
+/* Remove number spinners unconditionally */
+input::-webkit-outer-spin-button,
+input::-webkit-inner-spin-button,
+input[type="number"]::-webkit-outer-spin-button,
+input[type="number"]::-webkit-inner-spin-button {
+  -webkit-appearance: none !important;
+  appearance: none !important;
+  margin: 0 !important;
+  display: none !important;
+}
+input[type="number"] {
+  -moz-appearance: textfield !important;
+  appearance: textfield !important;
+}
+
+/* Subtle static scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: #d2d8e2;
+  border-radius: 4px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #b5bfce;
+}
+
+/* ==========================================================================
+   SEMANTIC DESIGN SYSTEM CLASSES (MATCHING REFERENCE HTML)
+   ========================================================================== */
+.cm-shell {
+  display: flex;
+  min-height: 100vh;
+  background-color: var(--cm-bg);
+  color: var(--cm-ink);
+}
+
+.cm-side {
+  width: 258px;
+  background: #ffffff;
+  border-right: 1px solid #e8ebf0;
+  box-shadow: 4px 0 20px rgba(24, 39, 65, 0.025);
+  padding: 22px 14px;
+  position: fixed;
+  inset: 0 auto 0 0;
+  display: flex;
+  flex-direction: column;
+  z-index: 40;
+  overflow-y: auto;
+}
+
+.cm-brand {
+  font-size: 18px;
+  font-weight: 800;
+  letter-spacing: -0.45px;
+  color: #18243a;
+  padding: 4px 10px 18px;
+}
+
+.cm-brand span {
+  color: var(--cm-blue);
+}
+
+.cm-navlabel {
+  color: #9aa3b2;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 1.25px;
+  text-transform: uppercase;
+  padding: 14px 10px 6px;
+}
+
+.cm-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.cm-nav-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-height: 42px;
+  padding: 9px 12px;
+  border-radius: 12px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #5d687b;
+  font-size: 13px;
+  font-weight: 600;
+  text-align: left;
+  text-decoration: none;
+}
+
+.cm-nav-item:hover {
+  background: #f3f6fb;
+  color: #244f9e;
+}
+
+.cm-nav-item.active {
+  background: #edf3ff;
+  color: #2159b3;
+  box-shadow: inset 3px 0 #3475d4;
+  font-weight: 700;
+}
+
+.cm-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  background-color: var(--cm-bg);
+}
+
+@media (min-width: 1024px) {
+  .cm-main {
+    margin-left: 258px;
+    width: calc(100% - 258px);
+  }
+}
+
+.cm-top-wrap {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  background-color: var(--cm-bg);
+  padding: 12px 20px 12px;
+}
+
+.cm-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  margin: 0;
+  padding: 13px 18px;
+  background: #ffffff;
+  border: 1px solid #e6eaf0;
+  border-radius: 16px;
+  box-shadow: 0 2px 10px rgba(24, 39, 65, 0.03);
+}
+
+.cm-top h1 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: -0.45px;
+  color: #18243a;
+}
+
+.cm-top .cm-subtitle {
+  margin-top: 2px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #5d687b;
+}
+
+.cm-content {
+  flex: 1;
+  width: 100%;
+  max-width: 1480px;
+  margin: 0 auto;
+  padding: 4px 20px 40px;
+}
+
+.cm-cards {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+  margin: 16px 0;
+}
+
+@media (max-width: 1024px) {
+  .cm-cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .cm-top-wrap {
+    padding: 8px 12px 10px;
+  }
+  .cm-top {
+    padding: 11px 14px;
+    border-radius: 14px;
+  }
+  .cm-content {
+    padding: 0 12px 90px;
+  }
+  .cm-cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+}
+
+.cm-card,
+.cm-panel {
+  background: #ffffff;
+  border: 1px solid #e8ecf2;
+  border-radius: 17px;
+  box-shadow: 0 3px 12px rgba(24, 39, 65, 0.03);
+}
+
+.cm-card {
+  padding: 18px 20px;
+}
+
+.cm-panel {
+  padding: 20px;
+  margin: 14px 0;
+}
+
+.cm-panelhead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding-bottom: 12px;
+  margin-bottom: 14px;
+  border-bottom: 1px solid #f0f2f5;
+}
+
+.cm-panelhead h3 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  color: #1e2b41;
+}
+
+.cm-metric {
+  font-size: clamp(22px, 2.2vw, 29px);
+  font-weight: 800;
+  letter-spacing: -0.9px;
+  color: #1c2b44;
+  margin-top: 6px;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+}
+
+.cm-balance-highlight {
+  background: #f6f9ff;
+  border: 1px solid #dce7ff;
+}
+
+.cm-carry-highlight {
+  background: #f4fbf7;
+  border: 1px solid #d5eee1;
+}
+
+.cm-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  background: #edf3ff;
+  color: #315fae;
+  border: 1px solid #e1eaf9;
+}
+
+.cm-btn-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border-radius: 10px;
+  padding: 9px 14px;
+  background: #2463c7;
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 600;
+  border: 1px solid #2463c7;
+}
+.cm-btn-primary:hover {
+  background: #1d54af;
+}
+
+.cm-btn-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border-radius: 10px;
+  padding: 9px 14px;
+  background: #f0f3f8;
+  color: #42516a;
+  font-size: 12px;
+  font-weight: 600;
+  border: 1px solid #e4e9f0;
+}
+.cm-btn-secondary:hover {
+  background: #e8edf5;
+}
+
+.cm-btn-danger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border-radius: 10px;
+  padding: 9px 14px;
+  background: #fff0f0;
+  color: #b43f48;
+  font-size: 12px;
+  font-weight: 600;
+  border: 1px solid #f7d6d8;
+}
+.cm-btn-danger:hover {
+  background: #ffe3e4;
+}
+
+.cm-note {
+  background: #fff8e8;
+  border: 1px solid #f4e2b4;
+  color: #775b18;
+  padding: 12px 14px;
+  border-radius: 12px;
+  font-size: 12px;
+}
+
+.cm-tablewrap {
+  width: 100%;
+  overflow-x: auto;
+  border: 1px solid #edf0f5;
+  border-radius: 12px;
+  background: #ffffff;
+}
+
+.cm-tablewrap table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 12.5px;
+}
+
+.cm-tablewrap th {
+  background: #f8f9fb;
+  color: #788397;
+  font-size: 10.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  padding: 11px 13px;
+  border-bottom: 1px solid #e9edf3;
+  text-align: left;
+}
+
+.cm-tablewrap td {
+  padding: 11px 13px;
+  color: #344156;
+  border-bottom: 1px solid #f0f2f6;
+}
+
+.cm-tablewrap tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.cm-tablewrap tbody tr:hover {
+  background: #f7f9fc;
+}
+
+/* Global Clean Light Single-View Table Alignment Across All Pages */
+table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+}
+
+table thead th {
+  background-color: #f8f9fb !important;
+  color: #5b667a !important;
+  font-size: 11px !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.35px !important;
+  text-transform: uppercase;
+  white-space: nowrap;
+  padding: 10px 12px !important;
+  border-bottom: 1px solid #e6eaf0 !important;
+}
+
+table tbody tr {
+  background-color: #ffffff;
+}
+
+table tbody tr:hover {
+  background-color: #f8fbff !important;
+}
+
+table tbody td {
+  color: #18243a;
+  font-size: 12.5px;
+  padding: 10px 12px !important;
+  border-bottom: 1px solid #eef1f6;
+  vertical-align: middle;
+}
+
+table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+table td button,
+table td a,
+table td span.rounded-full,
+table td span.rounded-lg,
+table td span.rounded {
+  white-space: nowrap;
+}
+
+/* ==========================================================================
+   CALM MODAL, FORM ALIGNMENT & ZERO-ANIMATION GUARANTEE
+   ========================================================================== */
+[role="dialog"] > div,
+.modal-content,
+.modal-card {
+  background-color: #ffffff !important;
+  border: 1px solid #e7ebf2 !important;
+  border-radius: 20px !important;
+  box-shadow: 0 22px 65px rgba(22, 37, 62, 0.16) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+/* Disable ALL decorative keyframe animations, pulsing, bouncing, and floating hover lifts */
+*,
+*::before,
+*::after {
+  animation-duration: 0s !important;
+  animation-iteration-count: 1 !important;
+  transition: none !important;
+}
+
+.animate-pulse,
+.animate-bounce,
+.animate-ping,
+.animate-spin,
+.animate-fadeIn,
+.animate-scaleUp,
+.animate-pageSlideIn,
+.animate-confirmScale,
+.animate-successPop,
+.animate-successGlow,
+.animate-floatGently,
+.animate-floatGentlyRev,
+.animate-driftSlow,
+.animate-driftSlowRev,
+.animate-spinSlow,
+.animate-selectPop,
+.menu-hover-lift:hover,
+.card-interactive-elevate:hover {
+  animation: none !important;
+  transform: none !important;
+}
+
+/* Calm surface override for legacy glass utilities without breaking individual button states */
+.glass-panel,
+.glass-box,
+.floating-glass-bar {
+  background: #ffffff !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  border: 1px solid #e8ecf2 !important;
+  box-shadow: 0 2px 10px rgba(24, 39, 65, 0.03) !important;
+}
+
+/* Bold readable metric & label styling */
+label {
+  font-weight: 700;
+  color: #334155;
+}
+
+/* Financial numeric protection */
+.currency-num {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.025em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+  display: inline-block;
+  vertical-align: baseline;
+}
+
+.num-adaptive {
+  font-variant-numeric: tabular-nums;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+}
