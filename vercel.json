@@ -1,6 +1,6 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "buildCommand": "npm --prefix frontend-redesigned install && npm --prefix frontend-redesigned run build",
+  "buildCommand": "PUPPETEER_SKIP_DOWNLOAD=1 npm --prefix frontend-redesigned install && npm --prefix frontend-redesigned run build",
   "outputDirectory": "frontend-redesigned/dist",
   "headers": [
     {
