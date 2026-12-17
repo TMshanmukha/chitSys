@@ -4089,19 +4089,19 @@ export function CollectionsPage() {
             }`}
           >
             <Layers className="w-4 h-4" />
-            <span>Active Chit Schemes & Collections (${chitsSummary.length} Schemes)</span>
+            <span>Active Chits ({chitsSummary.length})</span>
           </button>
           <button
             type="button"
             onClick={() => setActiveSection('ledger')}
             className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 cursor-pointer font-heading ${
               activeSection === 'ledger'
-                ? 'bg-blue-600 text-white shadow-xs'
-                : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
+                ? 'bg-[#2463c7] text-white shadow-xs'
+                : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
             }`}
           >
             <Receipt className="w-4 h-4" />
-            <span>Collections History & Receipts (${collections.length})</span>
+            <span>Receipts ({collections.length})</span>
           </button>
         </div>
       </div>
@@ -4153,24 +4153,24 @@ export function CollectionsPage() {
           {/* Live Collections Island */}
           <div className="p-4 sm:p-5 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="space-y-1">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Today&apos;s Collections Recorded</span>
+              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Today&apos;s Collections</span>
               <div className="flex items-baseline gap-2 flex-wrap">
-                <span className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white font-heading">
+                <span className="text-xl sm:text-2xl font-black text-[#18243a] font-heading">
                   ₹{(Number(tasksSummary.totalCollected || 0) + Number(tasksSummary.totalAdvanceCollected || 0)).toLocaleString('en-IN')}
                 </span>
                 <span className="text-xs text-slate-400 font-medium">
-                  across {tasksSummary.completedCount || 0} subscriber{(tasksSummary.completedCount || 0) === 1 ? '' : 's'}
+                  across {tasksSummary.completedCount || 0} member{(tasksSummary.completedCount || 0) === 1 ? '' : 's'}
                 </span>
                 {Number(tasksSummary.totalAdvanceCollected || 0) > 0 && (
-                  <span className="text-[11px] font-bold text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-950/60 border border-blue-200 dark:border-blue-900/40 px-2 py-0.5 rounded-full">
-                    Incl. ₹{Number(tasksSummary.totalAdvanceCollected).toLocaleString('en-IN')} Advance / Multi-Date
+                  <span className="text-[11px] font-bold text-[#2463c7] bg-[#edf3ff] border border-[#cfe0fb] px-2 py-0.5 rounded-full">
+                    +₹{Number(tasksSummary.totalAdvanceCollected).toLocaleString('en-IN')} Advance
                   </span>
                 )}
               </div>
             </div>
 
             <span className="text-xs font-bold text-[#2463c7] bg-[#edf3ff] border border-[#cfe0fb] px-3 py-1.5 rounded-xl self-start sm:self-center">
-              Flexible Any-Amount / Multi-Date Collection
+              Flexible Collection
             </span>
           </div>
 

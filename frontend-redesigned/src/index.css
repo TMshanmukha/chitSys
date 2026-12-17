@@ -321,7 +321,22 @@ input[type="number"] {
 }
 
 .cm-card {
+  position: relative;
+  overflow: hidden;
   padding: 18px 20px;
+}
+
+.cm-card::after {
+  content: "";
+  position: absolute;
+  width: 86px;
+  height: 86px;
+  border-radius: 50%;
+  right: -42px;
+  top: -42px;
+  background: #eaf1ff;
+  opacity: 0.65;
+  pointer-events: none;
 }
 
 .cm-panel {
@@ -358,13 +373,31 @@ input[type="number"] {
 }
 
 .cm-balance-highlight {
-  background: #f6f9ff;
+  background: linear-gradient(145deg, #ffffff, #f1f5ff);
   border: 1px solid #dce7ff;
 }
 
+.cm-balance-highlight::after {
+  width: 130px;
+  height: 130px;
+  right: -34px;
+  top: -48px;
+  background: rgba(57, 105, 220, 0.06);
+  opacity: 1;
+}
+
 .cm-carry-highlight {
-  background: #f4fbf7;
+  background: linear-gradient(145deg, #ffffff, #eff9f5);
   border: 1px solid #d5eee1;
+}
+
+.cm-carry-highlight::after {
+  width: 130px;
+  height: 130px;
+  right: -34px;
+  top: -48px;
+  background: rgba(22, 134, 91, 0.07);
+  opacity: 1;
 }
 
 .cm-pill {

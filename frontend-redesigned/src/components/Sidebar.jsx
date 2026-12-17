@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { NavLink, Link } from 'react-router-dom';
 import {
   LayoutDashboard,
@@ -19,46 +19,37 @@ import {
   ArrowRight,
   FilePenLine,
   Palmtree,
+  ChevronDown,
+  ChevronUp,
 } from 'lucide-react';
 import FinLendLogo from './FinLendLogo';
 import { useNotifications } from '../context/NotificationContext';
 
-const NAV_GROUPS = [
-  {
-    label: 'OVERVIEW',
-    items: [
-      { name: 'Dashboard', path: '/admin/dashboard', icon: LayoutDashboard },
-      { name: 'Chit Schemes', path: '/admin/chit-groups', icon: Layers },
-      { name: 'Members', path: '/admin/members', icon: Users },
-      { name: 'Agents', path: '/admin/users', icon: UserCheck },
-      { name: 'Collections', path: '/admin/collections', icon: Receipt },
-      { name: 'Auctions', path: '/admin/auctions', icon: Gavel },
-      { name: 'Reports', path: '/admin/reports', icon: FileBarChart },
-    ],
-  },
-  {
-    label: 'OPERATIONS & APPROVALS',
-    items: [
-      { name: 'Live Tracking', path: '/admin/tracking', icon: Compass },
-      { name: 'Day Closings', path: '/admin/day-reviews', icon: ClipboardCheck },
-      { name: 'Leaves', path: '/admin/leaves', icon: CalendarDays },
-      { name: 'Holidays', path: '/admin/holidays', icon: Palmtree },
-      { name: 'Edit Requests', path: '/admin/collection-edits', icon: FilePenLine },
-    ],
-  },
-  {
-    label: 'SYSTEM',
-    items: [
-      { name: 'Admin Profile', path: '/admin/profile', icon: Shield },
-      { name: 'Notifications', path: '/admin/notifications', icon: Bell, badgeKey: 'notifications' },
-      { name: 'Logs & Audit', path: '/admin/audit', icon: History },
-      { name: 'Settings', path: '/admin/settings', icon: Settings },
-    ],
-  },
+const OVERVIEW_ITEMS = [
+  { name: 'Dashboard', path: '/admin/dashboard', icon: LayoutDashboard },
+  { name: 'Chit Groups', path: '/admin/chit-groups', icon: Layers },
+  { name: 'Members', path: '/admin/members', icon: Users },
+  { name: 'Agents', path: '/admin/users', icon: UserCheck },
+  { name: 'Leave approvals', path: '/admin/leaves', icon: CalendarDays },
+  { name: 'Day close approvals', path: '/admin/day-reviews', icon: ClipboardCheck },
+  { name: 'Collections', path: '/admin/collections', icon: Receipt },
+  { name: 'Auctions', path: '/admin/auctions', icon: Gavel },
+  { name: 'Reports', path: '/admin/reports', icon: FileBarChart },
+];
+
+const MORE_ITEMS = [
+  { name: 'Live Tracking', path: '/admin/tracking', icon: Compass },
+  { name: 'Holidays', path: '/admin/holidays', icon: Palmtree },
+  { name: 'Edit Requests', path: '/admin/collection-edits', icon: FilePenLine },
+  { name: 'Admin Profile', path: '/admin/profile', icon: Shield },
+  { name: 'Notifications', path: '/admin/notifications', icon: Bell, badgeKey: 'notifications' },
+  { name: 'Logs & Audit', path: '/admin/audit', icon: History },
+  { name: 'Settings', path: '/admin/settings', icon: Settings },
 ];
 
 export default function Sidebar({ isOpen, onClose }) {
   const { unreadCount } = useNotifications();
+  const [showMore, setShowMore] = useState(false);
 
   return (
     <>
@@ -98,12 +89,51 @@ export default function Sidebar({ isOpen, onClose }) {
 
         {/* Calm Reference Nav Items */}
         <nav className="flex-1 px-3 py-2 overflow-y-auto">
-          {NAV_GROUPS.map((group) => (
-            <div key={group.label} className="mb-1">
-              <div className="cm-navlabel">{group.label}</div>
-              <div className="cm-nav">
-                {group.items.map((item) => {
+          <div className="mb-1">
+            <div className="cm-navlabel">OVERVIEW</div>
+            <div className="cm-nav">
+              {OVERVIEW_ITEMS.map((item) => {
+                const Icon = item.icon;
+                return (
+                  <NavLink
+                    key={item.path}
+                    to={item.path}
+                    onClick={() => {
+                      if (window.innerWidth < 1024) onClose();
+                    }}
+                    className={({ isActive }) => `cm-nav-item ${isActive ? 'active' : ''}`}
+                  >
+                    {({ isActive }) => (
+                      <>
+                        <Icon
+                          className={`w-[18px] h-[18px] shrink-0 ${
+                            isActive ? 'text-[#2463c7]' : 'text-[#657187]'
+                          }`}
+                        />
+                        <span className="truncate flex-1">{item.name}</span>
+                      </>
+                    )}
+                  </NavLink>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="mt-2 pt-2 border-t border-[#f0f2f5]">
+            <button
+              type="button"
+              onClick={() => setShowMore((prev) => !prev)}
+              className="w-full flex items-center justify-between px-2.5 py-2 text-[10px] font-extrabold uppercase tracking-wider text-[#9aa5b6] hover:text-[#2463c7] transition-colors cursor-pointer"
+            >
+              <span>More Tools</span>
+              {showMore ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+            </button>
+
+            {showMore && (
+              <div className="cm-nav mt-1">
+                {MORE_ITEMS.map((item) => {
                   const Icon = item.icon;
+                  const showBadge = item.badgeKey === 'notifications' && unreadCount > 0;
                   return (
                     <NavLink
                       key={item.path}
@@ -111,21 +141,19 @@ export default function Sidebar({ isOpen, onClose }) {
                       onClick={() => {
                         if (window.innerWidth < 1024) onClose();
                       }}
-                      className={({ isActive }) =>
-`cm-nav-item ${isActive ? 'active' : ''}`
-                      }
+                      className={({ isActive }) => `cm-nav-item ${isActive ? 'active' : ''}`}
                     >
                       {({ isActive }) => (
                         <>
                           <Icon
                             className={`w-[18px] h-[18px] shrink-0 ${
-                              isActive ? 'text-[#2159b3]' : 'text-[#748096]'
+                              isActive ? 'text-[#2463c7]' : 'text-[#657187]'
                             }`}
                           />
-                          <span className="truncate">{item.name}</span>
-                          {item.badgeKey === 'notifications' && unreadCount > 0 && (
-                            <span className="ml-auto px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#fff0f0] text-[#b43f48] border border-[#f7d6d8]">
-                              {unreadCount > 99 ? '99+' : unreadCount}
+                          <span className="truncate flex-1">{item.name}</span>
+                          {showBadge && (
+                            <span className="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-[#2463c7] text-white">
+                              {unreadCount}
                             </span>
                           )}
                         </>
@@ -134,8 +162,8 @@ export default function Sidebar({ isOpen, onClose }) {
                   );
                 })}
               </div>
-            </div>
-          ))}
+            )}
+          </div>
         </nav>
 
         {/* Workspace Switcher Footer */}

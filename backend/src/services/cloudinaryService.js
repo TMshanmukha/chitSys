@@ -156,7 +156,7 @@ export async function uploadImageBuffer(buffer, options = {}) {
   const creds = getCloudinaryCredentials();
   if (!creds) {
     const err = new Error(
-      'Cloudinary image storage is not configured on the server. Set CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, and CLOUDINARY_API_SECRET (or CLOUDINARY_URL).'
+      'Photo upload is temporarily unavailable. Please try again later or save without a photo.'
     );
     err.statusCode = 503;
     err.code = 'CLOUDINARY_NOT_CONFIGURED';

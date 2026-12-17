@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { Menu, LogOut } from 'lucide-react';
+import { Menu, LogOut, Plus } from 'lucide-react';
 import FinLendLogo from './FinLendLogo';
 import ConfirmModal from './ConfirmModal';
 import NotificationBell from './NotificationBell';
@@ -28,7 +28,7 @@ export default function Navbar({ onToggleSidebar, pageTitle }) {
             <div className="min-w-0">
               <h1>{pageTitle || 'Dashboard'}</h1>
               <div className="cm-subtitle hidden sm:block">
-                Chit operations &amp; financial ledger
+                Chit operations at a glance
               </div>
             </div>
           </div>
@@ -66,11 +66,19 @@ export default function Navbar({ onToggleSidebar, pageTitle }) {
               id="admin-logout-btn"
               onClick={() => setShowLogoutConfirm(true)}
               aria-label="Log out"
-              className="cm-btn-danger text-xs"
+              className="cm-btn-secondary text-xs"
             >
               <LogOut className="w-3.5 h-3.5" />
               <span className="hidden sm:inline">Log out</span>
             </button>
+
+            <Link
+              to="/admin/collections"
+              className="cm-btn-primary text-xs"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>Add collection</span>
+            </Link>
           </div>
         </header>
       </div>

@@ -82,7 +82,7 @@ export default function InterestAppLayout() {
               <button
                 type="button"
                 onClick={handleLogout}
-                className="cm-btn-danger text-xs"
+                className="cm-btn-secondary text-xs"
                 aria-label="Logout"
               >
                 <LogOut className="w-3.5 h-3.5" />

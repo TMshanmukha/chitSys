@@ -109,10 +109,13 @@ export async function uploadPhotoFile(file, { folder, onProgress } = {}) {
     }
     return { url, dataUrl: compressedDataUrl };
   } catch (err) {
-    const msg =
-      err?.response?.data?.message ||
-      err?.message ||
-      'Image upload failed. Please try again.';
+    const rawMsg = err?.response?.data?.message || err?.message || '';
+    const isInternalConfigMsg =
+      err?.response?.data?.code === 'CLOUDINARY_NOT_CONFIGURED' ||
+      /CLOUDINARY_|cloudinary|endpoint .* does not exist/i.test(rawMsg);
+    const msg = isInternalConfigMsg
+      ? 'Photo upload is temporarily unavailable. You can save details now and add a photo later.'
+      : rawMsg || 'Could not upload photo. Please try again.';
     throw new Error(msg);
   }
 }

@@ -114,7 +114,7 @@ export default function DesktopRail() {
           <span className="cm-pill">Chits</span>
         </Link>
 
-        <div className="p-2.5 rounded-xl bg-white border border-[#e6eaf0] space-y-2">
+        <div className="p-2.5 rounded-xl bg-white border border-[#e6eaf0]">
           <div className="flex items-center gap-2.5">
             <div className="w-8 h-8 rounded-lg bg-[#2463c7] text-white font-bold text-xs flex items-center justify-center shrink-0">
               {user?.full_name ? user.full_name[0].toUpperCase() : 'A'}
@@ -128,16 +128,6 @@ export default function DesktopRail() {
               </div>
             </div>
           </div>
-
-          <button
-            type="button"
-            onClick={handleLogout}
-            className="cm-btn-danger w-full text-xs"
-            title="Sign Out"
-          >
-            <LogOut className="w-3.5 h-3.5" />
-            <span>Log out</span>
-          </button>
         </div>
       </div>
     </aside>

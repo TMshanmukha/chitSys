@@ -47,12 +47,13 @@ export async function uploadPhoto(req, res) {
     }
 
     if (!isCloudinaryConfigured()) {
-      logger.warn('Photo upload rejected because Cloudinary env vars are not configured.');
+      logger.warn(
+        'Photo upload rejected because Cloudinary env vars are not configured. Set CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, and CLOUDINARY_API_SECRET (or CLOUDINARY_URL).'
+      );
       return res.status(503).json({
         success: false,
         code: 'CLOUDINARY_NOT_CONFIGURED',
-        message:
-          'Cloud image storage (Cloudinary) is not configured on the server yet. Set CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, and CLOUDINARY_API_SECRET.',
+        message: 'Photo upload is temporarily unavailable. Please try again later or save without a photo.',
       });
     }
 
@@ -71,12 +72,17 @@ export async function uploadPhoto(req, res) {
       data: uploaded,
     });
   } catch (err) {
-    logger.error('uploadPhoto error:', { message: err.message, code: err.code });
-    const status = err.statusCode || 500;
+    const rawMsg = err?.message || '';
+    const httpCode = err?.http_code || err?.statusCode || 500;
+    logger.error('uploadPhoto error:', { message: rawMsg, code: err?.code, http_code: httpCode });
+    const isProviderAuthError = httpCode === 401 || /invalid signature|api_key|api secret/i.test(rawMsg);
+    const status = isProviderAuthError ? 503 : (err?.statusCode || 500);
     return res.status(status).json({
       success: false,
-      code: err.code,
-      message: err.message || 'Failed to upload image to cloud storage.',
+      code: isProviderAuthError ? 'CLOUDINARY_AUTH_ERROR' : err?.code,
+      message: isProviderAuthError
+        ? 'Photo upload is temporarily unavailable. Please try again later or save without a photo.'
+        : (rawMsg || 'Failed to upload image. Please try again.'),
     });
   }
 }

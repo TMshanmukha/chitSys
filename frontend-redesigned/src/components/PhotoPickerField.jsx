@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
-import { Camera, Image as ImageIcon, Loader2, Trash2 } from 'lucide-react';
+import React, { useState, useRef, useEffect } from 'react';
+import { Camera, Image as ImageIcon, Loader2, Trash2, X } from 'lucide-react';
 import UserAvatar from './UserAvatar';
+import ModalPortal from './ModalPortal';
 import { uploadPhotoFile } from '../utils/imageUtils';
 
 const GENDER_OPTIONS = [
@@ -26,12 +27,23 @@ export default function PhotoPickerField({
 }) {
   const [uploading, setUploading] = useState(false);
   const [localError, setLocalError] = useState('');
+  const [cameraOpen, setCameraOpen] = useState(false);
+  const [cameraError, setCameraError] = useState('');
+  const videoRef = useRef(null);
+  const streamRef = useRef(null);
+  const fallbackCameraInputRef = useRef(null);
 
-  const handleFileSelected = async (e) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
+  const stopCameraStream = () => {
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach((t) => t.stop());
+      streamRef.current = null;
+    }
+  };
+
+  useEffect(() => () => stopCameraStream(), []);
+
+  const uploadSelectedFile = async (file) => {
     if (!file) return;
-
     setLocalError('');
     if (onError) onError('');
     setUploading(true);
@@ -49,6 +61,63 @@ export default function PhotoPickerField({
     } finally {
       setUploading(false);
       if (onUploadingChange) onUploadingChange(false);
+    }
+  };
+
+  const handleFileSelected = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    await uploadSelectedFile(file);
+  };
+
+  const handleOpenCamera = async () => {
+    if (uploading) return;
+    setCameraError('');
+    if (!navigator?.mediaDevices?.getUserMedia) {
+      fallbackCameraInputRef.current?.click();
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: 'environment' } },
+        audio: false,
+      });
+      streamRef.current = stream;
+      setCameraOpen(true);
+      requestAnimationFrame(() => {
+        if (videoRef.current) {
+          videoRef.current.srcObject = stream;
+          videoRef.current.play().catch(() => {});
+        }
+      });
+    } catch (err) {
+      setCameraError('Camera access was denied or no camera was found.');
+      fallbackCameraInputRef.current?.click();
+    }
+  };
+
+  const handleCloseCamera = () => {
+    stopCameraStream();
+    setCameraOpen(false);
+    setCameraError('');
+  };
+
+  const handleCapturePhoto = async () => {
+    const video = videoRef.current;
+    if (!video || !video.videoWidth || !video.videoHeight) return;
+    const canvas = document.createElement('canvas');
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+    handleCloseCamera();
+
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.9));
+    if (blob) {
+      const file = new File([blob], `camera_${Date.now()}.jpg`, { type: 'image/jpeg' });
+      await uploadSelectedFile(file);
     }
   };
 
@@ -110,7 +179,10 @@ export default function PhotoPickerField({
               />
             </label>
 
-            <label
+            <button
+              type="button"
+              disabled={uploading}
+              onClick={handleOpenCamera}
               className={`inline-flex items-center gap-1 ${
                 compact ? 'px-2 py-0.5 text-[10px]' : 'px-2.5 py-1.5 text-[11px]'
               } rounded-lg bg-white text-[#18243a] border border-[#dce3ed] font-bold cursor-pointer hover:bg-slate-50 transition-colors ${
@@ -119,15 +191,16 @@ export default function PhotoPickerField({
             >
               <Camera className={compact ? 'w-3 h-3' : 'w-3.5 h-3.5'} />
               <span>Camera</span>
-              <input
-                type="file"
-                accept="image/*"
-                capture="environment"
-                disabled={uploading}
-                onChange={handleFileSelected}
-                className="hidden"
-              />
-            </label>
+            </button>
+            <input
+              ref={fallbackCameraInputRef}
+              type="file"
+              accept="image/*"
+              capture="environment"
+              disabled={uploading}
+              onChange={handleFileSelected}
+              className="hidden"
+            />
 
             {value && !uploading && (
               <button
@@ -149,8 +222,43 @@ export default function PhotoPickerField({
               {localError}
             </p>
           )}
+          {cameraError && (
+            <p className="text-[11px] font-medium text-[#748096]">
+              {cameraError}
+            </p>
+          )}
         </div>
       </div>
+
+      {cameraOpen && (
+        <ModalPortal id="camera-capture-modal" isOpen={cameraOpen} onClose={handleCloseCamera}>
+          <div className="bg-white border border-[#e6eaf0] rounded-2xl max-w-md w-full p-4 space-y-3 shadow-2xl">
+            <div className="flex items-center justify-between">
+              <h4 className="text-sm font-bold text-[#18243a]">Take Photo</h4>
+              <button
+                type="button"
+                onClick={handleCloseCamera}
+                className="p-1.5 rounded-lg text-[#748096] hover:bg-slate-100 cursor-pointer"
+                aria-label="Close camera"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="rounded-xl overflow-hidden bg-slate-950 aspect-video flex items-center justify-center">
+              <video ref={videoRef} autoPlay playsInline muted className="w-full h-full object-cover" />
+            </div>
+            <div className="flex items-center justify-end gap-2">
+              <button type="button" onClick={handleCloseCamera} className="cm-btn-secondary text-xs">
+                Cancel
+              </button>
+              <button type="button" onClick={handleCapturePhoto} className="cm-btn-primary text-xs">
+                <Camera className="w-3.5 h-3.5" />
+                <span>Capture &amp; Upload</span>
+              </button>
+            </div>
+          </div>
+        </ModalPortal>
+      )}
 
       {onGenderChange && (
         <div className="flex items-center gap-1.5 flex-wrap">

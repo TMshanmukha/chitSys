@@ -152,50 +152,36 @@ export default function AdminDashboard() {
     recentCollPage * recentCollPageSize
   );
 
+  const greeting = (() => {
+    const hour = getServerDate().getHours();
+    if (hour < 12) return 'Good morning';
+    if (hour < 17) return 'Good afternoon';
+    return 'Good evening';
+  })();
+  const todayDateFormatted = formatDate(getServerDate());
+
   return (
     <div className="space-y-5">
-      {/* Top Operations Header Bar */}
-      <div className="cm-panel flex flex-col sm:flex-row sm:items-center justify-between gap-4 my-0">
+      {/* Top Greeting & Refresh */}
+      <div className="flex items-center justify-between">
         <div>
-          <div className="flex items-center gap-2 flex-wrap">
-            <span className="text-[11px] font-bold text-[#2463c7] uppercase tracking-wider">
-              ChitFund Pro Workspace
-            </span>
-            <span className="text-[#cbd5e1]">·</span>
-            <span className="text-[11px] font-mono text-[#748096] flex items-center gap-1">
-              <Clock className="w-3 h-3 text-[#16845b]" />
-              Synced {formatTime(lastUpdated)}
-            </span>
-          </div>
-          <h2 className="text-xl sm:text-2xl font-bold text-[#18243a] mt-0.5">
-            Welcome, {user?.full_name || 'Administrator'}
-          </h2>
+          <h1 className="text-xl sm:text-2xl font-black text-[#18243a] font-heading tracking-tight">
+            {greeting}, {user?.full_name?.split(' ')[0] || 'Administrator'}
+          </h1>
+          <p className="text-xs sm:text-sm text-[#748096] mt-0.5">
+            {todayDateFormatted}
+          </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => fetchDashboard(true)}
-            disabled={refreshing}
-            className="cm-btn-secondary text-xs"
-            title="Refresh Metrics"
-          >
-            <RefreshCw className="w-3.5 h-3.5" />
-            <span>{refreshing ? 'Refreshing...' : 'Refresh'}</span>
-          </button>
-          <Link to="/admin/tracking" className="cm-btn-secondary text-xs">
-            <Compass className="w-3.5 h-3.5 text-[#16845b]" />
-            <span>Live Tracking</span>
-          </Link>
-          <Link to="/admin/auctions" className="cm-btn-secondary text-xs">
-            <Gavel className="w-3.5 h-3.5 text-[#2463c7]" />
-            <span>Auctions</span>
-          </Link>
-          <Link to="/admin/chit-groups" className="cm-btn-primary text-xs">
-            <PlusCircle className="w-3.5 h-3.5" />
-            <span>New Scheme</span>
-          </Link>
-        </div>
+        <button
+          type="button"
+          onClick={() => fetchDashboard(true)}
+          disabled={refreshing}
+          className="p-2.5 rounded-xl bg-white border border-[#e6eaf0] text-[#5b667a] hover:text-[#2463c7] shadow-xs transition-colors cursor-pointer"
+          title="Refresh data"
+        >
+          <RefreshCw className={`w-4 h-4 ${refreshing ? 'animate-spin text-[#2463c7]' : ''}`} />
+        </button>
       </div>
 
       {/* Primary Collection & Cash Highlights (Calm Reference Cards) */}
@@ -304,83 +290,83 @@ export default function AdminDashboard() {
 
       {/* Workspace Shortcuts (Reference Action Hub) & Route Summary */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-        <div className="lg:col-span-2 cm-panel my-0 space-y-4">
-          <div className="cm-panelhead mb-0">
+        <div className="lg:col-span-2 rounded-[20px] border border-[#dfe8f5] bg-gradient-to-br from-white via-[#f7faff] to-[#edf4ff] p-6 space-y-4">
+          <div className="flex items-center justify-between gap-4">
             <div>
-              <span className="text-[10px] font-extrabold tracking-widest text-[#2463c7] uppercase">
-                Workspace Shortcuts
+              <span className="text-[10px] font-extrabold tracking-[1.5px] text-[#4269a8] uppercase">
+                QUICK ACTIONS
               </span>
-              <h3 className="mt-0.5">What would you like to manage?</h3>
+              <h3 className="text-[20px] font-bold text-[#192d4a] mt-1">What would you like to manage?</h3>
             </div>
             <Link to="/admin/reports" className="cm-btn-secondary text-xs">
-              <span>View Full Reports</span>
+              <span>View Reports</span>
               <ArrowRight className="w-3.5 h-3.5" />
             </Link>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             <Link
+              to="/admin/collections"
+              className="sm:col-span-2 flex items-center justify-between p-4 rounded-[14px] bg-gradient-to-r from-[#244f9e] to-[#3569bd] text-white border border-[#244f9e] shadow-sm hover:brightness-105 transition-all"
+            >
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-white/15 text-white flex items-center justify-center shrink-0">
+                  <Receipt className="w-5 h-5" />
+                </div>
+                <div>
+                  <div className="text-sm font-extrabold">Record Collection</div>
+                  <div className="text-[11px] text-[#dce8ff]">Collect daily or monthly installments (cash or UPI)</div>
+                </div>
+              </div>
+              <ArrowRight className="w-4 h-4 text-white shrink-0" />
+            </Link>
+
+            <Link
               to="/admin/chit-groups"
-              className="flex items-center justify-between p-3.5 rounded-xl bg-[#f8f9fb] hover:bg-[#edf3ff] border border-[#e6eaf0] text-xs font-semibold text-[#18243a]"
+              className="flex items-center justify-between p-3.5 rounded-[14px] bg-white hover:border-[#b9cbea] border border-[#e4eaf3] text-xs font-semibold text-[#1b2b43] transition-all"
             >
               <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-lg bg-[#edf3ff] text-[#2463c7] flex items-center justify-center shrink-0">
+                <div className="w-10 h-10 rounded-xl bg-[#edf3ff] text-[#315fae] flex items-center justify-center shrink-0">
                   <Layers className="w-4 h-4" />
                 </div>
                 <div>
-                  <div className="font-bold">Chit Schemes</div>
-                  <div className="text-[11px] text-[#748096] font-normal">Create or manage chit groups</div>
+                  <div className="font-bold text-[13px]">Chit Groups</div>
+                  <div className="text-[11px] text-[#7b8799] font-normal">Create or manage chit groups</div>
                 </div>
               </div>
-              <ArrowRight className="w-3.5 h-3.5 text-[#748096] shrink-0" />
+              <ArrowRight className="w-3.5 h-3.5 text-[#8b9bb1] shrink-0" />
             </Link>
 
             <Link
               to="/admin/members"
-              className="flex items-center justify-between p-3.5 rounded-xl bg-[#f8f9fb] hover:bg-[#edf3ff] border border-[#e6eaf0] text-xs font-semibold text-[#18243a]"
+              className="flex items-center justify-between p-3.5 rounded-[14px] bg-white hover:border-[#b9cbea] border border-[#e4eaf3] text-xs font-semibold text-[#1b2b43] transition-all"
             >
               <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-lg bg-[#effaf5] text-[#16845b] flex items-center justify-center shrink-0">
+                <div className="w-10 h-10 rounded-xl bg-[#e8f7f1] text-[#16865b] flex items-center justify-center shrink-0">
                   <Users className="w-4 h-4" />
                 </div>
                 <div>
-                  <div className="font-bold">Member Passbooks</div>
-                  <div className="text-[11px] text-[#748096] font-normal">Enrollments &amp; balance ledgers</div>
+                  <div className="font-bold text-[13px]">Members</div>
+                  <div className="text-[11px] text-[#7b8799] font-normal">Enrollments &amp; passbooks</div>
                 </div>
               </div>
-              <ArrowRight className="w-3.5 h-3.5 text-[#748096] shrink-0" />
-            </Link>
-
-            <Link
-              to="/admin/collections"
-              className="flex items-center justify-between p-3.5 rounded-xl bg-[#f8f9fb] hover:bg-[#edf3ff] border border-[#e6eaf0] text-xs font-semibold text-[#18243a]"
-            >
-              <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-lg bg-[#edf3ff] text-[#2463c7] flex items-center justify-center shrink-0">
-                  <Receipt className="w-4 h-4" />
-                </div>
-                <div>
-                  <div className="font-bold">Field Collections</div>
-                  <div className="text-[11px] text-[#748096] font-normal">Record cash or UPI payments</div>
-                </div>
-              </div>
-              <ArrowRight className="w-3.5 h-3.5 text-[#748096] shrink-0" />
+              <ArrowRight className="w-3.5 h-3.5 text-[#8b9bb1] shrink-0" />
             </Link>
 
             <Link
               to="/admin/auctions"
-              className="flex items-center justify-between p-3.5 rounded-xl bg-[#f8f9fb] hover:bg-[#edf3ff] border border-[#e6eaf0] text-xs font-semibold text-[#18243a]"
+              className="flex items-center justify-between p-3.5 rounded-[14px] bg-white hover:border-[#b9cbea] border border-[#e4eaf3] text-xs font-semibold text-[#1b2b43] transition-all"
             >
               <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-lg bg-[#fff8e8] text-[#9e6811] flex items-center justify-center shrink-0">
+                <div className="w-10 h-10 rounded-xl bg-[#edf3ff] text-[#315fae] flex items-center justify-center shrink-0">
                   <Gavel className="w-4 h-4" />
                 </div>
                 <div>
-                  <div className="font-bold">Auctions &amp; Dividends</div>
-                  <div className="text-[11px] text-[#748096] font-normal">Winners, bids &amp; carry-forward</div>
+                  <div className="font-bold text-[13px]">Auctions</div>
+                  <div className="text-[11px] text-[#7b8799] font-normal">Winners, bids &amp; carry-forward</div>
                 </div>
               </div>
-              <ArrowRight className="w-3.5 h-3.5 text-[#748096] shrink-0" />
+              <ArrowRight className="w-3.5 h-3.5 text-[#8b9bb1] shrink-0" />
             </Link>
 
             <Link
