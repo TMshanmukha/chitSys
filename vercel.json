@@ -1,7 +1,7 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "buildCommand": "node scripts/build_frontend.js",
-  "outputDirectory": "frontend/dist",
+  "buildCommand": "npm --prefix frontend-redesigned install && npm --prefix frontend-redesigned run build",
+  "outputDirectory": "frontend-redesigned/dist",
   "headers": [
     {
       "source": "/(.*)",
@@ -20,7 +20,7 @@
         },
         {
           "key": "Permissions-Policy",
-          "value": "camera=(), microphone=(), payment=(), usb=(), display-capture=(), geolocation=(self)"
+          "value": "camera=(self), microphone=(), payment=(), usb=(), display-capture=(), geolocation=(self)"
         },
         {
           "key": "Cross-Origin-Opener-Policy",
