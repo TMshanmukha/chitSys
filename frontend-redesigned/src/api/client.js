@@ -14,12 +14,15 @@ const isCapacitorPlatform = () => {
 };
 
 const resolveApiBase = () => {
+  if (isCapacitorPlatform()) {
+    return PRODUCTION_FALLBACK_API;
+  }
+  if (typeof window !== 'undefined' && /\.vercel\.app$/i.test(window.location.hostname)) {
+    return '/api';
+  }
   const envUrl = import.meta.env.VITE_API_BASE_URL;
   if (envUrl && typeof envUrl === 'string' && envUrl.startsWith('http')) {
     return envUrl;
-  }
-  if (isCapacitorPlatform()) {
-    return PRODUCTION_FALLBACK_API;
   }
   return envUrl || '/api';
 };
@@ -117,7 +120,7 @@ api.interceptors.response.use(
 
     if (isNetworkError || isTransientServerStatus) {
       config._retryCount = (config._retryCount || 0) + 1;
-      const delayMs = config._retryCount * 200;
+      const delayMs = config._retryCount * 1500;
       await new Promise((resolve) => setTimeout(resolve, delayMs));
       return api(config);
     }
