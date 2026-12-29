@@ -12,7 +12,6 @@ import BusinessSelectorPage from './pages/BusinessSelectorPage';
 import AdminLayout from './components/AdminLayout';
 import AdminDashboard from './pages/AdminDashboard';
 import AgentDashboard from './pages/AgentDashboard';
-import RouteTrackingPage from './pages/RouteTrackingPage';
 import AuctionsPage from './pages/AuctionsPage';
 import UsersPage from './pages/UsersPage';
 import AuditLogsPage from './pages/AuditLogsPage';
@@ -112,7 +111,7 @@ export default function App() {
                 >
                   <Route index element={<Navigate to="/admin/dashboard" replace />} />
                   <Route path="dashboard" element={<AdminDashboard />} />
-                  <Route path="tracking" element={<RouteTrackingPage />} />
+                  <Route path="tracking" element={<Navigate to="/admin/dashboard" replace />} />
                   <Route path="chit-groups" element={<ChitGroupsPage />} />
                   <Route path="auctions" element={<AuctionsPage />} />
                   <Route path="users" element={<UsersPage />} />

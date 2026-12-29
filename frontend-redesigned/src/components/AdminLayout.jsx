@@ -8,7 +8,6 @@ import MobileBottomNav from './MobileBottomNav';
 
 const TITLE_MAP = {
   '/admin/dashboard': 'Dashboard',
-  '/admin/tracking': 'Route & Agent Tracking',
   '/admin/chit-groups': 'Chit Groups',
   '/admin/auctions': 'Auction Management',
   '/admin/users': 'Agents',

@@ -174,10 +174,11 @@ export default function HolidaysPage() {
       </div>
 
       {showAdd && (
-        <div className="modal">
-          <div className="dialog">
-            <button type="button" className="close" onClick={() => setShowAdd(false)}>✕ Close</button>
-            <h2>Declare holiday</h2>
+        <div id="modal">
+          <div className="modal" onClick={(e) => { if (e.target === e.currentTarget) setShowAdd(false); }}>
+            <div className="dialog">
+              <button type="button" className="close" onClick={() => setShowAdd(false)}>✕</button>
+              <h2>Declare holiday</h2>
             <form onSubmit={handleDeclareHoliday}>
               <div className="formgrid">
                 <div className="field">
@@ -234,6 +235,7 @@ export default function HolidaysPage() {
                 <button type="button" className="secondary" onClick={() => setShowAdd(false)}>Cancel</button>
               </div>
             </form>
+            </div>
           </div>
         </div>
       )}

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useRealtimeSync } from '../context/RealtimeContext';
 import api from '../api/client';
@@ -9,20 +9,31 @@ const money = (n) => '₹' + Number(n || 0).toLocaleString('en-IN', { maximumFra
 export default function AdminDashboard() {
   const navigate = useNavigate();
   const [data, setData] = useState(null);
+  const [groups, setGroups] = useState([]);
+  const [auctions, setAuctions] = useState([]);
   const [allTimeCollected, setAllTimeCollected] = useState(0);
   const [loading, setLoading] = useState(true);
+  const [showCarryDetails, setShowCarryDetails] = useState(false);
 
   const fetchDashboard = async () => {
     try {
-      const [ovRes, repRes] = await Promise.allSettled([
+      const [ovRes, repRes, grpRes, aucRes] = await Promise.allSettled([
         api.get('/admin/overview'),
         api.get('/admin/reports', { params: { period: 'ALL', groupId: 'ALL' } }),
+        api.get('/admin/groups'),
+        api.get('/admin/auctions'),
       ]);
       if (ovRes.status === 'fulfilled' && ovRes.value.data?.success) {
         setData(ovRes.value.data.data);
       }
       if (repRes.status === 'fulfilled' && repRes.value.data?.success) {
         setAllTimeCollected(Number(repRes.value.data.data?.summary?.totalCollected || 0));
+      }
+      if (grpRes.status === 'fulfilled' && grpRes.value.data?.success) {
+        setGroups(Array.isArray(grpRes.value.data.data) ? grpRes.value.data.data : []);
+      }
+      if (aucRes.status === 'fulfilled' && aucRes.value.data?.success) {
+        setAuctions(Array.isArray(aucRes.value.data.data) ? aucRes.value.data.data : []);
       }
     } catch (err) {
       console.error('Failed to load dashboard overview:', err);
@@ -39,45 +50,137 @@ export default function AdminDashboard() {
     fetchDashboard();
   });
 
-  const todayTotal = Number(data?.todayTotal ?? data?.todayCollectionsTotal ?? 0);
-  const todayCash = Number(data?.todayCash ?? data?.todayCashTotal ?? 0);
-  const todayOnline = Number(data?.todayOnline ?? data?.todayOnlineTotal ?? 0);
-  const pendingAdvances = Number(data?.totalPendingAdvances || 0);
+  const chitBalanceTotal = useMemo(
+    () => groups.reduce((s, g) => s + Number(g.total_pool_amount || 0), 0),
+    [groups]
+  );
 
-  const totalGroups = Number(data?.totalGroups || 0);
+  const carryRows = useMemo(() => {
+    return groups
+      .map((ch) => {
+        const chAucs = auctions.filter((a) => Number(a.group_id) === Number(ch.id));
+        const carry = chAucs.reduce(
+          (s, a) => s + Number(a.double_chit_reserve || 0),
+          0
+        ) || Number(ch.reserved_amount || 0);
+        return { ch, carry };
+      })
+      .sort((a, b) => b.carry - a.carry);
+  }, [groups, auctions]);
+
+  const carryBalanceTotal = carryRows.reduce((s, r) => s + r.carry, 0);
+
+  const totalGroups = Number(data?.totalGroups ?? groups.length ?? 0);
   const totalMembers = Number(data?.totalMembers || 0);
-  const totalAgents = Number(data?.totalAgents || 0);
-  const totalCollected = allTimeCollected || Number(data?.totalCollectedAllTime || data?.totalCollected || 0);
-  const totalAuctionsCount = Number(data?.totalAuctionsCount ?? data?.monthlyAuctionsCount ?? 0);
+  const totalCollected = allTimeCollected || Number(data?.totalCollectedAllTime || 0);
+  const paidPayouts = auctions
+    .filter((a) => a.payout_status === 'DISBURSED' || a.payout_status === 'PAID')
+    .reduce((s, a) => s + Number(a.net_payable_amount || 0), 0);
+  const earnedCommission = auctions.reduce((s, a) => s + Number(a.foreman_commission || 0), 0);
 
-  const recentCollections = Array.isArray(data?.recentCollections) ? data.recentCollections.slice(0, 8) : [];
+  const recentActivity = useMemo(() => {
+    const cols = (Array.isArray(data?.recentCollections) ? data.recentCollections : []).map((x) => ({
+      id: `c-${x.id}`,
+      date: x.collection_date || x.created_at || '',
+      type: 'Collection',
+      detail: `${x.member_name || 'Member'} · ${x.group_name || ''}`,
+      amount: x.amount_paid || x.amount || 0,
+    }));
+    const aucs = auctions.slice(0, 8).map((a) => ({
+      id: `a-${a.id}`,
+      date: a.auction_date || a.created_at || '',
+      type: a.payout_status === 'DISBURSED' ? 'Payout' : 'Auction',
+      detail: `${a.winner_name || 'Winner'} · ${a.group_name || ''}`,
+      amount: a.net_payable_amount || 0,
+    }));
+    return [...cols, ...aucs]
+      .sort((a, b) => String(b.date).localeCompare(String(a.date)))
+      .slice(0, 8);
+  }, [data, auctions]);
+
+  // Carry Balance Details Subpage (matching showCarryBalanceDetails in chit_manager_redesigned.html)
+  if (showCarryDetails) {
+    return (
+      <div className="panel carry-detail-workspace">
+        <div className="panelhead">
+          <div>
+            <span className="eyebrow">CHIT-WISE BREAKDOWN</span>
+            <h2 style={{ margin: '5px 0' }}>Total Carry Balance</h2>
+            <div className="muted">See how much unused auction balance is held in each chit group.</div>
+          </div>
+          <button type="button" className="secondary" onClick={() => setShowCarryDetails(false)}>
+            ← Back to Dashboard
+          </button>
+        </div>
+
+        <div className="carry-detail-total">
+          <span>Total carry balance across all chits</span>
+          <strong>{money(carryBalanceTotal)}</strong>
+          <small>{carryRows.filter((x) => x.carry > 0).length} chit groups currently holding a balance</small>
+        </div>
+
+        <div className="tablewrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Chit group</th>
+                <th>Chit value</th>
+                <th>Current carry balance</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              {carryRows.length === 0 ? (
+                <tr><td colSpan={4} className="empty">No records yet</td></tr>
+              ) : (
+                carryRows.map(({ ch, carry }) => (
+                  <tr key={ch.id}>
+                    <td><b>{ch.group_name}</b></td>
+                    <td>{money(ch.total_pool_amount)}</td>
+                    <td><b className={carry > 0 ? 'positive' : ''}>{money(carry)}</b></td>
+                    <td>
+                      <button
+                        type="button"
+                        className="secondary"
+                        onClick={() => navigate(`/admin/chit-groups?view=${ch.id}`)}
+                      >
+                        View chit
+                      </button>
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <>
       <div className="cards dashboard-balance-cards">
         <div className="card balance-highlight">
-          <small>◈ Today&apos;s Receipts</small>
-          <div className="metric">{loading ? '...' : money(todayTotal)}</div>
-          <span className="muted">
-            Cash: {money(todayCash)} · UPI: {money(todayOnline)}
-          </span>
+          <small>◈ Total Chit Balance</small>
+          <div className="metric">{loading ? '...' : money(chitBalanceTotal)}</div>
+          <span className="muted">Combined value of all chit groups</span>
         </div>
 
         <button
           type="button"
           className="card carry-highlight carry-card-button"
-          onClick={() => navigate('/admin/reports')}
-          aria-label="Open financial reports"
+          onClick={() => setShowCarryDetails(true)}
+          aria-label="Open chit-wise carry balance details"
         >
-          <small>↗ Pending Recoveries</small>
-          <div className="metric">{loading ? '...' : money(pendingAdvances)}</div>
+          <small>↗ Total Carry Balance</small>
+          <div className="metric">{loading ? '...' : money(carryBalanceTotal)}</div>
           <span className="muted">
-            Click to view chit &amp; recovery reports <span aria-hidden="true">↗</span>
+            Click to view chit-wise breakdown <span aria-hidden="true">↗</span>
           </span>
         </button>
       </div>
 
-      <div className="cards" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))' }}>
+      <div className="cards" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(175px, 1fr))' }}>
         <div className="card">
           <small>Total Chit Groups</small>
           <div className="metric">{loading ? '...' : totalGroups}</div>
@@ -87,16 +190,16 @@ export default function AdminDashboard() {
           <div className="metric">{loading ? '...' : totalMembers}</div>
         </div>
         <div className="card">
-          <small>Route Agents</small>
-          <div className="metric">{loading ? '...' : totalAgents}</div>
-        </div>
-        <div className="card">
           <small>Total Collections</small>
           <div className="metric">{loading ? '...' : money(totalCollected)}</div>
         </div>
         <div className="card">
-          <small>Auctions Completed</small>
-          <div className="metric">{loading ? '...' : totalAuctionsCount}</div>
+          <small>Total Payouts Paid</small>
+          <div className="metric">{loading ? '...' : money(paidPayouts)}</div>
+        </div>
+        <div className="card">
+          <small>Admin Commission Earned</small>
+          <div className="metric">{loading ? '...' : money(earnedCommission)}</div>
         </div>
       </div>
 
@@ -114,6 +217,7 @@ export default function AdminDashboard() {
           <button
             className="quick-action primary-action"
             type="button"
+            style={{ gridColumn: 'span 1' }}
             onClick={() => navigate('/admin/chit-groups')}
           >
             <span className="qa-icon">＋</span>
@@ -122,6 +226,25 @@ export default function AdminDashboard() {
               <small>Set up a new chit group and choose members</small>
             </span>
             <span className="qa-arrow">↗</span>
+          </button>
+
+          <button
+            className="quick-action"
+            type="button"
+            style={{
+              gridColumn: 'span 1',
+              background: 'linear-gradient(180deg, #3478df, #2463c7)',
+              borderColor: '#2463c7',
+              color: '#ffffff',
+            }}
+            onClick={() => navigate('/admin/collections')}
+          >
+            <span className="qa-icon" style={{ background: '#ffffff24', color: '#ffffff' }}>＋</span>
+            <span className="qa-copy">
+              <b>Add collection</b>
+              <small style={{ color: '#dce8ff' }}>Record daily or monthly instalment receipt</small>
+            </span>
+            <span className="qa-arrow" style={{ color: '#ffffff' }}>↗</span>
           </button>
 
           <button
@@ -181,13 +304,6 @@ export default function AdminDashboard() {
       <div className="panel">
         <div className="panelhead">
           <h3>Recent activity</h3>
-          <button
-            type="button"
-            className="secondary"
-            onClick={() => navigate('/admin/collections')}
-          >
-            View all →
-          </button>
         </div>
 
         <div className="tablewrap">
@@ -195,31 +311,27 @@ export default function AdminDashboard() {
             <thead>
               <tr>
                 <th>Date</th>
-                <th>Member</th>
-                <th>Chit Group</th>
-                <th>Mode</th>
-                <th>Collected By</th>
-                <th className="right">Amount</th>
+                <th>Type</th>
+                <th>Details</th>
+                <th>Amount</th>
               </tr>
             </thead>
             <tbody>
               {loading ? (
                 <tr>
-                  <td colSpan={6} className="empty">Loading recent activity...</td>
+                  <td colSpan={4} className="empty">Loading recent activity...</td>
                 </tr>
-              ) : recentCollections.length === 0 ? (
+              ) : recentActivity.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="empty">No records yet</td>
+                  <td colSpan={4} className="empty">No records yet</td>
                 </tr>
               ) : (
-                recentCollections.map((c) => (
-                  <tr key={c.id}>
-                    <td>{formatDate(c.collection_date || c.created_at)}</td>
-                    <td><b>{c.member_name || 'Member'}</b></td>
-                    <td>{c.group_name || 'Chit Group'}</td>
-                    <td><span className="pill">{c.payment_mode || 'CASH'}</span></td>
-                    <td>{c.agent_name || 'Administrator'}</td>
-                    <td className="right positive"><b>{money(c.amount_paid || c.amount)}</b></td>
+                recentActivity.map((x) => (
+                  <tr key={x.id}>
+                    <td>{formatDate(x.date)}</td>
+                    <td>{x.type}</td>
+                    <td>{x.detail}</td>
+                    <td><b>{money(x.amount)}</b></td>
                   </tr>
                 ))
               )}

@@ -6,6 +6,7 @@ import ConfirmModal from '../components/ConfirmModal';
 import { getFriendlyErrorMessage } from '../utils/friendlyError';
 import PhotoPickerField from '../components/PhotoPickerField';
 import UserAvatar from '../components/UserAvatar';
+import TrendChart from '../components/TrendChart';
 
 const money = (n) => '₹' + Number(n || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 });
 
@@ -207,6 +208,27 @@ export default function UsersPage() {
       .reduce((s, x) => s + Number(x.total_collected || (Number(x.cash_collected || 0) + Number(x.upi_collected || 0))), 0);
     const cashWithAgent = Math.max(0, sum - approved);
     const progress = sum > 0 ? Math.min(100, Math.round((approved / sum) * 100)) : 0;
+    const todayYmd = new Date().toISOString().slice(0, 10);
+    const todayTotal = cols
+      .filter((x) => String(x.collection_date || x.created_at || '').slice(0, 10) === todayYmd)
+      .reduce((s, x) => s + Number(x.amount || 0), 0);
+
+    const dailyKeys = [...new Set([
+      ...cols.map((x) => String(x.collection_date || x.created_at || '').slice(0, 10)),
+      ...closes.filter((x) => x.status === 'APPROVED').map((x) => String(x.work_date || '').slice(0, 10)),
+    ])].filter(Boolean).sort();
+    const dailyCollected = dailyKeys.map((d) =>
+      cols.filter((x) => String(x.collection_date || x.created_at || '').slice(0, 10) === d).reduce((v, x) => v + Number(x.amount || 0), 0)
+    );
+    const dailyOutstanding = [];
+    let outstandingRun = 0;
+    dailyKeys.forEach((d, idx) => {
+      outstandingRun += dailyCollected[idx] || 0;
+      outstandingRun -= closes
+        .filter((x) => x.status === 'APPROVED' && String(x.work_date || '').slice(0, 10) === d)
+        .reduce((v, x) => v + Number(x.total_collected || (Number(x.cash_collected || 0) + Number(x.upi_collected || 0))), 0);
+      dailyOutstanding.push(Math.max(0, outstandingRun));
+    });
 
     return (
       <>
@@ -226,7 +248,7 @@ export default function UsersPage() {
 
           <div className="cards">
             <div className="card cash-card">
-              <small>💵 Cash awaiting approval</small>
+              <small>💵 Cash with agent (not yet approved)</small>
               <div className="metric">{profileLoading ? '...' : money(cashWithAgent)}</div>
               <div className="muted">Collected minus approved handovers</div>
             </div>
@@ -235,14 +257,23 @@ export default function UsersPage() {
               <div className="metric">{profileLoading ? '...' : money(sum)}</div>
             </div>
             <div className="card">
+              <small>Today&apos;s collections</small>
+              <div className="metric">{profileLoading ? '...' : money(todayTotal)}</div>
+            </div>
+            <div className="card">
               <small>Approved handovers</small>
               <div className="metric positive">{profileLoading ? '...' : money(approved)}</div>
             </div>
-            <div className="card">
-              <small>Collection entries</small>
-              <div className="metric">{profileLoading ? '...' : cols.length}</div>
-            </div>
           </div>
+
+          <TrendChart
+            title="Agent collection & cash trend"
+            labels={dailyKeys.map((d) => d.slice(5))}
+            series={[
+              { name: 'Daily collections', values: dailyCollected, color: '#3268c8' },
+              { name: 'Cash not yet handed over', values: dailyOutstanding, color: '#e18a35' },
+            ]}
+          />
 
           <div className="work-progress">
             <div className="progress-head">
@@ -256,6 +287,28 @@ export default function UsersPage() {
               <span>{money(approved)} approved</span>
               <span>{money(cashWithAgent)} awaiting handover / approval</span>
             </div>
+          </div>
+
+          <div className="cards">
+            <div className="card">
+              <small>Collection entries</small>
+              <div className="metric">{cols.length}</div>
+            </div>
+            <div className="card">
+              <small>Leave requests</small>
+              <div className="metric">{leaves.length}</div>
+            </div>
+            <div className="card">
+              <small>Pending / mismatch handovers</small>
+              <div className="metric">{closes.filter((x) => x.status !== 'APPROVED').length}</div>
+            </div>
+            <div className="card">
+              <small>Approved handover days</small>
+              <div className="metric">{closes.filter((x) => x.status === 'APPROVED').length}</div>
+            </div>
+          </div>
+          <div className="muted">
+            Cash with agent includes all recorded collections not yet covered by an admin-approved day close. A mismatch remains outstanding until approval.
           </div>
         </div>
 
@@ -474,12 +527,13 @@ export default function UsersPage() {
         </div>
       </div>
 
-      {/* Create Agent Modal matching .modal > .dialog */}
+      {/* Create Agent Modal matching #modal .modal > .dialog */}
       {showCreateModal && (
-        <div className="modal">
-          <div className="dialog">
-            <button type="button" className="close" onClick={() => setShowCreateModal(false)}>✕ Close</button>
-            <h2>Add agent</h2>
+        <div id="modal">
+          <div className="modal" onClick={(e) => { if (e.target === e.currentTarget) setShowCreateModal(false); }}>
+            <div className="dialog">
+              <button type="button" className="close" onClick={() => setShowCreateModal(false)}>✕</button>
+              <h2>Add Agent</h2>
             {error && <div className="note" style={{ borderColor: '#f7d6d8', background: '#fff0f0', color: '#a63e3e' }}>{error}</div>}
 
             <form onSubmit={handleCreateSubmit}>
@@ -560,16 +614,18 @@ export default function UsersPage() {
                 </button>
               </div>
             </form>
+            </div>
           </div>
         </div>
       )}
 
-      {/* Edit Agent Modal matching .modal > .dialog */}
+      {/* Edit Agent Modal matching #modal .modal > .dialog */}
       {showEditModal && selectedUser && (
-        <div className="modal">
-          <div className="dialog">
-            <button type="button" className="close" onClick={() => setShowEditModal(false)}>✕ Close</button>
-            <h2>Edit agent · {selectedUser.full_name}</h2>
+        <div id="modal">
+          <div className="modal" onClick={(e) => { if (e.target === e.currentTarget) setShowEditModal(false); }}>
+            <div className="dialog">
+              <button type="button" className="close" onClick={() => setShowEditModal(false)}>✕</button>
+              <h2>Edit Agent · {selectedUser.full_name}</h2>
             {error && <div className="note" style={{ borderColor: '#f7d6d8', background: '#fff0f0', color: '#a63e3e' }}>{error}</div>}
 
             <form onSubmit={handleEditSubmit}>
@@ -634,6 +690,7 @@ export default function UsersPage() {
                 </button>
               </div>
             </form>
+            </div>
           </div>
         </div>
       )}

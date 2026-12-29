@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useRealtimeSync } from '../context/RealtimeContext';
 import api from '../api/client';
 import { formatDate, getServerYMD } from '../utils/dateUtils';
@@ -20,6 +21,7 @@ function generateNextGroupCode(frequency = 'DAILY', chitType = 'AUCTION_CHIT', e
 }
 
 export default function ChitGroupsPage() {
+  const [searchParams, setSearchParams] = useSearchParams();
   const [groups, setGroups] = useState([]);
   const [members, setMembers] = useState([]);
   const [agents, setAgents] = useState([]);
@@ -45,6 +47,7 @@ export default function ChitGroupsPage() {
 
   // Chit Details view state
   const [detailGroup, setDetailGroup] = useState(null);
+  const [detailCollections, setDetailCollections] = useState([]);
   const [detailLoading, setDetailLoading] = useState(false);
 
   // Confirm dialogs
@@ -75,10 +78,10 @@ export default function ChitGroupsPage() {
         api.get('/admin/members'),
         api.get('/admin/users'),
       ]);
-      if (gRes.data?.success) setGroups(gRes.data.data || []);
-      if (mRes.data?.success) setMembers(mRes.data.data || []);
+      if (gRes.data?.success) setGroups(Array.isArray(gRes.data.data) ? gRes.data.data : []);
+      if (mRes.data?.success) setMembers(Array.isArray(mRes.data.data) ? mRes.data.data : []);
       if (uRes.data?.success) {
-        setAgents((uRes.data.data || []).filter((u) => u.role === 'COLLECTION_AGENT' && u.is_active));
+        setAgents((Array.isArray(uRes.data.data) ? uRes.data.data : []).filter((u) => u.role === 'COLLECTION_AGENT' && u.is_active));
       }
     } catch (err) {
       console.error('Failed to load chit groups:', err);
@@ -90,6 +93,13 @@ export default function ChitGroupsPage() {
   useEffect(() => {
     loadData();
   }, []);
+
+  useEffect(() => {
+    const viewId = searchParams.get('view');
+    if (viewId) {
+      openChitDetails(viewId);
+    }
+  }, [searchParams]);
 
   useRealtimeSync(['groups', 'members', 'agents', 'collections', 'auctions'], () => {
     loadData();
@@ -157,9 +167,15 @@ export default function ChitGroupsPage() {
     setDetailLoading(true);
     setError('');
     try {
-      const res = await api.get(`/admin/groups/${groupId}`);
-      if (res.data?.success) {
-        setDetailGroup(res.data.data);
+      const [gRes, cRes] = await Promise.all([
+        api.get(`/admin/groups/${groupId}`),
+        api.get('/admin/collections', { params: { groupId } }),
+      ]);
+      if (gRes.data?.success) {
+        setDetailGroup(gRes.data.data);
+      }
+      if (cRes.data?.success) {
+        setDetailCollections(Array.isArray(cRes.data.data) ? cRes.data.data : []);
       }
     } catch (err) {
       setError(getFriendlyErrorMessage(err, 'Failed to load chit details.'));
@@ -292,13 +308,22 @@ export default function ChitGroupsPage() {
     );
   }, [members, memberSearch]);
 
-  // Chit Details view (matching reference openChitDetails)
+  // Complete 8-section Chit Details view matching openChitDetails() in chit_manager_redesigned.html
   if (detailGroup) {
     const g = detailGroup.group || {};
-    const enrolled = detailGroup.members || [];
-    const recentAuctions = detailGroup.auctions || [];
-    const totalCollected = Number(detailGroup.totalCollected || 0);
-    const totalAuctionPayouts = recentAuctions.reduce((s, a) => s + Number(a.net_payable_amount || 0), 0);
+    const enrolled = Array.isArray(detailGroup.members) ? detailGroup.members : [];
+    const recentAuctions = Array.isArray(detailGroup.auctions) ? detailGroup.auctions : [];
+    const totalCollected = detailCollections.reduce((s, c) => s + Number(c.amount || 0), 0) || Number(detailGroup.totalCollected || 0);
+    const totalPaid = recentAuctions
+      .filter((a) => a.payout_status === 'DISBURSED' || a.payout_status === 'PAID')
+      .reduce((s, a) => s + Number(a.net_payable_amount || 0), 0);
+    const commission = recentAuctions.reduce((s, a) => s + Number(a.foreman_commission || 0), 0);
+    const carry = recentAuctions.reduce((s, a) => s + Number(a.double_chit_reserve || 0), 0);
+    const installment = Number(g.installment_amount || 0);
+    const duration = Number(g.duration_periods || 0);
+    const expected = installment * duration * enrolled.length;
+    const balance = Math.max(0, expected - totalCollected);
+    const dividendAuctions = recentAuctions.filter((a) => Number(a.total_dividend || 0) > 0);
 
     return (
       <>
@@ -306,12 +331,17 @@ export default function ChitGroupsPage() {
           <div className="panelhead">
             <div>
               <h3>{g.group_name}</h3>
-              <div className="muted">
-                {g.group_code} · {g.frequency} · {g.location_name || 'Main Route'} · Status: {g.status}
-              </div>
+              <div className="muted">Complete chit group overview</div>
             </div>
             <div className="actions no-print">
-              <button type="button" className="secondary" onClick={() => setDetailGroup(null)}>
+              <button
+                type="button"
+                className="secondary"
+                onClick={() => {
+                  setDetailGroup(null);
+                  if (searchParams.get('view')) setSearchParams({});
+                }}
+              >
                 ← Back to chit groups
               </button>
               <button type="button" className="secondary" onClick={() => openEditForm(g)}>
@@ -322,58 +352,172 @@ export default function ChitGroupsPage() {
                   Complete chit
                 </button>
               )}
-              <button type="button" className="secondary" onClick={() => window.print()}>
-                Print summary
-              </button>
             </div>
           </div>
 
           <div className="cards">
             <div className="card">
-              <small>Total Chit Value</small>
+              <small>Chit value</small>
               <div className="metric">{money(g.total_pool_amount)}</div>
             </div>
             <div className="card">
-              <small>Instalment Amount</small>
-              <div className="metric">{money(g.installment_amount)}</div>
+              <small>Instalment</small>
+              <div className="metric">{money(installment)}</div>
+              <small>{g.frequency || ''} · {duration} instalments</small>
             </div>
             <div className="card">
-              <small>Total Collections</small>
-              <div className="metric positive">{money(totalCollected)}</div>
+              <small>Members</small>
+              <div className="metric">{enrolled.length}</div>
             </div>
             <div className="card">
-              <small>Auction Net Payouts</small>
-              <div className="metric">{money(totalAuctionPayouts)}</div>
+              <small>Total collections</small>
+              <div className="metric">{money(totalCollected)}</div>
+            </div>
+            <div className="card">
+              <small>Paid payouts</small>
+              <div className="metric">{money(totalPaid)}</div>
+            </div>
+            <div className="card">
+              <small>Carry-forward balance</small>
+              <div className="metric">{money(carry)}</div>
             </div>
           </div>
+        </div>
 
-          <h3>Enrolled members ({enrolled.length})</h3>
+        <div className="panel">
+          <div className="panelhead">
+            <div>
+              <h3>Member instalment summary</h3>
+              <div className="muted">Paid and pending periods for every member in this chit.</div>
+            </div>
+          </div>
           <div className="tablewrap">
             <table>
               <thead>
                 <tr>
-                  <th>Ticket #</th>
-                  <th>Member</th>
-                  <th>Phone</th>
-                  <th>Total Paid</th>
-                  <th>Prize Status</th>
+                  <th>Members</th>
+                  <th>Total Periods</th>
+                  <th>Paid Periods</th>
+                  <th>Periods Left</th>
+                  <th>Paid Amount</th>
+                  <th>Pending Amount</th>
                 </tr>
               </thead>
               <tbody>
                 {enrolled.length === 0 ? (
-                  <tr>
-                    <td colSpan={5} className="empty">No members enrolled yet</td>
-                  </tr>
+                  <tr><td colSpan={6} className="empty">No members enrolled yet</td></tr>
                 ) : (
-                  enrolled.map((m) => (
-                    <tr key={m.member_id || m.id}>
-                      <td><span className="pill">#{String(m.ticket_number || '').padStart(2, '0')}</span></td>
-                      <td><b>{m.full_name}</b></td>
-                      <td>{m.phone || '—'}</td>
-                      <td className="positive"><b>{money(m.total_paid)}</b></td>
-                      <td>
-                        <span className="pill">{m.has_won_auction ? 'Prized' : 'Eligible'}</span>
-                      </td>
+                  enrolled.map((m) => {
+                    const mid = Number(m.member_id || m.id);
+                    const paid = detailCollections
+                      .filter((c) => Number(c.member_id) === mid)
+                      .reduce((s, c) => s + Number(c.amount || 0), 0) || Number(m.total_paid || 0);
+                    const paidPeriods = installment > 0 ? Math.min(duration, Math.floor((paid + 0.005) / installment)) : 0;
+                    const pending = Math.max(0, duration * installment - paid);
+                    return (
+                      <tr key={mid}>
+                        <td><b>{m.full_name}</b></td>
+                        <td>{duration}</td>
+                        <td>{paidPeriods}</td>
+                        <td>{Math.max(0, duration - paidPeriods)}</td>
+                        <td>{money(paid)}</td>
+                        <td>{money(pending)}</td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div className="panel">
+          <h3>Chit information</h3>
+          <div className="tablewrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Field</th>
+                  <th>Details</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr><td><b>Group name</b></td><td>{g.group_name}</td></tr>
+                <tr><td><b>Status</b></td><td>{g.status || 'ACTIVE'}</td></tr>
+                <tr><td><b>Prize / chit value</b></td><td>{money(g.total_pool_amount)}</td></tr>
+                <tr><td><b>Instalment amount</b></td><td>{money(installment)}</td></tr>
+                <tr><td><b>Frequency</b></td><td>{g.frequency || ''}</td></tr>
+                <tr><td><b>Duration</b></td><td>{duration}</td></tr>
+                <tr><td><b>Start date</b></td><td>{g.start_date ? formatDate(g.start_date) : 'Not set'}</td></tr>
+                <tr><td><b>Expected total instalments</b></td><td>{money(expected)}</td></tr>
+                <tr><td><b>Total collected</b></td><td>{money(totalCollected)}</td></tr>
+                <tr><td><b>Estimated unpaid instalments</b></td><td>{money(balance)}</td></tr>
+                <tr><td><b>Admin commission recorded</b></td><td>{money(commission)}</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div className="panel">
+          <h3>Members ({enrolled.length})</h3>
+          <div className="tablewrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Member</th>
+                  <th>Phone</th>
+                  <th>Collections paid</th>
+                  <th>Remaining estimate</th>
+                </tr>
+              </thead>
+              <tbody>
+                {enrolled.length === 0 ? (
+                  <tr><td colSpan={4} className="empty">No members enrolled yet</td></tr>
+                ) : (
+                  enrolled.map((m) => {
+                    const mid = Number(m.member_id || m.id);
+                    const paid = detailCollections
+                      .filter((c) => Number(c.member_id) === mid)
+                      .reduce((s, c) => s + Number(c.amount || 0), 0) || Number(m.total_paid || 0);
+                    return (
+                      <tr key={mid}>
+                        <td><b>{m.full_name}</b></td>
+                        <td>{m.phone || '—'}</td>
+                        <td>{money(paid)}</td>
+                        <td>{money(Math.max(0, installment * duration - paid))}</td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div className="panel">
+          <h3>Installments &amp; collections ({detailCollections.length})</h3>
+          <div className="tablewrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Date</th>
+                  <th>Member</th>
+                  <th>Amount</th>
+                  <th>Collected by</th>
+                  <th>Reference</th>
+                </tr>
+              </thead>
+              <tbody>
+                {detailCollections.length === 0 ? (
+                  <tr><td colSpan={5} className="empty">No collections recorded yet</td></tr>
+                ) : (
+                  detailCollections.map((c) => (
+                    <tr key={c.id}>
+                      <td>{formatDate(c.collection_date || c.created_at)}</td>
+                      <td><b>{c.member_name}</b></td>
+                      <td>{money(c.amount)}</td>
+                      <td>{c.agent_name || 'Admin'}</td>
+                      <td>{c.payment_reference || c.notes || c.receipt_number || '—'}</td>
                     </tr>
                   ))
                 )}
@@ -383,40 +527,162 @@ export default function ChitGroupsPage() {
         </div>
 
         <div className="panel">
-          <h3>Auctions &amp; Draws ({recentAuctions.length})</h3>
+          <h3>Auction poles &amp; prizes ({recentAuctions.length})</h3>
           <div className="tablewrap">
             <table>
               <thead>
                 <tr>
+                  <th>Auction</th>
                   <th>Date</th>
-                  <th>Period / Draw</th>
-                  <th>Winner</th>
-                  <th>Bid Discount</th>
+                  <th>Pole 1 winner</th>
+                  <th>Bid</th>
                   <th>Commission</th>
-                  <th>Net Payout</th>
-                  <th>Status</th>
+                  <th>Pole 2 winner</th>
+                  <th>Bid</th>
+                  <th>Commission</th>
+                  <th>Carry forward</th>
+                  <th>Equal member distribution</th>
                 </tr>
               </thead>
               <tbody>
                 {recentAuctions.length === 0 ? (
-                  <tr>
-                    <td colSpan={7} className="empty">No auctions recorded yet</td>
-                  </tr>
+                  <tr><td colSpan={10} className="empty">No auctions recorded yet</td></tr>
                 ) : (
-                  recentAuctions.map((a) => (
+                  (() => {
+                    const grouped = [];
+                    const map = new Map();
+                    recentAuctions.forEach((a) => {
+                      const key = `${a.period_number}-${String(a.auction_date || '').slice(0, 10)}`;
+                      if (!map.has(key)) {
+                        const entry = { key, p1: null, p2: null };
+                        map.set(key, entry);
+                        grouped.push(entry);
+                      }
+                      const item = map.get(key);
+                      if (Number(a.draw_number || 1) === 2) item.p2 = a;
+                      else if (!item.p1) item.p1 = a;
+                      else item.p2 = a;
+                    });
+                    return grouped.map(({ key, p1, p2 }) => {
+                      const main = p1 || p2;
+                      return (
+                        <tr key={key}>
+                          <td>Period {main.period_number}</td>
+                          <td>{formatDate(main.auction_date)}</td>
+                          <td><b>{p1?.winner_name || '—'}</b></td>
+                          <td>{p1 ? money(p1.net_payable_amount) : '—'}</td>
+                          <td>{p1 ? money(p1.foreman_commission) : '—'}</td>
+                          <td><b>{p2?.winner_name || '—'}</b></td>
+                          <td>{p2 ? money(p2.net_payable_amount) : '—'}</td>
+                          <td>{p2 ? money(p2.foreman_commission) : '—'}</td>
+                          <td>{money((p2 || p1)?.double_chit_reserve || 0)}</td>
+                          <td>
+                            {Number(main.total_dividend || 0) > 0
+                              ? `${money(main.total_dividend)} total · ${money(main.dividend_per_member)} each`
+                              : 'Not selected'}
+                          </td>
+                        </tr>
+                      );
+                    });
+                  })()
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div className="panel">
+          <h3>Dividend distribution ({dividendAuctions.length} auctions)</h3>
+          <div className="tablewrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Auction</th>
+                  <th>Date</th>
+                  <th>Total distributed</th>
+                  <th>Members</th>
+                  <th>Per member</th>
+                </tr>
+              </thead>
+              <tbody>
+                {dividendAuctions.length === 0 ? (
+                  <tr><td colSpan={5} className="empty">No dividend distributions recorded</td></tr>
+                ) : (
+                  dividendAuctions.map((a) => (
                     <tr key={a.id}>
+                      <td>Period {a.period_number}</td>
                       <td>{formatDate(a.auction_date)}</td>
-                      <td>Period {a.period_number} · Draw #{a.draw_number || 1}</td>
-                      <td><b>{a.winner_name || '—'}</b></td>
-                      <td>{money(a.bid_discount)}</td>
-                      <td>{money(a.foreman_commission)}</td>
-                      <td><b>{money(a.net_payable_amount)}</b></td>
-                      <td><span className="pill">{a.payout_status || 'PENDING'}</span></td>
+                      <td className="positive"><b>{money(a.total_dividend)}</b></td>
+                      <td>{enrolled.length}</td>
+                      <td>{money(a.dividend_per_member)}</td>
                     </tr>
                   ))
                 )}
               </tbody>
             </table>
+          </div>
+        </div>
+
+        <div className="panel">
+          <h3>Payouts ({recentAuctions.length})</h3>
+          <div className="tablewrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Date</th>
+                  <th>Auction</th>
+                  <th>Pole</th>
+                  <th>Member</th>
+                  <th>Amount</th>
+                  <th>Status</th>
+                  <th>Reference</th>
+                </tr>
+              </thead>
+              <tbody>
+                {recentAuctions.length === 0 ? (
+                  <tr><td colSpan={7} className="empty">No payouts yet</td></tr>
+                ) : (
+                  recentAuctions.map((a) => (
+                    <tr key={a.id}>
+                      <td>{formatDate(a.auction_date)}</td>
+                      <td>Period {a.period_number}</td>
+                      <td>Pole {a.draw_number || 1}</td>
+                      <td><b>{a.winner_name || '—'}</b></td>
+                      <td>{money(a.net_payable_amount)}</td>
+                      <td><span className="pill">{a.payout_status === 'DISBURSED' ? 'Paid' : (a.payout_status || 'Pending')}</span></td>
+                      <td>{a.payout_reference || '—'}</td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div className="panel">
+          <div className="panelhead">
+            <h3>Chit report summary</h3>
+            <button type="button" className="secondary no-print" onClick={() => window.print()}>
+              Print chit report
+            </button>
+          </div>
+          <div className="cards">
+            <div className="card">
+              <small>Collections recorded</small>
+              <div className="metric">{money(totalCollected)}</div>
+            </div>
+            <div className="card">
+              <small>Payouts paid</small>
+              <div className="metric">{money(totalPaid)}</div>
+            </div>
+            <div className="card">
+              <small>Commission recorded</small>
+              <div className="metric">{money(commission)}</div>
+            </div>
+            <div className="card">
+              <small>Outstanding instalments estimate</small>
+              <div className="metric">{money(balance)}</div>
+            </div>
           </div>
         </div>
 
@@ -522,12 +788,13 @@ export default function ChitGroupsPage() {
         </div>
       </div>
 
-      {/* Add / Edit Chit Modal matching chit_manager_redesigned.html .modal > .dialog */}
+      {/* Add / Edit Chit Modal matching chit_manager_redesigned.html #modal .modal > .dialog */}
       {showForm && (
-        <div className="modal">
-          <div className="dialog">
-            <button type="button" className="close" onClick={() => setShowForm(false)}>✕ Close</button>
-            <h2>{isEditMode ? 'Edit chit group' : 'Create chit group'}</h2>
+        <div id="modal">
+          <div className="modal" onClick={(e) => { if (e.target === e.currentTarget) setShowForm(false); }}>
+            <div className="dialog">
+              <button type="button" className="close" onClick={() => setShowForm(false)}>✕</button>
+              <h2>{isEditMode ? 'Edit Chit group' : 'Add Chit group'}</h2>
             {error && <div className="note" style={{ borderColor: '#f7d6d8', background: '#fff0f0', color: '#a63e3e' }}>{error}</div>}
 
             <form onSubmit={handleSaveGroup}>
@@ -748,6 +1015,7 @@ export default function ChitGroupsPage() {
                 </button>
               </div>
             </form>
+            </div>
           </div>
         </div>
       )}

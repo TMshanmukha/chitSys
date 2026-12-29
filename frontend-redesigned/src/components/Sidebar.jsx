@@ -9,7 +9,6 @@ import {
   FileBarChart,
   Shield,
   Settings,
-  Compass,
   Gavel,
   History,
   Bell,
@@ -39,7 +38,6 @@ const OVERVIEW_ITEMS = [
 ];
 
 const MORE_ITEMS = [
-  { name: 'Live Tracking', path: '/admin/tracking', icon: Compass },
   { name: 'Holidays', path: '/admin/holidays', icon: Palmtree },
   { name: 'Edit Requests', path: '/admin/collection-edits', icon: FilePenLine },
   { name: 'Admin Profile', path: '/admin/profile', icon: Shield },

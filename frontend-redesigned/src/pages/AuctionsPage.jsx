@@ -17,7 +17,7 @@ export default function AuctionsPage() {
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
 
-  // Auction entry workspace state
+  // Full-page Auction Workspace state (matching openAuctionPage in chit_manager_redesigned.html)
   const [showEntry, setShowEntry] = useState(false);
   const [saving, setSaving] = useState(false);
   const [form, setForm] = useState({
@@ -25,16 +25,17 @@ export default function AuctionsPage() {
     period_number: '1',
     auction_date: getServerYMD(),
     auction_type: 'AUCTION',
-    custom_pool_amount: '',
+    opening_carry: '0',
     winning_member_id: '',
     winning_ticket_number: '1',
-    bid_discount: '0',
-    commission_percent: '5',
-    enable_draw2: false,
-    draw2_member_id: '',
-    draw2_ticket_number: '1',
-    draw2_bid_discount: '0',
-    draw2_commission_percent: '5',
+    bid_amount: '',
+    pole1_rate: '5',
+    enable_pole2: false,
+    pole2_member_id: '',
+    pole2_ticket_number: '1',
+    pole2_bid_amount: '',
+    pole2_rate: '0',
+    distribute_balance: false,
     notes: '',
   });
 
@@ -50,8 +51,8 @@ export default function AuctionsPage() {
         api.get('/admin/groups'),
         api.get('/admin/auctions/summary'),
       ]);
-      if (aRes.data?.success) setAuctions(aRes.data.data || []);
-      if (gRes.data?.success) setGroups(gRes.data.data || []);
+      if (aRes.data?.success) setAuctions(Array.isArray(aRes.data.data) ? aRes.data.data : []);
+      if (gRes.data?.success) setGroups(Array.isArray(gRes.data.data) ? gRes.data.data : []);
       if (sRes.data?.success) setSummary(sRes.data.data || {});
     } catch (err) {
       setError(getFriendlyErrorMessage(err, 'Failed to load auctions.'));
@@ -74,17 +75,22 @@ export default function AuctionsPage() {
     const nextPeriod = existingForGroup.length
       ? Math.max(...existingForGroup.map((a) => Number(a.period_number || 0))) + 1
       : 1;
+    const latestReserve = existingForGroup.length
+      ? Number(existingForGroup[0]?.double_chit_reserve || 0)
+      : 0;
 
     setForm((prev) => ({
       ...prev,
       group_id: gid,
       period_number: String(nextPeriod),
       auction_type: grp?.chit_type === 'DOUBLE_CHIT' ? 'DOUBLE_CHIT_DRAW' : 'AUCTION',
-      custom_pool_amount: String(grp?.total_pool_amount || ''),
-      commission_percent: String(grp?.foreman_commission_percent ?? 5),
-      draw2_commission_percent: String(grp?.foreman_commission_percent ?? 5),
+      opening_carry: String(latestReserve),
+      pole1_rate: String(grp?.foreman_commission_percent ?? 5),
+      pole2_rate: String(grp?.foreman_commission_percent ?? 0),
       winning_member_id: '',
-      draw2_member_id: '',
+      pole2_member_id: '',
+      bid_amount: '',
+      pole2_bid_amount: '',
     }));
 
     if (!gid) {
@@ -94,7 +100,7 @@ export default function AuctionsPage() {
     try {
       const res = await api.get(`/admin/groups/${gid}`);
       if (res.data?.success) {
-        setSchemeMembers(res.data.data?.members || []);
+        setSchemeMembers(Array.isArray(res.data.data?.members) ? res.data.data.members : []);
       }
     } catch {
       setSchemeMembers([]);
@@ -103,39 +109,32 @@ export default function AuctionsPage() {
 
   const openEntryWorkspace = () => {
     setError('');
-    setForm({
-      group_id: '',
-      period_number: '1',
-      auction_date: getServerYMD(),
-      auction_type: 'AUCTION',
-      custom_pool_amount: '',
-      winning_member_id: '',
-      winning_ticket_number: '1',
-      bid_discount: '0',
-      commission_percent: '5',
-      enable_draw2: false,
-      draw2_member_id: '',
-      draw2_ticket_number: '1',
-      draw2_bid_discount: '0',
-      draw2_commission_percent: '5',
-      notes: '',
-    });
-    setSchemeMembers([]);
+    const firstActive = groups.find((g) => g.status === 'ACTIVE') || groups[0];
     setShowEntry(true);
+    if (firstActive) {
+      handleGroupChange(String(firstActive.id));
+    }
   };
 
-  // Live dynamic calculation preview
-  const poolAmt = Number(form.custom_pool_amount || 0);
-  const bid1 = Number(form.bid_discount || 0);
-  const rate1 = Number(form.commission_percent || 0);
-  const comm1 = Math.round((poolAmt * rate1) / 100);
-  const payout1 = Math.max(0, poolAmt - bid1 - comm1);
-  const dividend1 = Math.max(0, bid1);
+  // Live dynamic calculation matching openAuctionPage() in chit_manager_redesigned.html
+  const selectedChit = groups.find((g) => String(g.id) === String(form.group_id));
+  const chitPrize = Number(selectedChit?.total_pool_amount || 0);
+  const openingCarry = Number(form.opening_carry || 0);
+  const available = chitPrize + openingCarry;
+  const bid1 = Number(form.bid_amount || 0);
+  const rate1 = Number(form.pole1_rate || 0);
+  const fee1 = (bid1 * rate1) / 100;
+  const net1 = Math.max(0, bid1 - fee1);
+  const after1 = Math.max(0, available - bid1);
 
-  const bid2 = Number(form.draw2_bid_discount || 0);
-  const rate2 = Number(form.draw2_commission_percent || 0);
-  const comm2 = form.enable_draw2 ? Math.round((poolAmt * rate2) / 100) : 0;
-  const payout2 = form.enable_draw2 ? Math.max(0, poolAmt - bid2 - comm2) : 0;
+  const bid2 = form.enable_pole2 ? Number(form.pole2_bid_amount || 0) : 0;
+  const rate2 = form.enable_pole2 ? Number(form.pole2_rate || 0) : 0;
+  const fee2 = (bid2 * rate2) / 100;
+  const net2 = Math.max(0, bid2 - fee2);
+  const remaining = Math.max(0, after1 - bid2);
+
+  const perMemberShare = schemeMembers.length ? remaining / schemeMembers.length : 0;
+  const carryForward = form.distribute_balance ? 0 : remaining;
 
   const handleConductSubmit = async (e) => {
     e.preventDefault();
@@ -143,7 +142,8 @@ export default function AuctionsPage() {
     setSaving(true);
     try {
       const winner1 = schemeMembers.find((m) => Number(m.member_id || m.id) === Number(form.winning_member_id));
-      const winner2 = schemeMembers.find((m) => Number(m.member_id || m.id) === Number(form.draw2_member_id));
+      const winner2 = schemeMembers.find((m) => Number(m.member_id || m.id) === Number(form.pole2_member_id));
+      const bidDiscount1 = Math.max(0, chitPrize - bid1);
 
       const payload = {
         group_id: Number(form.group_id),
@@ -152,24 +152,28 @@ export default function AuctionsPage() {
         auction_type: form.auction_type,
         winning_member_id: Number(form.winning_member_id),
         winning_ticket_number: parseInt(winner1?.ticket_number || form.winning_ticket_number || '1', 10),
-        bid_discount: bid1,
+        bid_discount: bidDiscount1,
         auction_date: form.auction_date,
-        pool_source: 'REGULAR',
-        custom_pool_amount: poolAmt,
+        pool_source: openingCarry > 0 ? 'REGULAR_PLUS_RESERVE' : 'REGULAR',
+        custom_pool_amount: available,
         custom_commission_percent: rate1,
-        custom_foreman_commission: comm1,
-        custom_net_payable: payout1,
+        custom_foreman_commission: Math.round(fee1 * 100) / 100,
+        custom_net_payable: Math.round(net1 * 100) / 100,
+        custom_total_dividend: form.distribute_balance ? Math.round(remaining * 100) / 100 : 0,
+        custom_dividend_per_member: form.distribute_balance ? Math.round(perMemberShare * 100) / 100 : 0,
+        custom_double_chit_reserve: Math.round(carryForward * 100) / 100,
         notes: form.notes.trim() || null,
-        conduct_draw2: Boolean(form.enable_draw2 && form.draw2_member_id),
-        draw2: form.enable_draw2 && form.draw2_member_id
+        conduct_draw2: Boolean(form.enable_pole2 && form.pole2_member_id),
+        draw2: form.enable_pole2 && form.pole2_member_id
           ? {
-              winning_member_id: Number(form.draw2_member_id),
-              winning_ticket_number: parseInt(winner2?.ticket_number || form.draw2_ticket_number || '1', 10),
-              pool_amount: poolAmt,
-              bid_discount: bid2,
+              winning_member_id: Number(form.pole2_member_id),
+              winning_ticket_number: parseInt(winner2?.ticket_number || form.pole2_ticket_number || '1', 10),
+              pool_amount: after1,
+              bid_discount: Math.max(0, after1 - bid2),
               custom_commission_percent: rate2,
-              custom_foreman_commission: comm2,
-              custom_net_payable: payout2,
+              custom_foreman_commission: Math.round(fee2 * 100) / 100,
+              custom_net_payable: Math.round(net2 * 100) / 100,
+              custom_double_chit_reserve: Math.round(carryForward * 100) / 100,
               notes: form.notes.trim() || null,
             }
           : null,
@@ -196,7 +200,7 @@ export default function AuctionsPage() {
         payout_status: 'DISBURSED',
         payout_reference: payoutRef.trim() || 'Paid',
       });
-      setSuccess('Auction payout marked as Disbursed.');
+      setSuccess('Auction payout marked as Paid.');
       setPayoutTarget(null);
       setPayoutRef('');
       await loadData();
@@ -218,6 +222,304 @@ export default function AuctionsPage() {
       );
     });
   }, [auctions, groupFilter, search]);
+
+  // Full-page Auction Workspace matching openAuctionPage() in chit_manager_redesigned.html
+  if (showEntry) {
+    return (
+      <div className="auction-workspace">
+        <div className="panel">
+          <div className="panelhead">
+            <div>
+              <h3>New auction</h3>
+              <div className="muted">Enter Pole 1 first. Add Pole 2 only when you want to use the remaining balance.</div>
+            </div>
+            <span className="pill">Auction entry</span>
+          </div>
+
+          {error && <div className="note" style={{ borderColor: '#f7d6d8', background: '#fff0f0', color: '#a63e3e' }}>{error}</div>}
+
+          <form id="auctionPageForm" onSubmit={handleConductSubmit}>
+            <div className="section-title">
+              <span className="section-number">1</span> Auction details
+            </div>
+            <div className="formgrid">
+              <div className="field">
+                <label>Chit group</label>
+                <select
+                  required
+                  value={form.group_id}
+                  onChange={(e) => handleGroupChange(e.target.value)}
+                >
+                  <option value="">Select</option>
+                  {groups.filter((g) => g.status === 'ACTIVE').map((g) => (
+                    <option key={g.id} value={g.id}>{g.group_name}</option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="field">
+                <label>Auction number</label>
+                <input
+                  type="number"
+                  min="1"
+                  required
+                  value={form.period_number}
+                  onChange={(e) => setForm({ ...form, period_number: e.target.value })}
+                />
+              </div>
+
+              <div className="field">
+                <label>Auction date</label>
+                <input
+                  type="date"
+                  required
+                  value={form.auction_date}
+                  onChange={(e) => setForm({ ...form, auction_date: e.target.value })}
+                />
+              </div>
+
+              <div className="field">
+                <label>Previous auction balance (₹)</label>
+                <input
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  value={form.opening_carry}
+                  readOnly
+                />
+              </div>
+            </div>
+          </form>
+        </div>
+
+        <div className="auction-balance">
+          <div style={{ fontWeight: 750 }}>TOTAL AVAILABLE BEFORE POLE 1</div>
+          <div className="metric">{money(available)}</div>
+          <div className="muted">Chit value + previous auction balance</div>
+        </div>
+
+        <div className="panel">
+          <div className="section-title">
+            <span className="section-number">2</span> Pole 1
+          </div>
+          <div className="formgrid">
+            <div className="field">
+              <label>Select winner</label>
+              <select
+                form="auctionPageForm"
+                required
+                value={form.winning_member_id}
+                onChange={(e) => setForm({ ...form, winning_member_id: e.target.value })}
+              >
+                <option value="">Select</option>
+                {schemeMembers.map((m) => (
+                  <option key={m.member_id || m.id} value={m.member_id || m.id}>
+                    {m.full_name}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="field">
+              <label>Winning amount (₹)</label>
+              <input
+                form="auctionPageForm"
+                type="number"
+                min="0"
+                step="0.01"
+                required
+                placeholder="Enter amount"
+                value={form.bid_amount}
+                onChange={(e) => setForm({ ...form, bid_amount: e.target.value })}
+              />
+            </div>
+
+            <div className="field">
+              <label>Commission (%)</label>
+              <input
+                form="auctionPageForm"
+                type="number"
+                min="0"
+                max="100"
+                step="0.01"
+                required
+                placeholder="Enter %"
+                value={form.pole1_rate}
+                onChange={(e) => setForm({ ...form, pole1_rate: e.target.value })}
+              />
+            </div>
+          </div>
+
+          <div className="auction-calc">
+            Commission: <b>{money(fee1)}</b> ({rate1 || 0}%) · Winner receives: <b>{money(net1)}</b>
+          </div>
+        </div>
+
+        {form.enable_pole2 && (
+          <div className="auction-balance">
+            <div style={{ fontWeight: 750 }}>BALANCE LEFT AFTER POLE 1 · AVAILABLE FOR POLE 2</div>
+            <div className="metric">{money(after1)}</div>
+            <div className="muted">This updates automatically after you enter Pole 1.</div>
+          </div>
+        )}
+
+        <div className="panel">
+          <label style={{ display: 'flex', alignItems: 'center', gap: 10, fontWeight: 750, color: '#2457d6', cursor: 'pointer' }}>
+            <input
+              type="checkbox"
+              style={{ width: 18, height: 18 }}
+              checked={form.enable_pole2}
+              onChange={(e) =>
+                setForm({
+                  ...form,
+                  enable_pole2: e.target.checked,
+                  ...(e.target.checked ? {} : { pole2_member_id: '', pole2_bid_amount: '', pole2_rate: '0' }),
+                })
+              }
+            />
+            Add Pole 2 (second winner)
+          </label>
+
+          {form.enable_pole2 && (
+            <div style={{ marginTop: 18 }}>
+              <div className="section-title">
+                <span className="section-number">3</span> Pole 2
+              </div>
+              <div className="formgrid">
+                <div className="field">
+                  <label>Select second winner</label>
+                  <select
+                    form="auctionPageForm"
+                    required
+                    value={form.pole2_member_id}
+                    onChange={(e) => setForm({ ...form, pole2_member_id: e.target.value })}
+                  >
+                    <option value="">Select</option>
+                    {schemeMembers.map((m) => (
+                      <option key={m.member_id || m.id} value={m.member_id || m.id}>
+                        {m.full_name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="field">
+                  <label>Winning amount (₹)</label>
+                  <input
+                    form="auctionPageForm"
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    placeholder="Enter amount"
+                    value={form.pole2_bid_amount}
+                    onChange={(e) => setForm({ ...form, pole2_bid_amount: e.target.value })}
+                  />
+                </div>
+
+                <div className="field">
+                  <label>Commission (%)</label>
+                  <input
+                    form="auctionPageForm"
+                    type="number"
+                    min="0"
+                    max="100"
+                    step="0.01"
+                    value={form.pole2_rate}
+                    onChange={(e) => setForm({ ...form, pole2_rate: e.target.value })}
+                  />
+                </div>
+              </div>
+
+              <div className="auction-calc">
+                Commission: <b>{money(fee2)}</b> ({rate2 || 0}%) · Second winner receives: <b>{money(net2)}</b>
+              </div>
+
+              <button
+                type="button"
+                className="secondary"
+                style={{ marginTop: 12 }}
+                onClick={() => setForm({ ...form, enable_pole2: true, pole2_bid_amount: String(after1) })}
+              >
+                Use full balance for Pole 2
+              </button>
+            </div>
+          )}
+        </div>
+
+        <div className="panel">
+          <div style={{ border: '1px solid #dce7f5', background: '#f7faff', borderRadius: 12, padding: 16, marginBottom: 16 }}>
+            <label style={{ display: 'flex', alignItems: 'center', gap: 11, fontWeight: 800, color: '#244fc0', fontSize: 14, cursor: 'pointer' }}>
+              <input
+                type="checkbox"
+                style={{ width: 19, height: 19 }}
+                checked={form.distribute_balance}
+                onChange={(e) => setForm({ ...form, distribute_balance: e.target.checked })}
+              />
+              Divide remaining balance equally among all chit members
+            </label>
+            <div className="muted" style={{ margin: '7px 0 0 30px' }}>
+              Optional. If selected, the amount left after Pole 1 and Pole 2 will be divided equally among every member in this chit. If not selected, it carries forward to the next auction.
+            </div>
+            <div className="auction-calc" style={{ marginTop: 12 }}>
+              {form.distribute_balance ? (
+                <>
+                  <b>Equal distribution preview</b>
+                  <br />
+                  Remaining amount: {money(remaining)} ÷ {schemeMembers.length} members = <b>{money(perMemberShare)} per member</b>
+                  <div style={{ marginTop: 8 }}>
+                    {schemeMembers.length === 0
+                      ? 'No members are assigned to this chit.'
+                      : schemeMembers.map((m) => (
+                          <div
+                            key={m.member_id || m.id}
+                            style={{ display: 'flex', justifyContent: 'space-between', padding: '4px 0', borderBottom: '1px solid #e6ebf2' }}
+                          >
+                            <span>{m.full_name}</span>
+                            <b>{money(perMemberShare)}</b>
+                          </div>
+                        ))}
+                  </div>
+                </>
+              ) : (
+                "Enable this option to preview each member's share."
+              )}
+            </div>
+          </div>
+
+          <div className="field">
+            <label>Optional note</label>
+            <input
+              form="auctionPageForm"
+              value={form.notes}
+              onChange={(e) => setForm({ ...form, notes: e.target.value })}
+              placeholder="Optional"
+            />
+          </div>
+
+          <div className="auction-calc">
+            {form.distribute_balance ? (
+              <>
+                <b>Carry forward to next auction: {money(0)}</b>
+                <br />
+                <span className="positive">{money(remaining)} will be divided among {schemeMembers.length} chit members.</span>
+              </>
+            ) : (
+              <>Balance carried to the next auction in this chit: <b>{money(carryForward)}</b></>
+            )}
+          </div>
+
+          <div className="auction-footer">
+            <button type="button" className="secondary" onClick={() => setShowEntry(false)}>
+              Cancel
+            </button>
+            <button type="submit" form="auctionPageForm" disabled={saving}>
+              {saving ? 'Saving auction...' : 'Save auction'}
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <>
@@ -246,12 +548,16 @@ export default function AuctionsPage() {
       <div className="panel">
         <div className="panelhead">
           <div>
-            <h3>Auction register ({filteredAuctions.length})</h3>
-            <div className="muted">Record single or double-pole draws with commission and payouts</div>
+            <h3>Auction register</h3>
+            <div className="muted">Double-pole auctions with independent manual commission rates and carry-forward balance.</div>
           </div>
           <button type="button" onClick={openEntryWorkspace}>
             + Record auction
           </button>
+        </div>
+
+        <div className="note">
+          Available prize = chit value + previous carry-forward. Pole 1 and Pole 2 each have their own winner and commission percentage. Unused balance carries forward to the next auction in the same chit group, even if it is on a different date.
         </div>
 
         <div className="toolbar">
@@ -275,13 +581,13 @@ export default function AuctionsPage() {
               <tr>
                 <th>Date</th>
                 <th>Chit</th>
-                <th>Round</th>
-                <th>Winner</th>
-                <th>Bid Discount</th>
-                <th>Commission</th>
-                <th>Net Payout</th>
-                <th>Dividend / Reserve</th>
-                <th>Status</th>
+                <th>Available</th>
+                <th>Pole 1</th>
+                <th>Pole 1 fee</th>
+                <th>Pole 2</th>
+                <th>Pole 2 fee</th>
+                <th>Carry forward</th>
+                <th>Payouts</th>
                 <th>Actions</th>
               </tr>
             </thead>
@@ -291,237 +597,80 @@ export default function AuctionsPage() {
               ) : filteredAuctions.length === 0 ? (
                 <tr><td colSpan={10} className="empty">No records yet</td></tr>
               ) : (
-                filteredAuctions.map((x) => (
-                  <tr key={x.id}>
-                    <td>{formatDate(x.auction_date)}</td>
-                    <td><b>{x.group_name}</b></td>
-                    <td>Period {x.period_number} · Draw #{x.draw_number || 1}</td>
-                    <td><b>{x.winner_name || '—'}</b></td>
-                    <td>{money(x.bid_discount)}</td>
-                    <td>{money(x.foreman_commission)}</td>
-                    <td><b>{money(x.net_payable_amount)}</b></td>
-                    <td>
-                      {Number(x.total_dividend || 0) > 0
-                        ? `Div: ${money(x.total_dividend)}`
-                        : Number(x.double_chit_reserve || 0) > 0
-                        ? `Res: ${money(x.double_chit_reserve)}`
-                        : '—'}
-                    </td>
-                    <td><span className="pill">{x.payout_status || 'PENDING'}</span></td>
-                    <td>
-                      {x.payout_status !== 'DISBURSED' ? (
-                        <button
-                          type="button"
-                          className="secondary"
-                          onClick={() => { setPayoutTarget(x); setPayoutRef(''); }}
-                        >
-                          Mark Paid
-                        </button>
-                      ) : (
-                        <span className="positive">Paid</span>
-                      )}
-                    </td>
-                  </tr>
-                ))
+                (() => {
+                  const grouped = [];
+                  const map = new Map();
+                  filteredAuctions.forEach((a) => {
+                    const key = `${a.group_id}-${a.period_number}`;
+                    if (!map.has(key)) {
+                      const entry = { key, p1: null, p2: null };
+                      map.set(key, entry);
+                      grouped.push(entry);
+                    }
+                    const item = map.get(key);
+                    if (Number(a.draw_number || 1) === 2) item.p2 = a;
+                    else if (!item.p1) item.p1 = a;
+                    else item.p2 = a;
+                  });
+                  return grouped.map(({ key, p1, p2 }) => {
+                    const main = p1 || p2;
+                    const paid1 = p1?.payout_status === 'DISBURSED' || p1?.payout_status === 'PAID';
+                    const paid2 = p2?.payout_status === 'DISBURSED' || p2?.payout_status === 'PAID';
+                    const poolAvailable = Number(main.total_pool_amount || 0);
+                    return (
+                      <tr key={key}>
+                        <td>{formatDate(main.auction_date)}</td>
+                        <td><b>{main.group_name}</b><div className="muted" style={{ fontSize: 11 }}>Period {main.period_number}</div></td>
+                        <td>{money(poolAvailable)}</td>
+                        <td>{p1 ? <><b>{p1.winner_name || '—'}</b><br />{money(p1.net_payable_amount)}</> : '—'}</td>
+                        <td>{p1 ? money(p1.foreman_commission) : '—'}</td>
+                        <td>{p2 ? <><b>{p2.winner_name || '—'}</b><br />{money(p2.net_payable_amount)}</> : '—'}</td>
+                        <td>{p2 ? money(p2.foreman_commission) : '—'}</td>
+                        <td>
+                          <b>{money((p2 || p1)?.double_chit_reserve || 0)}</b>
+                          {Number(main.total_dividend || 0) > 0 && (
+                            <>
+                              <br />
+                              <span className="positive">Distributed: {money(main.total_dividend)} ({money(main.dividend_per_member)} each)</span>
+                            </>
+                          )}
+                        </td>
+                        <td>
+                          {p1 && <div>{paid1 ? 'Pole 1 paid' : 'Pole 1 pending'}</div>}
+                          {p2 && <div>{paid2 ? 'Pole 2 paid' : 'Pole 2 pending'}</div>}
+                        </td>
+                        <td>
+                          <div className="actions">
+                            {p1 && !paid1 && (
+                              <button
+                                type="button"
+                                className="secondary"
+                                onClick={() => { setPayoutTarget(p1); setPayoutRef(''); }}
+                              >
+                                Pole 1 payout
+                              </button>
+                            )}
+                            {p2 && !paid2 && (
+                              <button
+                                type="button"
+                                className="secondary"
+                                onClick={() => { setPayoutTarget(p2); setPayoutRef(''); }}
+                              >
+                                Pole 2 payout
+                              </button>
+                            )}
+                            {(!p1 || paid1) && (!p2 || paid2) && <span className="positive">Settled</span>}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  });
+                })()
               )}
             </tbody>
           </table>
         </div>
       </div>
-
-      {/* Auction Entry Workspace matching chit_manager_redesigned.html .auction-workspace */}
-      {showEntry && (
-        <div className="modal">
-          <div className="dialog">
-            <div className="auction-workspace">
-              <button type="button" className="close" onClick={() => setShowEntry(false)}>✕ Close</button>
-              <h2>Record auction</h2>
-              {error && <div className="note" style={{ borderColor: '#f7d6d8', background: '#fff0f0', color: '#a63e3e' }}>{error}</div>}
-
-              <form onSubmit={handleConductSubmit}>
-                <div className="panel">
-                  <h3 className="section-title">
-                    <span className="section-number">1</span>
-                    <span>Chit group &amp; pool setup</span>
-                  </h3>
-                  <div className="formgrid">
-                    <div className="field">
-                      <label>Chit group *</label>
-                      <select
-                        required
-                        value={form.group_id}
-                        onChange={(e) => handleGroupChange(e.target.value)}
-                      >
-                        <option value="">Select chit group</option>
-                        {groups.filter((g) => g.status === 'ACTIVE').map((g) => (
-                          <option key={g.id} value={g.id}>
-                            {g.group_name} ({money(g.total_pool_amount)})
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-
-                    <div className="field">
-                      <label>Auction date *</label>
-                      <input
-                        type="date"
-                        required
-                        value={form.auction_date}
-                        onChange={(e) => setForm({ ...form, auction_date: e.target.value })}
-                      />
-                    </div>
-
-                    <div className="field">
-                      <label>Period / Round number *</label>
-                      <input
-                        type="number"
-                        required
-                        min="1"
-                        value={form.period_number}
-                        onChange={(e) => setForm({ ...form, period_number: e.target.value })}
-                      />
-                    </div>
-
-                    <div className="field">
-                      <label>Prize pool amount (₹) *</label>
-                      <input
-                        type="number"
-                        required
-                        min="0"
-                        value={form.custom_pool_amount}
-                        onChange={(e) => setForm({ ...form, custom_pool_amount: e.target.value })}
-                      />
-                    </div>
-                  </div>
-                </div>
-
-                <div className="panel">
-                  <h3 className="section-title">
-                    <span className="section-number">2</span>
-                    <span>Pole 1 &amp; Optional Pole 2</span>
-                  </h3>
-                  <div className="formgrid">
-                    <div className="field">
-                      <label>Pole 1 winner *</label>
-                      <select
-                        required
-                        value={form.winning_member_id}
-                        onChange={(e) => setForm({ ...form, winning_member_id: e.target.value })}
-                      >
-                        <option value="">Select member</option>
-                        {schemeMembers.map((m) => (
-                          <option key={m.member_id || m.id} value={m.member_id || m.id}>
-                            {m.full_name} · #{m.ticket_number || 1}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-
-                    <div className="field">
-                      <label>Pole 1 bid discount (₹)</label>
-                      <input
-                        type="number"
-                        min="0"
-                        value={form.bid_discount}
-                        onChange={(e) => setForm({ ...form, bid_discount: e.target.value })}
-                      />
-                    </div>
-
-                    <div className="field">
-                      <label>Pole 1 commission %</label>
-                      <input
-                        type="number"
-                        step="0.1"
-                        min="0"
-                        max="100"
-                        value={form.commission_percent}
-                        onChange={(e) => setForm({ ...form, commission_percent: e.target.value })}
-                      />
-                    </div>
-
-                    <div className="field">
-                      <label>Include Pole 2 (Double draw)?</label>
-                      <select
-                        value={form.enable_draw2 ? 'YES' : 'NO'}
-                        onChange={(e) => setForm({ ...form, enable_draw2: e.target.value === 'YES' })}
-                      >
-                        <option value="NO">No (Single draw)</option>
-                        <option value="YES">Yes (Record Draw #2 too)</option>
-                      </select>
-                    </div>
-
-                    {form.enable_draw2 && (
-                      <>
-                        <div className="field">
-                          <label>Pole 2 winner *</label>
-                          <select
-                            required
-                            value={form.draw2_member_id}
-                            onChange={(e) => setForm({ ...form, draw2_member_id: e.target.value })}
-                          >
-                            <option value="">Select member</option>
-                            {schemeMembers.map((m) => (
-                              <option key={m.member_id || m.id} value={m.member_id || m.id}>
-                                {m.full_name} · #{m.ticket_number || 1}
-                              </option>
-                            ))}
-                          </select>
-                        </div>
-
-                        <div className="field">
-                          <label>Pole 2 bid discount (₹)</label>
-                          <input
-                            type="number"
-                            min="0"
-                            value={form.draw2_bid_discount}
-                            onChange={(e) => setForm({ ...form, draw2_bid_discount: e.target.value })}
-                          />
-                        </div>
-
-                        <div className="field">
-                          <label>Pole 2 commission %</label>
-                          <input
-                            type="number"
-                            step="0.1"
-                            min="0"
-                            max="100"
-                            value={form.draw2_commission_percent}
-                            onChange={(e) => setForm({ ...form, draw2_commission_percent: e.target.value })}
-                          />
-                        </div>
-                      </>
-                    )}
-
-                    <div className="field full">
-                      <label>Notes</label>
-                      <input
-                        value={form.notes}
-                        onChange={(e) => setForm({ ...form, notes: e.target.value })}
-                        placeholder="Optional auction remarks"
-                      />
-                    </div>
-                  </div>
-
-                  <div className="auction-calc">
-                    <b>Live calculation:</b> Pool {money(poolAmt)} · Pole 1 Commission {money(comm1)} · Pole 1 Net Payout <b>{money(payout1)}</b>
-                    {dividend1 > 0 ? ` · Bid Discount ${money(dividend1)}` : ''}
-                    {form.enable_draw2 ? ` | Pole 2 Commission ${money(comm2)} · Pole 2 Net Payout ${money(payout2)}` : ''}
-                  </div>
-                </div>
-
-                <div className="auction-footer">
-                  <button type="button" className="secondary" onClick={() => setShowEntry(false)}>
-                    Cancel
-                  </button>
-                  <button type="submit" disabled={saving}>
-                    {saving ? 'Saving auction...' : 'Save auction'}
-                  </button>
-                </div>
-              </form>
-            </div>
-          </div>
-        </div>
-      )}
 
       {/* Payout Modal */}
       {payoutTarget && (

@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { useRealtimeSync } from '../context/RealtimeContext';
 import api from '../api/client';
-import { formatDate } from '../utils/dateUtils';
+import { formatDate, getServerYMD } from '../utils/dateUtils';
 import { getFriendlyErrorMessage } from '../utils/friendlyError';
 
 const money = (n) => '₹' + Number(n || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 });
@@ -14,7 +14,17 @@ export default function PayoutsPage() {
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
 
-  // Mark Paid modal
+  // Create payout from auction (#modal matching chit_manager_redesigned.html openForm('payout'))
+  const [showCreateModal, setShowCreateModal] = useState(false);
+  const [createForm, setCreateForm] = useState({
+    auction_id: '',
+    date: getServerYMD(),
+    amount: '',
+    ref: '',
+    status: 'DISBURSED',
+  });
+
+  // Mark Paid quick dialog
   const [payoutTarget, setPayoutTarget] = useState(null);
   const [payoutRef, setPayoutRef] = useState('');
   const [saving, setSaving] = useState(false);
@@ -22,7 +32,7 @@ export default function PayoutsPage() {
   const loadData = async () => {
     try {
       const res = await api.get('/admin/auctions');
-      if (res.data?.success) setAuctions(res.data.data || []);
+      if (res.data?.success) setAuctions(Array.isArray(res.data.data) ? res.data.data : []);
     } catch (err) {
       setError(getFriendlyErrorMessage(err, 'Failed to load payouts.'));
     } finally {
@@ -38,6 +48,47 @@ export default function PayoutsPage() {
     loadData();
   });
 
+  const pendingAuctions = useMemo(
+    () => auctions.filter((a) => a.payout_status !== 'DISBURSED'),
+    [auctions]
+  );
+
+  const openCreatePayout = () => {
+    setError('');
+    const first = pendingAuctions[0] || auctions[0];
+    setCreateForm({
+      auction_id: first ? String(first.id) : '',
+      date: getServerYMD(),
+      amount: first ? String(first.net_payable_amount || '') : '',
+      ref: '',
+      status: 'DISBURSED',
+    });
+    setShowCreateModal(true);
+  };
+
+  const handleCreateSubmit = async (e) => {
+    e.preventDefault();
+    if (!createForm.auction_id) {
+      setError('Please select an auction first.');
+      return;
+    }
+    setSaving(true);
+    setError('');
+    try {
+      await api.put(`/admin/auctions/${createForm.auction_id}/payout`, {
+        payout_status: createForm.status,
+        payout_reference: createForm.ref.trim() || (createForm.status === 'DISBURSED' ? 'Paid' : 'Pending'),
+      });
+      setSuccess('Payout status saved.');
+      setShowCreateModal(false);
+      await loadData();
+    } catch (err) {
+      setError(getFriendlyErrorMessage(err, 'Failed to save payout.'));
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const handleConfirmPayout = async (e) => {
     e.preventDefault();
     if (!payoutTarget) return;
@@ -48,7 +99,7 @@ export default function PayoutsPage() {
         payout_status: 'DISBURSED',
         payout_reference: payoutRef.trim() || 'Paid',
       });
-      setSuccess(`Payout marked as Disbursed for ${payoutTarget.winner_name}.`);
+      setSuccess(`Payout marked as Paid for ${payoutTarget.winner_name}.`);
       setPayoutTarget(null);
       setPayoutRef('');
       await loadData();
@@ -102,11 +153,11 @@ export default function PayoutsPage() {
       <div className="panel">
         <div className="panelhead">
           <div>
-            <h3>Payout register ({filtered.length})</h3>
-            <div className="muted">Track and confirm prize payouts from conducted auctions</div>
+            <h3>Payout register</h3>
+            <div className="muted">Create a separate payout for each auction pole. Only Paid payouts update the passbook.</div>
           </div>
-          <button type="button" className="secondary" onClick={loadData}>
-            Refresh
+          <button type="button" onClick={openCreatePayout}>
+            + Create payout from auction
           </button>
         </div>
 
@@ -121,7 +172,7 @@ export default function PayoutsPage() {
             <option value="ALL">All Statuses</option>
             <option value="PENDING">Pending</option>
             <option value="APPROVED">Approved</option>
-            <option value="DISBURSED">Disbursed (Paid)</option>
+            <option value="DISBURSED">Paid</option>
           </select>
         </div>
 
@@ -130,8 +181,8 @@ export default function PayoutsPage() {
             <thead>
               <tr>
                 <th>Date</th>
-                <th>Auction / Round</th>
-                <th>Pole / Draw</th>
+                <th>Auction</th>
+                <th>Pole</th>
                 <th>Member</th>
                 <th>Chit</th>
                 <th>Amount</th>
@@ -150,7 +201,7 @@ export default function PayoutsPage() {
                   <tr key={x.id}>
                     <td>{formatDate(x.auction_date)}</td>
                     <td>Period {x.period_number}</td>
-                    <td>Draw #{x.draw_number || 1}</td>
+                    <td>pole{x.draw_number || 1}</td>
                     <td><b>{x.winner_name || '—'}</b></td>
                     <td>{x.group_name}</td>
                     <td><b>{money(x.net_payable_amount)}</b></td>
@@ -166,7 +217,7 @@ export default function PayoutsPage() {
                           Mark Paid
                         </button>
                       ) : (
-                        <span className="positive">Confirmed</span>
+                        <span className="positive">Paid</span>
                       )}
                     </td>
                   </tr>
@@ -176,6 +227,90 @@ export default function PayoutsPage() {
           </table>
         </div>
       </div>
+
+      {/* Create payout from auction (#modal matching chit_manager_redesigned.html) */}
+      {showCreateModal && (
+        <div id="modal">
+          <div className="modal" onClick={(e) => { if (e.target === e.currentTarget) setShowCreateModal(false); }}>
+            <div className="dialog">
+              <button type="button" className="close" onClick={() => setShowCreateModal(false)}>✕</button>
+              <h2>Add Payout</h2>
+              <form onSubmit={handleCreateSubmit}>
+                <div className="formgrid">
+                  <div className="field full">
+                    <label>Auction result *</label>
+                    <select
+                      required
+                      value={createForm.auction_id}
+                      onChange={(e) => {
+                        const a = auctions.find((x) => String(x.id) === String(e.target.value));
+                        setCreateForm({
+                          ...createForm,
+                          auction_id: e.target.value,
+                          amount: a ? String(a.net_payable_amount || '') : '',
+                        });
+                      }}
+                    >
+                      <option value="">Select</option>
+                      {auctions.map((a) => (
+                        <option key={a.id} value={a.id}>
+                          {a.group_name} · Period {a.period_number} (Pole {a.draw_number || 1}) · {a.winner_name} · {money(a.net_payable_amount)}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="field">
+                    <label>Payout date *</label>
+                    <input
+                      type="date"
+                      required
+                      value={createForm.date}
+                      onChange={(e) => setCreateForm({ ...createForm, date: e.target.value })}
+                    />
+                  </div>
+
+                  <div className="field">
+                    <label>Actual amount paid (₹) *</label>
+                    <input
+                      type="number"
+                      step="0.01"
+                      required
+                      value={createForm.amount}
+                      onChange={(e) => setCreateForm({ ...createForm, amount: e.target.value })}
+                    />
+                  </div>
+
+                  <div className="field">
+                    <label>Payment reference</label>
+                    <input
+                      value={createForm.ref}
+                      onChange={(e) => setCreateForm({ ...createForm, ref: e.target.value })}
+                      placeholder="UPI / Cheque / Cash receipt"
+                    />
+                  </div>
+
+                  <div className="field">
+                    <label>Payment status *</label>
+                    <select
+                      value={createForm.status}
+                      onChange={(e) => setCreateForm({ ...createForm, status: e.target.value })}
+                    >
+                      <option value="DISBURSED">Paid</option>
+                      <option value="PENDING">Pending</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div className="actions">
+                  <button type="button" className="secondary" onClick={() => setShowCreateModal(false)}>Cancel</button>
+                  <button type="submit" disabled={saving}>{saving ? 'Saving...' : 'Save Payout'}</button>
+                </div>
+              </form>
+            </div>
+          </div>
+        </div>
+      )}
 
       {payoutTarget && (
         <div className="app-dialog-backdrop">

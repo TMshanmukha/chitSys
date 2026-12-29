@@ -303,12 +303,13 @@ export default function CollectionsPage() {
         </div>
       </div>
 
-      {/* Record Collection Modal matching chit_manager_redesigned.html .modal > .dialog */}
+      {/* Record Collection Modal matching chit_manager_redesigned.html #modal .modal > .dialog */}
       {showForm && (
-        <div className="modal">
-          <div className="dialog">
-            <button type="button" className="close" onClick={() => setShowForm(false)}>✕ Close</button>
-            <h2>Record collection</h2>
+        <div id="modal">
+          <div className="modal" onClick={(e) => { if (e.target === e.currentTarget) setShowForm(false); }}>
+            <div className="dialog">
+              <button type="button" className="close" onClick={() => setShowForm(false)}>✕</button>
+              <h2>Record Collection</h2>
             {error && <div className="note" style={{ borderColor: '#f7d6d8', background: '#fff0f0', color: '#a63e3e' }}>{error}</div>}
 
             <form onSubmit={handleSubmit}>
@@ -425,6 +426,7 @@ export default function CollectionsPage() {
                 </button>
               </div>
             </form>
+            </div>
           </div>
         </div>
       )}

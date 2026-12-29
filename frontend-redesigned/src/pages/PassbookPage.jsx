@@ -1,8 +1,9 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import api from '../api/client';
 import { formatDate } from '../utils/dateUtils';
 import { getFriendlyErrorMessage } from '../utils/friendlyError';
 import UserAvatar from '../components/UserAvatar';
+import TrendChart from '../components/TrendChart';
 
 const money = (n) => '₹' + Number(n || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 });
 
@@ -16,7 +17,7 @@ export default function PassbookPage() {
 
   useEffect(() => {
     api.get('/admin/members').then((res) => {
-      if (res.data?.success) setMembers(res.data.data || []);
+      if (res.data?.success) setMembers(Array.isArray(res.data.data) ? res.data.data : []);
     }).catch(() => {});
   }, []);
 
@@ -71,19 +72,38 @@ export default function PassbookPage() {
   };
 
   const m = passbookData?.member || {};
-  const enrolled = passbookData?.enrolledGroups || [];
-  const cols = passbookData?.collections || [];
-  const auctions = passbookData?.auctionsWon || [];
-  const dividends = passbookData?.dividendsLedger || [];
+  const enrolled = Array.isArray(passbookData?.enrolledGroups) ? passbookData.enrolledGroups : [];
+  const cols = Array.isArray(passbookData?.collections) ? passbookData.collections : [];
+  const auctions = Array.isArray(passbookData?.auctionsWon) ? passbookData.auctionsWon : [];
+  const dividends = Array.isArray(passbookData?.dividendsLedger) ? passbookData.dividendsLedger : [];
   const sum = passbookData?.summary || {};
+  const totalPayable = enrolled.reduce((s, eg) => s + Number(eg.total_chit_value || 0), 0);
   const net = Number(sum.netPosition || 0);
+  const netPct = totalPayable > 0 ? Math.min(100, (Math.abs(net) / totalPayable) * 100) : 0;
+
+  const { trendLabels, trendValues } = useMemo(() => {
+    const allTx = [
+      ...cols.map((c) => ({ date: String(c.collection_date || c.created_at || '').slice(0, 10), delta: -Number(c.amount || 0) })),
+      ...auctions.map((a) => ({ date: String(a.auction_date || '').slice(0, 10), delta: Number(a.net_payable_amount || 0) })),
+      ...dividends.map((d) => ({ date: String(d.credited_date || '').slice(0, 10), delta: Number(d.dividend_amount || 0) })),
+    ].sort((a, b) => a.date.localeCompare(b.date));
+    let running = 0;
+    const labels = [];
+    const values = [];
+    allTx.forEach((t) => {
+      running += t.delta;
+      labels.push(t.date.slice(5) || 'Entry');
+      values.push(running);
+    });
+    return { trendLabels: labels, trendValues: values };
+  }, [cols, auctions, dividends]);
 
   return (
     <div className="panel">
       <div className="panelhead">
         <div>
           <h3>Member passbook</h3>
-          <div className="muted">Choose a member to open their full chit ledger, payouts, and receipts</div>
+          <div className="muted">Only confirmed payouts &amp; receipts appear here.</div>
         </div>
       </div>
 
@@ -142,68 +162,130 @@ export default function PassbookPage() {
 
           <div className="cards">
             <div className="card">
+              <small>Total payable across chits</small>
+              <div className="metric">{money(totalPayable)}</div>
+            </div>
+            <div className="card">
               <small>Total instalments paid</small>
               <div className="metric positive">{money(sum.totalPaid)}</div>
+            </div>
+            <div className="card">
+              <small>Total pending across chits</small>
+              <div className="metric negative">{money(passbookData.totalPendingSchemeLiability)}</div>
             </div>
             <div className="card">
               <small>Total prize received</small>
               <div className="metric">{money(sum.totalPrizeMoneyWon)}</div>
             </div>
             <div className="card">
-              <small>Total dividends credited</small>
+              <small>Total dividends received</small>
               <div className="metric positive">{money(sum.totalDividendsEarned)}</div>
             </div>
-            <div className="card">
-              <small>Pending liability</small>
-              <div className="metric negative">{money(passbookData.totalPendingSchemeLiability)}</div>
-            </div>
           </div>
+
+          <TrendChart
+            title="Member profit / loss movement"
+            labels={trendLabels}
+            series={[{ name: 'Net cash position', values: trendValues, color: '#3268c8' }]}
+          />
 
           <div className="panel">
             <div className="panelhead">
               <div>
                 <h3>Profit / loss snapshot</h3>
-                <div className="muted">Prize payouts + dividends − instalments paid</div>
+                <div className="muted">Prize payouts + dividends − instalments paid. This is a cash-flow snapshot, not final chit profit while future instalments remain.</div>
               </div>
               <span className={`pill ${net >= 0 ? 'positive' : 'negative'}`}>
-                {net >= 0 ? 'Net received' : 'Instalments paid exceed receipts'}
+                {net > 0.005 ? 'Net received exceeds instalments' : net < -0.005 ? 'Instalments exceed received amount' : 'Break-even so far'}
               </span>
             </div>
             <div className={`metric ${net >= 0 ? 'positive' : 'negative'}`}>
               {net >= 0 ? '+' : ''}{money(net)}
             </div>
+            <div className="net-track" style={{ height: 14, background: '#edf1f7', borderRadius: 20, overflow: 'hidden', marginTop: 12 }}>
+              <div
+                style={{
+                  height: '100%',
+                  width: `${netPct}%`,
+                  background: net >= 0 ? 'linear-gradient(90deg,#27a66b,#7bd6a7)' : 'linear-gradient(90deg,#d45b5b,#f2a0a0)',
+                  borderRadius: 20,
+                  animation: 'progressGrow 1.2s ease-out',
+                }}
+              />
+            </div>
+            <div className="muted" style={{ marginTop: 7 }}>
+              {net >= 0 ? 'Received so far is higher than instalments paid.' : 'Instalments paid are higher than prize and dividend receipts so far.'}
+            </div>
+          </div>
+
+          <div className="note">
+            Each chit has its own independent balance. Dividends and prize payouts do not reduce instalment pending.
           </div>
 
           <h3>Chit-wise balances &amp; dividends</h3>
           {enrolled.length === 0 ? (
             <div className="empty">This member is not assigned to any chit yet.</div>
           ) : (
-            enrolled.map((x) => (
-              <div className="panel" key={x.group_id}>
-                <div className="panelhead">
-                  <h3>{x.group_name}</h3>
-                  <span className="pill">{x.is_prized ? 'Prized' : 'Eligible'}</span>
+            enrolled.map((x) => {
+              const groupDivs = dividends.filter((d) => Number(d.group_id) === Number(x.group_id));
+              return (
+                <div className="panel" key={x.group_id}>
+                  <div className="panelhead">
+                    <h3>{x.group_name}</h3>
+                    <span className="pill">{x.is_prized ? 'Prized' : 'Eligible'}</span>
+                  </div>
+                  <div className="cards">
+                    <div className="card">
+                      <small>Chit payable</small>
+                      <div className="metric">{money(x.total_chit_value)}</div>
+                    </div>
+                    <div className="card">
+                      <small>Paid in this chit</small>
+                      <div className="metric positive">{money(x.total_paid_in_group)}</div>
+                    </div>
+                    <div className="card">
+                      <small>Pending in this chit</small>
+                      <div className="metric negative">{money(x.pending_scheme_balance)}</div>
+                    </div>
+                    <div className="card">
+                      <small>Prize received</small>
+                      <div className="metric">{money(auctions.filter((a) => Number(a.group_id) === Number(x.group_id)).reduce((s, a) => s + Number(a.net_payable_amount || 0), 0))}</div>
+                    </div>
+                    <div className="card">
+                      <small>Dividend received</small>
+                      <div className="metric positive">{money(groupDivs.reduce((s, d) => s + Number(d.dividend_amount || 0), 0))}</div>
+                    </div>
+                  </div>
+                  {groupDivs.length > 0 ? (
+                    <>
+                      <h4>Dividend history</h4>
+                      <div className="tablewrap">
+                        <table>
+                          <thead>
+                            <tr>
+                              <th>Date</th>
+                              <th>Auction</th>
+                              <th>Dividend received</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {groupDivs.map((d) => (
+                              <tr key={d.id}>
+                                <td>{formatDate(d.credited_date)}</td>
+                                <td>Period {d.period_number}</td>
+                                <td className="positive"><b>{money(d.dividend_amount)}</b></td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    </>
+                  ) : (
+                    <div className="muted">No dividend distribution recorded for this chit.</div>
+                  )}
                 </div>
-                <div className="cards">
-                  <div className="card">
-                    <small>Chit payable</small>
-                    <div className="metric">{money(x.total_chit_value)}</div>
-                  </div>
-                  <div className="card">
-                    <small>Paid in this chit</small>
-                    <div className="metric positive">{money(x.total_paid_in_group)}</div>
-                  </div>
-                  <div className="card">
-                    <small>Pending balance</small>
-                    <div className="metric negative">{money(x.pending_scheme_balance)}</div>
-                  </div>
-                  <div className="card">
-                    <small>Advance credit</small>
-                    <div className="metric">{money(x.advance_balance)}</div>
-                  </div>
-                </div>
-              </div>
-            ))
+              );
+            })
           )}
 
           <div className="panel">

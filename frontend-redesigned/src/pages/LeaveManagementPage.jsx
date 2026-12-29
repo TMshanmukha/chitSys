@@ -234,10 +234,11 @@ export default function LeaveManagementPage() {
 
       {/* Apply Leave Modal */}
       {showApplyModal && (
-        <div className="modal">
-          <div className="dialog">
-            <button type="button" className="close" onClick={() => setShowApplyModal(false)}>✕ Close</button>
-            <h2>Apply for leave</h2>
+        <div id="modal">
+          <div className="modal" onClick={(e) => { if (e.target === e.currentTarget) setShowApplyModal(false); }}>
+            <div className="dialog">
+              <button type="button" className="close" onClick={() => setShowApplyModal(false)}>✕</button>
+              <h2>Apply for leave</h2>
             <form onSubmit={handleApplySubmit}>
               <div className="formgrid">
                 {isAdmin && (
@@ -296,6 +297,7 @@ export default function LeaveManagementPage() {
                 </button>
               </div>
             </form>
+            </div>
           </div>
         </div>
       )}
