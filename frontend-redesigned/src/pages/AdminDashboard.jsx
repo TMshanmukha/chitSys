@@ -1,635 +1,232 @@
 import React, { useState, useEffect } from 'react';
-import { useAuth } from '../context/AuthContext';
+import { useNavigate } from 'react-router-dom';
 import { useRealtimeSync } from '../context/RealtimeContext';
 import api from '../api/client';
-import {
-  Layers,
-  Users,
-  UserCheck,
-  Receipt,
-  PlusCircle,
-  MapPin,
-  CheckCircle2,
-  Wallet,
-  Smartphone,
-  ArrowRight,
-  TrendingUp,
-  Gavel,
-  Compass,
-  Coins,
-  Split,
-  Radio,
-  Eye,
-  RefreshCw,
-  Clock,
-  Filter,
-  RotateCcw,
-  Calendar,
-  Sparkles,
-  Target,
-  AlertCircle,
-  Award,
-  Search,
-} from 'lucide-react';
-import { Link } from 'react-router-dom';
-import { formatDate, formatTime, getServerDate } from '../utils/dateUtils';
-import Pagination from '../components/Pagination';
-import ShowMoreText from '../components/ShowMoreText';
-import { smoothScrollTo } from '../utils/scrollHelper';
+import { formatDate } from '../utils/dateUtils';
+
+const money = (n) => '₹' + Number(n || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 });
 
 export default function AdminDashboard() {
-  const { user } = useAuth();
+  const navigate = useNavigate();
   const [data, setData] = useState(null);
+  const [allTimeCollected, setAllTimeCollected] = useState(0);
   const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
-  const [lastUpdated, setLastUpdated] = useState(getServerDate());
 
-  // Pagination states for dashboard overview tables
-  const [groupsPage, setGroupsPage] = useState(1);
-  const [groupsPageSize, setGroupsPageSize] = useState(5);
-  const [recentCollPage, setRecentCollPage] = useState(1);
-  const [recentCollPageSize, setRecentCollPageSize] = useState(5);
-
-  const [overviewFilters, setOverviewFilters] = useState({
-    groupId: '',
-    startDate: '',
-    endDate: '',
-    frequency: '',
-    agentId: '',
-  });
-
-  const fetchDashboard = async (isManual = false, filters = overviewFilters) => {
+  const fetchDashboard = async () => {
     try {
-      if (isManual) setRefreshing(true);
-      else setLoading(true);
-
-      const params = Object.fromEntries(Object.entries(filters).filter(([, val]) => Boolean(val)));
-      const res = await api.get('/admin/overview', { params });
-      if (res.data?.success) {
-        setData(res.data.data);
-        setLastUpdated(getServerDate());
+      const [ovRes, repRes] = await Promise.allSettled([
+        api.get('/admin/overview'),
+        api.get('/admin/reports', { params: { period: 'ALL', groupId: 'ALL' } }),
+      ]);
+      if (ovRes.status === 'fulfilled' && ovRes.value.data?.success) {
+        setData(ovRes.value.data.data);
+      }
+      if (repRes.status === 'fulfilled' && repRes.value.data?.success) {
+        setAllTimeCollected(Number(repRes.value.data.data?.summary?.totalCollected || 0));
       }
     } catch (err) {
       console.error('Failed to load dashboard overview:', err);
     } finally {
       setLoading(false);
-      setRefreshing(false);
     }
   };
 
-  const updateFilter = (key, value) => {
-    const updated = { ...overviewFilters, [key]: value };
-    setOverviewFilters(updated);
-    setGroupsPage(1);
-    setRecentCollPage(1);
-    fetchDashboard(true, updated);
-  };
-
-  const setQuickFrequency = (freq) => {
-    const updated = { ...overviewFilters, frequency: freq };
-    setOverviewFilters(updated);
-    setGroupsPage(1);
-    setRecentCollPage(1);
-    fetchDashboard(true, updated);
-  };
-
-  const clearAllFilters = () => {
-    const reset = { groupId: '', startDate: '', endDate: '', frequency: '', agentId: '' };
-    setOverviewFilters(reset);
-    setGroupsPage(1);
-    setRecentCollPage(1);
-    fetchDashboard(true, reset);
-  };
-
   useEffect(() => {
-    fetchDashboard(false);
+    fetchDashboard();
   }, []);
 
-  useRealtimeSync(['auctions', 'collections', 'groups', 'members', 'agents', 'day_closing', 'commissions'], () => {
-    fetchDashboard(true);
+  useRealtimeSync(['collections', 'auctions', 'groups', 'members', 'agents', 'day_submissions', 'leaves'], () => {
+    fetchDashboard();
   });
 
-  const totalGroups = Number(data?.totalGroups) || 0;
-  const dailyChitGroups = Number(data?.dailyChitGroups ?? data?.dailyRoutes) || 0;
-  const auctionChitGroups = Number(data?.monthlyChitGroups ?? data?.auctionChitGroups ?? data?.monthlyRoutes) || 0;
-  const doubleChitGroups = Number(data?.doubleChitGroups) || 0;
-  const totalMembers = Number(data?.totalMembers) || 0;
-  const totalAgents = Number(data?.totalAgents) || 0;
-  const todayCash = parseFloat(data?.todayCash || 0) || 0;
-  const todayOnline = parseFloat(data?.todayOnline || 0) || 0;
-  const todayAdvanceTotal = parseFloat(data?.todayAdvanceTotal || 0) || 0;
-  const todayTotal = parseFloat(data?.todayTotal || 0) || 0;
-  const expectedTarget = parseFloat(data?.expectedDailyTarget || 0) || 0;
-  const progressPercent = expectedTarget > 0 ? Math.min(Math.round((todayTotal / expectedTarget) * 100), 100) : 0;
-  const dailyOverview = {
-    target: parseFloat(data?.dailyOverview?.target ?? expectedTarget) || 0,
-    cash: parseFloat(data?.dailyOverview?.cash ?? todayCash) || 0,
-    online: parseFloat(data?.dailyOverview?.online ?? todayOnline) || 0,
-    total: parseFloat(data?.dailyOverview?.total ?? todayTotal) || 0,
-    progressPercent: Number(data?.dailyOverview?.progressPercent ?? progressPercent) || 0,
-  };
-  const monthlyOverview = {
-    target: parseFloat(data?.monthlyOverview?.target ?? data?.expectedMonthlyTarget ?? 0) || 0,
-    cash: parseFloat(data?.monthlyOverview?.cash ?? 0) || 0,
-    online: parseFloat(data?.monthlyOverview?.online ?? 0) || 0,
-    total: parseFloat(data?.monthlyOverview?.total ?? 0) || 0,
-    progressPercent: Number(data?.monthlyOverview?.progressPercent ?? 0) || 0,
-  };
-  const totalAuctionsCount = Number(data?.totalAuctionsCount) || 0;
-  const totalDividendsGenerated = parseFloat(data?.totalDividendsGenerated || 0) || 0;
-  const totalPrizeMoneyDisbursed = parseFloat(data?.totalPrizeMoneyDisbursed || 0) || 0;
-  const recentCollections = Array.isArray(data?.recentCollections) ? data.recentCollections.filter(Boolean) : [];
-  const groupsList = Array.isArray(data?.groupsList) ? data.groupsList.filter(Boolean) : [];
-  const agentsSummary = Array.isArray(data?.agentsSummary) ? data.agentsSummary.filter(Boolean) : [];
+  const todayTotal = Number(data?.todayTotal ?? data?.todayCollectionsTotal ?? 0);
+  const todayCash = Number(data?.todayCash ?? data?.todayCashTotal ?? 0);
+  const todayOnline = Number(data?.todayOnline ?? data?.todayOnlineTotal ?? 0);
+  const pendingAdvances = Number(data?.totalPendingAdvances || 0);
 
-  const paginatedGroups = groupsList.slice(
-    (groupsPage - 1) * groupsPageSize,
-    groupsPage * groupsPageSize
-  );
+  const totalGroups = Number(data?.totalGroups || 0);
+  const totalMembers = Number(data?.totalMembers || 0);
+  const totalAgents = Number(data?.totalAgents || 0);
+  const totalCollected = allTimeCollected || Number(data?.totalCollectedAllTime || data?.totalCollected || 0);
+  const totalAuctionsCount = Number(data?.totalAuctionsCount ?? data?.monthlyAuctionsCount ?? 0);
 
-  const paginatedCollections = recentCollections.slice(
-    (recentCollPage - 1) * recentCollPageSize,
-    recentCollPage * recentCollPageSize
-  );
-
-  const greeting = (() => {
-    const hour = getServerDate().getHours();
-    if (hour < 12) return 'Good morning';
-    if (hour < 17) return 'Good afternoon';
-    return 'Good evening';
-  })();
-  const todayDateFormatted = formatDate(getServerDate());
+  const recentCollections = Array.isArray(data?.recentCollections) ? data.recentCollections.slice(0, 8) : [];
 
   return (
-    <div className="space-y-5">
-      {/* Top Greeting & Refresh */}
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-xl sm:text-2xl font-black text-[#18243a] font-heading tracking-tight">
-            {greeting}, {user?.full_name?.split(' ')[0] || 'Administrator'}
-          </h1>
-          <p className="text-xs sm:text-sm text-[#748096] mt-0.5">
-            {todayDateFormatted}
-          </p>
+    <>
+      <div className="cards dashboard-balance-cards">
+        <div className="card balance-highlight">
+          <small>◈ Today&apos;s Receipts</small>
+          <div className="metric">{loading ? '...' : money(todayTotal)}</div>
+          <span className="muted">
+            Cash: {money(todayCash)} · UPI: {money(todayOnline)}
+          </span>
         </div>
 
         <button
           type="button"
-          onClick={() => fetchDashboard(true)}
-          disabled={refreshing}
-          className="p-2.5 rounded-xl bg-white border border-[#e6eaf0] text-[#5b667a] hover:text-[#2463c7] shadow-xs transition-colors cursor-pointer"
-          title="Refresh data"
+          className="card carry-highlight carry-card-button"
+          onClick={() => navigate('/admin/reports')}
+          aria-label="Open financial reports"
         >
-          <RefreshCw className={`w-4 h-4 ${refreshing ? 'animate-spin text-[#2463c7]' : ''}`} />
+          <small>↗ Pending Recoveries</small>
+          <div className="metric">{loading ? '...' : money(pendingAdvances)}</div>
+          <span className="muted">
+            Click to view chit &amp; recovery reports <span aria-hidden="true">↗</span>
+          </span>
         </button>
       </div>
 
-      {/* Primary Collection & Cash Highlights (Calm Reference Cards) */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div className="cm-card cm-balance-highlight">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold text-[#5a6880] uppercase tracking-wider">
-              Today&apos;s Receipts
-            </span>
-            <Wallet className="w-4 h-4 text-[#2463c7]" />
-          </div>
-          <div className="cm-metric text-[#1d54af]">
-            {loading ? '...' : `₹${todayTotal.toLocaleString('en-IN')}`}
-          </div>
-          <div className="text-[11px] text-[#748096] mt-1">
-            Flexible any-amount collections
-          </div>
+      <div className="cards" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))' }}>
+        <div className="card">
+          <small>Total Chit Groups</small>
+          <div className="metric">{loading ? '...' : totalGroups}</div>
         </div>
-
-        <div className="cm-card cm-carry-highlight">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold text-[#5a6880] uppercase tracking-wider">
-              Cash &amp; UPI Split
-            </span>
-            <CheckCircle2 className="w-4 h-4 text-[#16845b]" />
-          </div>
-          <div className="cm-metric text-[#16845b]">
-            {loading ? '...' : `₹${todayTotal.toLocaleString('en-IN')}`}
-          </div>
-          {todayAdvanceTotal > 0 && (
-            <div className="text-[11px] font-semibold text-[#16845b] mt-0.5">
-              Incl. ₹{todayAdvanceTotal.toLocaleString('en-IN')} Advance
-            </div>
-          )}
-          <div className="flex items-center gap-2 mt-2 pt-2 border-t border-[#dcefe5] text-[11px] font-semibold">
-            <span className="text-[#16845b]">Cash: ₹{todayCash.toLocaleString('en-IN')}</span>
-            <span className="text-[#cbd5e1]">|</span>
-            <span className="text-[#2463c7]">UPI: ₹{todayOnline.toLocaleString('en-IN')}</span>
-          </div>
+        <div className="card">
+          <small>Members</small>
+          <div className="metric">{loading ? '...' : totalMembers}</div>
         </div>
-
-        <div className="cm-card">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold text-[#5a6880] uppercase tracking-wider">
-              Pending Recoveries
-            </span>
-            <AlertCircle className="w-4 h-4 text-[#b57b14]" />
-          </div>
-          <div className="cm-metric text-[#9e6811]">
-            {loading ? '...' : `₹${Number(data?.totalPendingAdvances || 0).toLocaleString('en-IN')}`}
-          </div>
-          <div className="text-[11px] text-[#748096] mt-1">
-            Admin-covered installment advances
-          </div>
+        <div className="card">
+          <small>Route Agents</small>
+          <div className="metric">{loading ? '...' : totalAgents}</div>
+        </div>
+        <div className="card">
+          <small>Total Collections</small>
+          <div className="metric">{loading ? '...' : money(totalCollected)}</div>
+        </div>
+        <div className="card">
+          <small>Auctions Completed</small>
+          <div className="metric">{loading ? '...' : totalAuctionsCount}</div>
         </div>
       </div>
 
-      {/* Scheme, People & Auction KPIs */}
-      <div className="cm-cards my-0">
-        <div className="cm-card">
-          <div className="flex items-center justify-between">
-            <small className="text-[11px] font-bold text-[#748096] uppercase">Total Schemes</small>
-            <Layers className="w-4 h-4 text-[#2463c7]" />
-          </div>
-          <div className="cm-metric">{loading ? '...' : totalGroups}</div>
-          <div className="text-[11px] text-[#748096] mt-1">
-            {dailyChitGroups} Daily · {auctionChitGroups} Monthly
-          </div>
-        </div>
-
-        <Link to="/admin/agents" className="cm-card hover:border-[#2463c7] block">
-          <div className="flex items-center justify-between">
-            <small className="text-[11px] font-bold text-[#748096] uppercase">Route Agents</small>
-            <UserCheck className="w-4 h-4 text-[#16845b]" />
-          </div>
-          <div className="cm-metric">{loading ? '...' : totalAgents}</div>
-          <div className="text-[11px] font-semibold text-[#2463c7] mt-1 flex items-center gap-1">
-            <span>View Agents</span>
-            <ArrowRight className="w-3 h-3" />
-          </div>
-        </Link>
-
-        <Link to="/admin/members" className="cm-card hover:border-[#2463c7] block">
-          <div className="flex items-center justify-between">
-            <small className="text-[11px] font-bold text-[#748096] uppercase">Registered Members</small>
-            <Users className="w-4 h-4 text-[#2463c7]" />
-          </div>
-          <div className="cm-metric">{loading ? '...' : totalMembers}</div>
-          <div className="text-[11px] font-semibold text-[#2463c7] mt-1 flex items-center gap-1">
-            <span>View Members</span>
-            <ArrowRight className="w-3 h-3" />
-          </div>
-        </Link>
-
-        <Link to="/admin/auctions" className="cm-card hover:border-[#2463c7] block">
-          <div className="flex items-center justify-between">
-            <small className="text-[11px] font-bold text-[#748096] uppercase">Auctions Completed</small>
-            <Gavel className="w-4 h-4 text-[#9e6811]" />
-          </div>
-          <div className="cm-metric">{loading ? '...' : (Number(data?.monthlyAuctionsCount || totalAuctionsCount) || 0)}</div>
-          <div className="text-[11px] text-[#748096] mt-1">
-            Today: {Number(data?.todayAuctionsCount) || 0} · Daily: {Number(data?.dailyAuctionsCount) || 0}
-          </div>
-        </Link>
-      </div>
-
-      {/* Workspace Shortcuts (Reference Action Hub) & Route Summary */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-        <div className="lg:col-span-2 rounded-[20px] border border-[#dfe8f5] bg-gradient-to-br from-white via-[#f7faff] to-[#edf4ff] p-6 space-y-4">
-          <div className="flex items-center justify-between gap-4">
-            <div>
-              <span className="text-[10px] font-extrabold tracking-[1.5px] text-[#4269a8] uppercase">
-                QUICK ACTIONS
-              </span>
-              <h3 className="text-[20px] font-bold text-[#192d4a] mt-1">What would you like to manage?</h3>
-            </div>
-            <Link to="/admin/reports" className="cm-btn-secondary text-xs">
-              <span>View Reports</span>
-              <ArrowRight className="w-3.5 h-3.5" />
-            </Link>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-            <Link
-              to="/admin/collections"
-              className="sm:col-span-2 flex items-center justify-between p-4 rounded-[14px] bg-gradient-to-r from-[#244f9e] to-[#3569bd] text-white border border-[#244f9e] shadow-sm hover:brightness-105 transition-all"
-            >
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-white/15 text-white flex items-center justify-center shrink-0">
-                  <Receipt className="w-5 h-5" />
-                </div>
-                <div>
-                  <div className="text-sm font-extrabold">Record Collection</div>
-                  <div className="text-[11px] text-[#dce8ff]">Collect daily or monthly installments (cash or UPI)</div>
-                </div>
-              </div>
-              <ArrowRight className="w-4 h-4 text-white shrink-0" />
-            </Link>
-
-            <Link
-              to="/admin/chit-groups"
-              className="flex items-center justify-between p-3.5 rounded-[14px] bg-white hover:border-[#b9cbea] border border-[#e4eaf3] text-xs font-semibold text-[#1b2b43] transition-all"
-            >
-              <div className="flex items-center gap-2.5">
-                <div className="w-10 h-10 rounded-xl bg-[#edf3ff] text-[#315fae] flex items-center justify-center shrink-0">
-                  <Layers className="w-4 h-4" />
-                </div>
-                <div>
-                  <div className="font-bold text-[13px]">Chit Groups</div>
-                  <div className="text-[11px] text-[#7b8799] font-normal">Create or manage chit groups</div>
-                </div>
-              </div>
-              <ArrowRight className="w-3.5 h-3.5 text-[#8b9bb1] shrink-0" />
-            </Link>
-
-            <Link
-              to="/admin/members"
-              className="flex items-center justify-between p-3.5 rounded-[14px] bg-white hover:border-[#b9cbea] border border-[#e4eaf3] text-xs font-semibold text-[#1b2b43] transition-all"
-            >
-              <div className="flex items-center gap-2.5">
-                <div className="w-10 h-10 rounded-xl bg-[#e8f7f1] text-[#16865b] flex items-center justify-center shrink-0">
-                  <Users className="w-4 h-4" />
-                </div>
-                <div>
-                  <div className="font-bold text-[13px]">Members</div>
-                  <div className="text-[11px] text-[#7b8799] font-normal">Enrollments &amp; passbooks</div>
-                </div>
-              </div>
-              <ArrowRight className="w-3.5 h-3.5 text-[#8b9bb1] shrink-0" />
-            </Link>
-
-            <Link
-              to="/admin/auctions"
-              className="flex items-center justify-between p-3.5 rounded-[14px] bg-white hover:border-[#b9cbea] border border-[#e4eaf3] text-xs font-semibold text-[#1b2b43] transition-all"
-            >
-              <div className="flex items-center gap-2.5">
-                <div className="w-10 h-10 rounded-xl bg-[#edf3ff] text-[#315fae] flex items-center justify-center shrink-0">
-                  <Gavel className="w-4 h-4" />
-                </div>
-                <div>
-                  <div className="font-bold text-[13px]">Auctions</div>
-                  <div className="text-[11px] text-[#7b8799] font-normal">Winners, bids &amp; carry-forward</div>
-                </div>
-              </div>
-              <ArrowRight className="w-3.5 h-3.5 text-[#8b9bb1] shrink-0" />
-            </Link>
-
-            <Link
-              to="/admin/agents"
-              className="flex items-center justify-between p-3.5 rounded-xl bg-[#f8f9fb] hover:bg-[#edf3ff] border border-[#e6eaf0] text-xs font-semibold text-[#18243a]"
-            >
-              <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-lg bg-[#f3f6fb] text-[#2463c7] flex items-center justify-center shrink-0">
-                  <UserCheck className="w-4 h-4" />
-                </div>
-                <div>
-                  <div className="font-bold">Collection Agents</div>
-                  <div className="text-[11px] text-[#748096] font-normal">Manage staff accounts &amp; leaves</div>
-                </div>
-              </div>
-              <ArrowRight className="w-3.5 h-3.5 text-[#748096] shrink-0" />
-            </Link>
-
-            <Link
-              to="/admin/day-reviews"
-              className="flex items-center justify-between p-3.5 rounded-xl bg-[#f8f9fb] hover:bg-[#edf3ff] border border-[#e6eaf0] text-xs font-semibold text-[#18243a]"
-            >
-              <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-lg bg-[#effaf5] text-[#16845b] flex items-center justify-center shrink-0">
-                  <CheckCircle2 className="w-4 h-4" />
-                </div>
-                <div>
-                  <div className="font-bold">Day Close Approvals</div>
-                  <div className="text-[11px] text-[#748096] font-normal">Verify cash handovers from agents</div>
-                </div>
-              </div>
-              <ArrowRight className="w-3.5 h-3.5 text-[#748096] shrink-0" />
-            </Link>
-          </div>
-        </div>
-
-        {/* Clean Route Tracking Card (No Dark Canvas / No Ping Animations) */}
-        <div className="cm-panel my-0 flex flex-col justify-between space-y-4">
-          <div className="cm-panelhead mb-0">
-            <div className="flex items-center gap-2">
-              <Compass className="w-4 h-4 text-[#16845b]" />
-              <h3>Route &amp; Territory Map</h3>
-            </div>
-            <span className="cm-pill">2D Overview</span>
-          </div>
-
-          <div className="p-4 rounded-xl bg-[#f8f9fb] border border-[#e6eaf0] space-y-2 text-xs text-[#5d687b]">
-            <div className="flex items-center justify-between font-semibold text-[#18243a]">
-              <span>Active Daily Schemes</span>
-              <span>{dailyChitGroups}</span>
-            </div>
-            <div className="flex items-center justify-between font-semibold text-[#18243a]">
-              <span>Active Monthly Schemes</span>
-              <span>{auctionChitGroups}</span>
-            </div>
-            <div className="flex items-center justify-between font-semibold text-[#18243a]">
-              <span>Double Draw Schemes</span>
-              <span>{doubleChitGroups}</span>
-            </div>
-          </div>
-
-          <Link to="/admin/tracking" className="cm-btn-primary w-full text-xs">
-            <span>Open Route Tracking</span>
-            <ArrowRight className="w-3.5 h-3.5" />
-          </Link>
-        </div>
-      </div>
-
-      {/* Active Groups Overview Table with Automatic Window Move */}
-      <div id="dashboard-schemes-table" className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs overflow-hidden scroll-mt-6">
-        <div className="p-5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+      <section className="action-hub">
+        <div className="action-hub-head">
           <div>
-            <h3 className="font-bold text-slate-900 dark:text-white text-base">
-              Active Chit Schemes ({groupsList.length})
-            </h3>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
-              Running schemes from MySQL database
-            </p>
+            <span className="eyebrow">WORKSPACE SHORTCUTS</span>
+            <h2>What would you like to do?</h2>
+            <p>Start a new chit, manage people, record an auction or check a member account.</p>
           </div>
-          <Link
-            to="/admin/chit-groups"
-            className="text-xs font-semibold text-blue-600 dark:text-blue-400 hover:underline flex items-center gap-1"
-          >
-            <span>Manage All Groups</span>
-            <ArrowRight className="w-3.5 h-3.5" />
-          </Link>
+          <span className="hub-mark">✦</span>
         </div>
 
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
-            <thead className="bg-[#f8f9fb] text-[#5b667a] uppercase tracking-wider font-semibold border-b border-[#e6eaf0]">
+        <div className="quick-actions">
+          <button
+            className="quick-action primary-action"
+            type="button"
+            onClick={() => navigate('/admin/chit-groups')}
+          >
+            <span className="qa-icon">＋</span>
+            <span className="qa-copy">
+              <b>Create chit</b>
+              <small>Set up a new chit group and choose members</small>
+            </span>
+            <span className="qa-arrow">↗</span>
+          </button>
+
+          <button
+            className="quick-action"
+            type="button"
+            onClick={() => navigate('/admin/members')}
+          >
+            <span className="qa-icon mint">♙</span>
+            <span className="qa-copy">
+              <b>Add member</b>
+              <small>Register a member and contact details</small>
+            </span>
+            <span className="qa-arrow">↗</span>
+          </button>
+
+          <button
+            className="quick-action"
+            type="button"
+            onClick={() => navigate('/admin/users')}
+          >
+            <span className="qa-icon violet">♧</span>
+            <span className="qa-copy">
+              <b>Add agent</b>
+              <small>Create an agent login and profile</small>
+            </span>
+            <span className="qa-arrow">↗</span>
+          </button>
+
+          <button
+            className="quick-action"
+            type="button"
+            onClick={() => navigate('/admin/auctions')}
+          >
+            <span className="qa-icon amber">◉</span>
+            <span className="qa-copy">
+              <b>Record auction</b>
+              <small>Enter winners, bids and carry-forward</small>
+            </span>
+            <span className="qa-arrow">↗</span>
+          </button>
+
+          <button
+            className="quick-action"
+            type="button"
+            onClick={() => navigate('/admin/passbook')}
+          >
+            <span className="qa-icon blue">▤</span>
+            <span className="qa-copy">
+              <b>View passbook</b>
+              <small>Check member-wise payments and balance</small>
+            </span>
+            <span className="qa-arrow">↗</span>
+          </button>
+        </div>
+      </section>
+
+      <div className="panel">
+        <div className="panelhead">
+          <h3>Recent activity</h3>
+          <button
+            type="button"
+            className="secondary"
+            onClick={() => navigate('/admin/collections')}
+          >
+            View all →
+          </button>
+        </div>
+
+        <div className="tablewrap">
+          <table>
+            <thead>
               <tr>
-                <th>Scheme Code</th>
-                <th className="py-3 px-4">Group Name</th>
-                <th className="py-3 px-4">Chit Scheme Type</th>
-                <th className="py-3 px-4">Route Track</th>
-                <th className="py-3 px-4">Location</th>
-                <th className="py-3 px-4">Installment</th>
-                <th className="py-3 px-4">Enrolled Members</th>
-                <th className="py-3 px-4">Collection Access</th>
+                <th>Date</th>
+                <th>Member</th>
+                <th>Chit Group</th>
+                <th>Mode</th>
+                <th>Collected By</th>
+                <th className="right">Amount</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-slate-700 dark:text-slate-300">
-              {groupsList.length === 0 ? (
+            <tbody>
+              {loading ? (
                 <tr>
-                  <td colSpan="8" className="py-8 text-center text-slate-500 dark:text-slate-400">
-                    No active chit groups created yet. Click "New Scheme" to start your first scheme.
-                  </td>
+                  <td colSpan={6} className="empty">Loading recent activity...</td>
+                </tr>
+              ) : recentCollections.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className="empty">No records yet</td>
                 </tr>
               ) : (
-                paginatedGroups.map((group) => {
-                  if (!group) return null;
-                  return (
-                    <tr key={group.id} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors">
-                      <td className="py-3 px-4 font-semibold text-blue-600 dark:text-blue-400 font-mono">
-                        {group.group_code || '-'}
-                      </td>
-                      <td className="py-3 px-4 font-semibold text-slate-900 dark:text-white">
-                        {group.group_name || 'Unnamed Chit Scheme'}
-                      </td>
-                      <td className="whitespace-nowrap">
-                        <span className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-bold uppercase bg-[#edf3ff] text-[#2463c7]">
-                          {group.chit_type === 'DAILY_CHIT'
-                            ? 'Daily Chit'
-                            : group.chit_type === 'DOUBLE_CHIT'
-                            ? 'Double Chit'
-                            : 'Auction Chit'}
-                        </span>
-                      </td>
-                      <td className="py-3 px-4">
-                        <span className="inline-block px-2 py-0.5 rounded text-[10px] font-semibold uppercase bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
-                          {group.route_category === 'DAILY_ROUTE' ? 'Daily Route' : 'Monthly Route'}
-                        </span>
-                      </td>
-                      <td className="py-3 px-4 text-slate-600 dark:text-slate-400 flex items-center gap-1.5">
-                        <MapPin className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                        <span>{group.location_name || '-'}</span>
-                      </td>
-                      <td className="py-3 px-4 font-semibold text-slate-900 dark:text-white">
-                        ₹{(parseFloat(group.installment_amount) || 0).toLocaleString('en-IN')}
-                      </td>
-                      <td className="py-3 px-4 font-medium text-slate-800 dark:text-slate-200">
-                        {group.enrolled_members || 0} Members
-                      </td>
-                      <td className="py-3 px-4 text-slate-600 dark:text-slate-400">
-                        <span className="inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 font-medium">
-                          All Field Agents
-                        </span>
-                      </td>
-                    </tr>
-                  );
-                })
+                recentCollections.map((c) => (
+                  <tr key={c.id}>
+                    <td>{formatDate(c.collection_date || c.created_at)}</td>
+                    <td><b>{c.member_name || 'Member'}</b></td>
+                    <td>{c.group_name || 'Chit Group'}</td>
+                    <td><span className="pill">{c.payment_mode || 'CASH'}</span></td>
+                    <td>{c.agent_name || 'Administrator'}</td>
+                    <td className="right positive"><b>{money(c.amount_paid || c.amount)}</b></td>
+                  </tr>
+                ))
               )}
             </tbody>
           </table>
         </div>
-
-        <Pagination
-          currentPage={groupsPage}
-          totalItems={groupsList.length}
-          pageSize={groupsPageSize}
-          onPageChange={(page) => {
-            setGroupsPage(page);
-            smoothScrollTo('dashboard-schemes-table', { offset: 32, behavior: 'smooth' });
-          }}
-          onPageSizeChange={setGroupsPageSize}
-          pageSizeOptions={[5, 10, 20]}
-        />
       </div>
-
-      {/* Recent Collections Table with Automatic Window Move */}
-      <div id="dashboard-collections-table" className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs overflow-hidden scroll-mt-6">
-        <div className="p-5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
-          <div>
-            <h3 className="font-bold text-slate-900 dark:text-white text-base">
-              Recent Collections ({recentCollections.length})
-            </h3>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
-              Latest payment records stored in MySQL
-            </p>
-          </div>
-          <Link
-            to="/admin/collections"
-            className="text-xs font-semibold text-blue-600 dark:text-blue-400 hover:underline flex items-center gap-1"
-          >
-            <span>All Collections</span>
-            <ArrowRight className="w-3.5 h-3.5" />
-          </Link>
-        </div>
-
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
-            <thead className="bg-[#f8f9fb] text-[#5b667a] uppercase tracking-wider font-semibold border-b border-[#e6eaf0]">
-              <tr>
-                <th>Receipt No.</th>
-                <th className="py-3 px-4">Member Name</th>
-                <th className="py-3 px-4">Chit Group</th>
-                <th className="py-3 px-4">Amount</th>
-                <th className="py-3 px-4">Method</th>
-                <th className="py-3 px-4">Collector</th>
-                <th className="py-3 px-4">Time</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-slate-700 dark:text-slate-300">
-              {recentCollections.length === 0 ? (
-                <tr>
-                  <td colSpan="7" className="py-8 text-center text-slate-500 dark:text-slate-400">
-                    No collection records yet today. Go to "Collections" to record payments.
-                  </td>
-                </tr>
-              ) : (
-                paginatedCollections.map((c) => {
-                  if (!c) return null;
-                  return (
-                    <tr key={c.id} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors">
-                      <td className="py-3 px-4 font-mono font-medium text-blue-600 dark:text-blue-400">
-                        {c.receipt_number || '-'}
-                      </td>
-                      <td className="py-3 px-4 font-semibold text-slate-900 dark:text-white">
-                        {c.member_name || 'Subscriber'}
-                      </td>
-                      <td className="py-3 px-4 text-slate-600 dark:text-slate-400">
-                        {c.group_name || 'Scheme'} {c.group_code ? `(${c.group_code})` : ''}
-                      </td>
-                      <td className="py-3 px-4 font-bold text-slate-900 dark:text-white">
-                        ₹{(parseFloat(c.amount) || 0).toLocaleString('en-IN')}
-                      </td>
-                      <td className="py-3 px-4">
-                        <span
-                          className={`inline-block px-2 py-0.5 rounded text-[10px] font-semibold uppercase ${c.payment_method === 'CASH'
-                            ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'
-                            : 'bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300'
-                            }`}
-                        >
-                          {c.payment_method || 'CASH'}
-                        </span>
-                      </td>
-                      <td className="py-3 px-4 text-slate-600 dark:text-slate-400">
-                        {c.agent_name || 'Admin'}
-                      </td>
-                      <td className="py-3 px-4 text-slate-500 font-mono whitespace-nowrap">
-                        {formatDate(c.collection_date || c.created_at)} {c.collection_time ? `· ${formatTime(c.collection_time)}` : ''}
-                      </td>
-                    </tr>
-                  );
-                })
-              )}
-            </tbody>
-          </table>
-        </div>
-
-        <Pagination
-          currentPage={recentCollPage}
-          totalItems={recentCollections.length}
-          pageSize={recentCollPageSize}
-          onPageChange={(page) => {
-            setRecentCollPage(page);
-            smoothScrollTo('dashboard-collections-table', { offset: 32, behavior: 'smooth' });
-          }}
-          onPageSizeChange={setRecentCollPageSize}
-          pageSizeOptions={[5, 10, 20]}
-        />
-      </div>
-    </div>
+    </>
   );
 }

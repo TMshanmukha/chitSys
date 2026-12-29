@@ -17,13 +17,13 @@ import AuctionsPage from './pages/AuctionsPage';
 import UsersPage from './pages/UsersPage';
 import AuditLogsPage from './pages/AuditLogsPage';
 import AdminCommissionsPage from './pages/AdminCommissionsPage';
-import {
-  ChitGroupsPage,
-  MembersPage,
-  CollectionsPage,
-  ReportsPage,
-  SettingsPage,
-} from './pages/ModulePages';
+import ChitGroupsPage from './pages/ChitGroupsPage';
+import MembersPage from './pages/MembersPage';
+import CollectionsPage from './pages/CollectionsPage';
+import PayoutsPage from './pages/PayoutsPage';
+import PassbookPage from './pages/PassbookPage';
+import ReportsPage from './pages/ReportsPage';
+import SettingsPage from './pages/SettingsPage';
 import NotificationsPage from './pages/NotificationsPage';
 import NotFound from './pages/NotFound';
 import LeaveManagementPage from './pages/LeaveManagementPage';
@@ -92,8 +92,9 @@ export default function App() {
               {/* Automatic smooth window move to top on every page transition */}
               <ScrollToTop />
               <Routes>
-                {/* Dual-Business Enterprise Landing Portal */}
-                <Route path="/" element={<BusinessSelectorPage />} />
+                {/* Root opens directly to CHIT MANAGER Login (with Workspace switcher) */}
+                <Route path="/" element={<LoginPage />} />
+                <Route path="/select-business" element={<BusinessSelectorPage />} />
 
                 {/* Authentication Screen (Supports ?business=chitfund and ?business=interest) */}
                 <Route path="/login" element={<LoginPage />} />
@@ -123,6 +124,8 @@ export default function App() {
                   <Route path="edit-requests" element={<CollectionEditRequestsPage />} />
                   <Route path="members" element={<MembersPage />} />
                   <Route path="collections" element={<CollectionsPage />} />
+                  <Route path="payouts" element={<PayoutsPage />} />
+                  <Route path="passbook" element={<PassbookPage />} />
                   <Route path="profile" element={<AdminCommissionsPage />} />
                   <Route path="commissions" element={<AdminCommissionsPage />} />
                   <Route path="earnings" element={<AdminCommissionsPage />} />

@@ -233,7 +233,7 @@ export default function NotificationBell() {
         id="notification-bell-btn"
         onClick={() => setIsOpen(!isOpen)}
         aria-label="Open notifications"
-        className={`relative p-2 rounded-xl border cursor-pointer ${
+        className={`secondary relative p-2 rounded-xl border cursor-pointer ${
           isOpen
             ? 'bg-[#edf3ff] border-[#2463c7] text-[#2463c7]'
             : 'bg-[#f8f9fb] border-[#e6eaf0] text-[#18243a] hover:bg-[#edf3ff] hover:text-[#2463c7]'

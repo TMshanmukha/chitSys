@@ -1,58 +1,34 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { useRealtimeSync } from '../context/RealtimeContext';
 import api from '../api/client';
-import {
-  Users,
-  UserCheck,
-  Shield,
-  PlusCircle,
-  Search,
-  Filter,
-  CheckCircle2,
-  XCircle,
-  Edit3,
-  KeyRound,
-  Phone,
-  Layers,
-  Clock,
-  Loader2,
-  Lock,
-  UserPlus,
-  RefreshCw,
-  Building2,
-  X,
-} from 'lucide-react';
 import { formatDate, formatDateTime } from '../utils/dateUtils';
 import ConfirmModal from '../components/ConfirmModal';
 import { getFriendlyErrorMessage } from '../utils/friendlyError';
-import Pagination from '../components/Pagination';
-import ShowMoreText from '../components/ShowMoreText';
-import { smoothScrollTo, scrollToFormOrModal } from '../utils/scrollHelper';
-import ModalPortal from '../components/ModalPortal';
 import PhotoPickerField from '../components/PhotoPickerField';
+import UserAvatar from '../components/UserAvatar';
+
+const money = (n) => '₹' + Number(n || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 });
 
 export default function UsersPage() {
   const [users, setUsers] = useState([]);
-  const [groups, setGroups] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
-  const [roleFilter, setRoleFilter] = useState('ALL'); // 'ALL' | 'COLLECTION_AGENT' | 'ADMIN'
+  const [roleFilter, setRoleFilter] = useState('ALL');
   const [searchQuery, setSearchQuery] = useState('');
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
 
-  // Pagination state
-  const [currentPage, setCurrentPage] = useState(1);
-  const [pageSize, setPageSize] = useState(10);
-
-  // Modals state
+  // Create / Edit modal state
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [showEditModal, setShowEditModal] = useState(false);
   const [selectedUser, setSelectedUser] = useState(null);
   const [userToToggleStatus, setUserToToggleStatus] = useState(null);
   const [submitting, setSubmitting] = useState(false);
 
-  // Create form
+  // Agent Profile View state
+  const [profileAgent, setProfileAgent] = useState(null);
+  const [profileData, setProfileData] = useState({ cols: [], leaves: [], closes: [] });
+  const [profileLoading, setProfileLoading] = useState(false);
+
   const [createForm, setCreateForm] = useState({
     full_name: '',
     username: '',
@@ -64,7 +40,6 @@ export default function UsersPage() {
   });
   const [createPhotoUploading, setCreatePhotoUploading] = useState(false);
 
-  // Edit form
   const [editForm, setEditForm] = useState({
     full_name: '',
     username: '',
@@ -76,23 +51,14 @@ export default function UsersPage() {
   });
   const [editPhotoUploading, setEditPhotoUploading] = useState(false);
 
-  useEffect(() => {
-    setCurrentPage(1);
-  }, [searchQuery, roleFilter]);
-
   const loadData = async () => {
     try {
-      const [usersRes, groupsRes] = await Promise.all([
-        api.get('/admin/users'),
-        api.get('/admin/groups'),
-      ]);
+      const usersRes = await api.get('/admin/users');
       if (usersRes.data?.success) setUsers(usersRes.data.data || []);
-      if (groupsRes.data?.success) setGroups(groupsRes.data.data || []);
     } catch (err) {
       console.error('Failed to load users:', err);
     } finally {
       setLoading(false);
-      setRefreshing(false);
     }
   };
 
@@ -100,33 +66,48 @@ export default function UsersPage() {
     loadData();
   }, []);
 
-  useRealtimeSync(['agents', 'users', 'groups'], () => {
+  useRealtimeSync(['agents', 'users', 'groups', 'collections'], () => {
     loadData();
   });
 
-  const handleRefresh = () => {
-    setRefreshing(true);
-    loadData();
+  const openAgentProfile = async (agent) => {
+    setProfileAgent(agent);
+    setProfileLoading(true);
+    try {
+      const [cRes, lRes, dRes] = await Promise.all([
+        api.get('/admin/collections', { params: { agentId: agent.id } }),
+        api.get('/admin/leaves'),
+        api.get('/admin/day-submissions'),
+      ]);
+      const colsRaw = cRes.data?.data;
+      const leavesRaw = lRes.data?.leaves;
+      const closesRaw = dRes.data?.data?.submissions ?? dRes.data?.submissions ?? dRes.data?.data;
+      const cols = Array.isArray(colsRaw) ? colsRaw : [];
+      const leaves = (Array.isArray(leavesRaw) ? leavesRaw : []).filter((l) => Number(l.agent_id) === Number(agent.id));
+      const closes = (Array.isArray(closesRaw) ? closesRaw : []).filter((d) => Number(d.agent_id) === Number(agent.id));
+      setProfileData({ cols, leaves, closes });
+    } catch (err) {
+      setError(getFriendlyErrorMessage(err, 'Failed to load agent profile.'));
+    } finally {
+      setProfileLoading(false);
+    }
   };
 
-  // Open Edit Modal with selected user details
-  const handleOpenEdit = (user) => {
-    setSelectedUser(user);
+  const handleOpenEdit = (u) => {
+    setSelectedUser(u);
     setEditForm({
-      full_name: user.full_name || '',
-      username: user.username || '',
-      phone: user.phone || '',
+      full_name: u.full_name || '',
+      username: u.username || '',
+      phone: u.phone || '',
       password: '',
-      is_active: user.is_active ? 1 : 0,
-      photo_url: user.photo_url || '',
-      gender: user.gender || '',
+      is_active: u.is_active ? 1 : 0,
+      photo_url: u.photo_url || '',
+      gender: u.gender || '',
     });
     setError('');
     setShowEditModal(true);
-    scrollToFormOrModal('user-edit-modal');
   };
 
-  // Create Agent / User
   const handleCreateSubmit = async (e) => {
     e.preventDefault();
     if (createPhotoUploading) return;
@@ -135,7 +116,7 @@ export default function UsersPage() {
     setSubmitting(true);
     try {
       const res = await api.post('/admin/users', createForm);
-      setSuccess(res.data?.message || 'Agent account created successfully in MySQL.');
+      setSuccess(res.data?.message || 'Agent account created successfully.');
       setShowCreateModal(false);
       setCreateForm({
         full_name: '',
@@ -148,13 +129,12 @@ export default function UsersPage() {
       });
       loadData();
     } catch (err) {
-      setError(getFriendlyErrorMessage(err, 'Failed to create user account. Please verify details and try again.'));
+      setError(getFriendlyErrorMessage(err, 'Failed to create account.'));
     } finally {
       setSubmitting(false);
     }
   };
 
-  // Update Agent / User
   const handleEditSubmit = async (e) => {
     e.preventDefault();
     if (editPhotoUploading) return;
@@ -173,686 +153,499 @@ export default function UsersPage() {
       if (editForm.password && editForm.password.trim().length >= 4) {
         payload.password = editForm.password.trim();
       }
-
       const res = await api.put(`/admin/users/${selectedUser.id}`, payload);
-      setSuccess(res.data?.message || `User ${selectedUser.username} updated successfully.`);
+      setSuccess(res.data?.message || 'Account updated successfully.');
       setShowEditModal(false);
       loadData();
     } catch (err) {
-      setError(getFriendlyErrorMessage(err, 'Failed to update user account. Please check details and try again.'));
+      setError(getFriendlyErrorMessage(err, 'Failed to update account.'));
     } finally {
       setSubmitting(false);
     }
   };
 
-  // Open confirmation modal for status toggle
-  const handleToggleStatus = (user) => {
-    setUserToToggleStatus(user);
-  };
-
-  // Execute confirmed status toggle
   const executeToggleStatus = async () => {
     if (!userToToggleStatus) return;
     setSubmitting(true);
-    setError('');
     try {
       await api.put(`/admin/users/${userToToggleStatus.id}/status`, { is_active: !userToToggleStatus.is_active });
-      setSuccess(`Account status for ${userToToggleStatus.full_name} · @${userToToggleStatus.username} successfully updated to ${!userToToggleStatus.is_active ? 'Active' : 'Disabled'}.`);
+      setSuccess(`Account status updated for ${userToToggleStatus.full_name}.`);
       setUserToToggleStatus(null);
       await loadData();
     } catch (err) {
       setUserToToggleStatus(null);
-      setError(getFriendlyErrorMessage(err, 'Failed to update account status. Please try again.'));
+      setError(getFriendlyErrorMessage(err, 'Failed to update account status.'));
     } finally {
       setSubmitting(false);
     }
   };
 
-  // Filter users by role and search query
-  const safeUsers = Array.isArray(users) ? users.filter(Boolean) : [];
-  const safeGroups = Array.isArray(groups) ? groups.filter(Boolean) : [];
+  const filteredUsers = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return users.filter((u) => {
+      if (roleFilter === 'COLLECTION_AGENT' && u.role !== 'COLLECTION_AGENT') return false;
+      if (roleFilter === 'ADMIN' && u.role !== 'ADMIN' && u.role !== 'SUPER_ADMIN') return false;
+      if (!q) return true;
+      return (
+        String(u.full_name || '').toLowerCase().includes(q) ||
+        String(u.username || '').toLowerCase().includes(q) ||
+        String(u.phone || '').toLowerCase().includes(q)
+      );
+    });
+  }, [users, roleFilter, searchQuery]);
 
-  const filteredUsers = safeUsers.filter((u) => {
-    if (!u) return false;
-    if (roleFilter === 'COLLECTION_AGENT' && u.role !== 'COLLECTION_AGENT') return false;
-    if (roleFilter === 'ADMIN' && u.role !== 'ADMIN' && u.role !== 'SUPER_ADMIN') return false;
+  const totalAgentsCount = users.filter((u) => u?.role === 'COLLECTION_AGENT').length;
+  const activeAgentsCount = users.filter((u) => u?.role === 'COLLECTION_AGENT' && Boolean(u?.is_active)).length;
+  const adminCount = users.filter((u) => u?.role === 'ADMIN' || u?.role === 'SUPER_ADMIN').length;
 
-    if (!searchQuery.trim()) return true;
-    const q = searchQuery.toLowerCase();
-    const name = (u.full_name || '').toLowerCase();
-    const username = (u.username || '').toLowerCase();
-    const phone = (u.phone || '').toLowerCase();
-    return name.includes(q) || username.includes(q) || phone.includes(q);
-  });
+  // Agent Profile view matching viewAgentProfile() in chit_manager_redesigned.html
+  if (profileAgent) {
+    const { cols, leaves, closes } = profileData;
+    const sum = cols.reduce((s, x) => s + Number(x.amount || 0), 0);
+    const approved = closes
+      .filter((x) => x.status === 'APPROVED')
+      .reduce((s, x) => s + Number(x.total_collected || (Number(x.cash_collected || 0) + Number(x.upi_collected || 0))), 0);
+    const cashWithAgent = Math.max(0, sum - approved);
+    const progress = sum > 0 ? Math.min(100, Math.round((approved / sum) * 100)) : 0;
 
-  const paginatedUsers = filteredUsers.slice((currentPage - 1) * pageSize, currentPage * pageSize);
+    return (
+      <>
+        <div className="panel">
+          <div className="panelhead">
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+              <UserAvatar photoUrl={profileAgent.photo_url} name={profileAgent.full_name} gender={profileAgent.gender} size={42} />
+              <div>
+                <h3>{profileAgent.full_name}</h3>
+                <div className="muted">@{profileAgent.username} · {profileAgent.phone || 'No phone'}</div>
+              </div>
+            </div>
+            <button type="button" className="secondary" onClick={() => setProfileAgent(null)}>
+              ← Back to agents
+            </button>
+          </div>
 
-  const totalAgentsCount = safeUsers.filter((u) => u?.role === 'COLLECTION_AGENT').length;
-  const activeAgentsCount = safeUsers.filter((u) => u?.role === 'COLLECTION_AGENT' && Boolean(u?.is_active)).length;
-  const adminCount = safeUsers.filter((u) => u?.role === 'ADMIN' || u?.role === 'SUPER_ADMIN').length;
+          <div className="cards">
+            <div className="card cash-card">
+              <small>💵 Cash awaiting approval</small>
+              <div className="metric">{profileLoading ? '...' : money(cashWithAgent)}</div>
+              <div className="muted">Collected minus approved handovers</div>
+            </div>
+            <div className="card">
+              <small>Total collections</small>
+              <div className="metric">{profileLoading ? '...' : money(sum)}</div>
+            </div>
+            <div className="card">
+              <small>Approved handovers</small>
+              <div className="metric positive">{profileLoading ? '...' : money(approved)}</div>
+            </div>
+            <div className="card">
+              <small>Collection entries</small>
+              <div className="metric">{profileLoading ? '...' : cols.length}</div>
+            </div>
+          </div>
+
+          <div className="work-progress">
+            <div className="progress-head">
+              <b>Work progress · Cash handover</b>
+              <strong>{progress}%</strong>
+            </div>
+            <div className="progress-track">
+              <div className="progress-fill" style={{ '--progress': `${progress}%` }} />
+            </div>
+            <div className="progress-foot">
+              <span>{money(approved)} approved</span>
+              <span>{money(cashWithAgent)} awaiting handover / approval</span>
+            </div>
+          </div>
+        </div>
+
+        <div className="panel">
+          <h3>Leave history ({leaves.length})</h3>
+          <div className="tablewrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Date</th>
+                  <th>Reason</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {leaves.length === 0 ? (
+                  <tr><td colSpan={3} className="empty">No leave requests</td></tr>
+                ) : (
+                  leaves.map((l) => (
+                    <tr key={l.id}>
+                      <td>{formatDate(l.leave_date)}</td>
+                      <td>{l.reason || '—'}</td>
+                      <td><span className="pill">{l.status}</span></td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div className="panel">
+          <h3>Recent collections ({cols.length})</h3>
+          <div className="tablewrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Date</th>
+                  <th>Chit group</th>
+                  <th>Member</th>
+                  <th>Mode</th>
+                  <th className="right">Amount</th>
+                </tr>
+              </thead>
+              <tbody>
+                {cols.length === 0 ? (
+                  <tr><td colSpan={5} className="empty">No collections recorded</td></tr>
+                ) : (
+                  cols.slice(0, 50).map((c) => (
+                    <tr key={c.id}>
+                      <td>{formatDate(c.collection_date || c.created_at)}</td>
+                      <td>{c.group_name}</td>
+                      <td><b>{c.member_name}</b></td>
+                      <td><span className="pill">{c.payment_method || 'CASH'}</span></td>
+                      <td className="right positive"><b>{money(c.amount)}</b></td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div className="panel">
+          <h3>Day close submissions ({closes.length})</h3>
+          <div className="tablewrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Date</th>
+                  <th>Entries</th>
+                  <th>Total</th>
+                  <th>Status</th>
+                  <th>Admin note</th>
+                </tr>
+              </thead>
+              <tbody>
+                {closes.length === 0 ? (
+                  <tr><td colSpan={5} className="empty">No day close submissions</td></tr>
+                ) : (
+                  closes.map((d) => (
+                    <tr key={d.id}>
+                      <td>{formatDate(d.work_date)}</td>
+                      <td>{d.total_receipts || 0}</td>
+                      <td><b>{money(d.total_collected || (Number(d.cash_collected || 0) + Number(d.upi_collected || 0)))}</b></td>
+                      <td><span className="pill">{d.status}</span></td>
+                      <td>{d.admin_notes || '—'}</td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </>
+    );
+  }
 
   return (
-    <div className="space-y-6 ">
-      {/* Top Banner */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs">
-        <div>
-          <div className="flex items-center gap-2 text-xs font-bold text-blue-600 dark:text-blue-400 uppercase tracking-wider">
-            <UserCheck className="w-4 h-4" />
-            <span>Personnel & Staff Management</span>
-          </div>
-          <h2 className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-white tracking-tight mt-0.5">
-            User & Agent Management
-          </h2>
-          <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-0.5">
-            Create collection agents, edit personal profiles, update passwords/PINs, and manage account statuses
-          </p>
-        </div>
+    <>
+      {error && <div className="note" style={{ borderColor: '#f7d6d8', background: '#fff0f0', color: '#a63e3e' }}>{error}</div>}
+      {success && <div className="note" style={{ borderColor: '#cfe9dc', background: '#effaf5', color: '#16845b' }}>{success}</div>}
 
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={handleRefresh}
-            disabled={refreshing}
-            className="p-2.5 rounded-xl text-slate-600 dark:text-slate-300 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 transition-colors cursor-pointer"
-            title="Refresh Users"
-          >
-            <RefreshCw className={`w-4 h-4 ${refreshing ? 'animate-spin text-blue-600' : ''}`} />
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setShowCreateModal(true);
-              setError('');
-              scrollToFormOrModal('user-create-modal');
-            }}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold text-white bg-blue-600 hover:bg-blue-700 shadow-xs transition-colors cursor-pointer"
-          >
-            <PlusCircle className="w-4 h-4" />
-            <span>Create New Agent</span>
-          </button>
+      <div className="cards">
+        <div className="card">
+          <small>Total Collection Agents</small>
+          <div className="metric">{loading ? '...' : totalAgentsCount}</div>
+        </div>
+        <div className="card">
+          <small>Active Accounts</small>
+          <div className="metric positive">{loading ? '...' : activeAgentsCount}</div>
+        </div>
+        <div className="card">
+          <small>Administrators</small>
+          <div className="metric">{loading ? '...' : adminCount}</div>
+        </div>
+        <div className="card">
+          <small>Total Staff</small>
+          <div className="metric">{loading ? '...' : users.length}</div>
         </div>
       </div>
 
-      {/* Alert Banners */}
-      {success && (
-        <div className="p-3.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-900/50 text-emerald-700 dark:text-emerald-300 text-xs flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
-            <span>{success}</span>
+      <div className="panel">
+        <div className="panelhead">
+          <div>
+            <h3>Agent profiles ({filteredUsers.length})</h3>
+            <div className="muted">Create agent logins, view profiles, and manage access</div>
           </div>
-          <button type="button" onClick={() => setSuccess('')} className="text-emerald-600 font-bold hover:underline">
-            ✕
-          </button>
-        </div>
-      )}
-
-      {error && (
-        <div className="p-3.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900/50 text-rose-700 dark:text-rose-300 text-xs flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <XCircle className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0" />
-            <span>{error}</span>
-          </div>
-          <button type="button" onClick={() => setError('')} className="text-rose-600 font-bold hover:underline">
-            ✕
-          </button>
-        </div>
-      )}
-
-      {/* Summary Stat Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div className="p-4 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs">
-          <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
-            Total Collection Agents
-          </span>
-          <div className="mt-2 flex items-baseline justify-between">
-            <span className="text-2xl font-extrabold text-slate-900 dark:text-white">
-              {loading ? '...' : totalAgentsCount}
-            </span>
-            <span className="text-xs text-blue-600 font-medium">Field Staff</span>
-          </div>
-          <p className="text-[11px] text-slate-400 mt-1">Authorized for cash & digital collection</p>
-        </div>
-
-        <div className="p-4 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs">
-          <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
-            Active Accounts
-          </span>
-          <div className="mt-2 flex items-baseline justify-between">
-            <span className="text-2xl font-extrabold text-emerald-600 dark:text-emerald-400">
-              {loading ? '...' : activeAgentsCount}
-            </span>
-            <span className="text-xs text-emerald-600 font-medium">Can Log In</span>
-          </div>
-          <p className="text-[11px] text-slate-400 mt-1">Enabled for mobile & route collection</p>
-        </div>
-
-        <div className="p-4 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs">
-          <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
-            Administrators
-          </span>
-          <div className="mt-2 flex items-baseline justify-between">
-            <span className="text-2xl font-extrabold text-purple-600 dark:text-purple-400">
-              {loading ? '...' : adminCount}
-            </span>
-            <span className="text-xs text-purple-600 font-medium">Super Admin</span>
-          </div>
-          <p className="text-[11px] text-slate-400 mt-1">Full control over schemes & auctions</p>
-        </div>
-      </div>
-
-      {/* Filter Tabs and Search */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        {/* Role Tabs with Automatic Window Move */}
-        <div className="flex items-center gap-2 overflow-x-auto text-xs font-semibold">
-          <span className="text-xs font-semibold text-slate-600 dark:text-slate-400 mr-1 shrink-0">Filter Staff:</span>
-          <button
-            type="button"
-            onClick={() => {
-              setRoleFilter('ALL');
-              smoothScrollTo('users-table-container', { offset: 32, behavior: 'smooth' });
-            }}
-            className={`px-3.5 py-1.5 rounded-lg border transition-all cursor-pointer font-medium shrink-0 ${
-              roleFilter === 'ALL'
-                ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900 border-slate-900 dark:border-white shadow-xs'
-                : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:border-slate-300'
-            }`}
-          >
-            All Accounts ({users.length})
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setRoleFilter('COLLECTION_AGENT');
-              smoothScrollTo('users-table-container', { offset: 32, behavior: 'smooth' });
-            }}
-            className={`px-3.5 py-1.5 rounded-lg border transition-all cursor-pointer font-medium shrink-0 ${
-              roleFilter === 'COLLECTION_AGENT'
-                ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900 border-slate-900 dark:border-white shadow-xs'
-                : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:border-slate-300'
-            }`}
-          >
-            🚚 Collection Agents ({totalAgentsCount})
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setRoleFilter('ADMIN');
-              smoothScrollTo('users-table-container', { offset: 32, behavior: 'smooth' });
-            }}
-            className={`px-3.5 py-1.5 rounded-lg border transition-all cursor-pointer font-medium shrink-0 ${
-              roleFilter === 'ADMIN'
-                ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900 border-slate-900 dark:border-white shadow-xs'
-                : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:border-slate-300'
-            }`}
-          >
-            🛡️ Administrators ({adminCount})
+          <button type="button" onClick={() => { setError(''); setShowCreateModal(true); }}>
+            + Add agent
           </button>
         </div>
 
-        {/* Search */}
-        <div className="relative w-full sm:w-72">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+        <div className="toolbar">
           <input
-            type="text"
+            type="search"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search by name, username, phone..."
-            className="w-full pl-9 pr-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl text-xs text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600"
+            placeholder="Search name, username, phone..."
           />
-        </div>
-      </div>
-
-      {/* Users & Agents Table with Automatic Window Move */}
-      <div id="users-table-container" className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs overflow-hidden scroll-mt-6">
-        <div className="p-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between text-xs text-slate-500">
-          <span className="font-semibold text-slate-800 dark:text-slate-200">
-            Registered Users ({filteredUsers.length})
-          </span>
-          <span className="font-mono text-[11px]">Dates: DD/MM/YYYY</span>
+          <select value={roleFilter} onChange={(e) => setRoleFilter(e.target.value)}>
+            <option value="ALL">All Accounts ({users.length})</option>
+            <option value="COLLECTION_AGENT">Collection Agents ({totalAgentsCount})</option>
+            <option value="ADMIN">Administrators ({adminCount})</option>
+          </select>
         </div>
 
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
-            <thead className="bg-[#f8f9fb] border-b border-[#e6eaf0] text-[#5b667a] uppercase tracking-wider font-semibold">
+        <div className="tablewrap">
+          <table>
+            <thead>
               <tr>
-                <th className="py-3.5 px-4">User / Agent Name</th>
-                <th className="py-3.5 px-4">Username (Login ID)</th>
-                <th className="py-3.5 px-4">Role</th>
-                <th className="py-3.5 px-4">Contact Phone</th>
-                <th className="py-3.5 px-4">Collection Access</th>
-                <th className="py-3.5 px-4">Last Login Time</th>
-                <th className="py-3.5 px-4">Status</th>
-                <th className="py-3.5 px-4 text-right">Actions</th>
+                <th>Agent / Staff</th>
+                <th>Username</th>
+                <th>Role</th>
+                <th>Phone</th>
+                <th>Today&apos;s Collections</th>
+                <th>Last Login</th>
+                <th>Status</th>
+                <th>Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-slate-700 dark:text-slate-300">
+            <tbody>
               {loading ? (
-                <tr>
-                  <td colSpan="8" className="py-12 text-center text-slate-400">
-                    Loading accounts from MySQL database...
-                  </td>
-                </tr>
+                <tr><td colSpan={8} className="empty">Loading accounts...</td></tr>
               ) : filteredUsers.length === 0 ? (
-                <tr>
-                  <td colSpan="8" className="py-12 text-center text-slate-500">
-                    No user accounts match your search. Click "Create New Agent" above.
-                  </td>
-                </tr>
+                <tr><td colSpan={8} className="empty">No records yet</td></tr>
               ) : (
-                paginatedUsers.map((u) => {
-                  if (!u) return null;
-                  return (
-                    <tr key={u.id} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors">
-                      {/* Full Name & Creation Date */}
-                      <td className="py-3.5 px-4">
-                        <div className="font-bold text-slate-900 dark:text-white">
-                          {u.full_name || 'Unnamed User'}
+                filteredUsers.map((u) => (
+                  <tr key={u.id}>
+                    <td>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                        <UserAvatar photoUrl={u.photo_url} name={u.full_name} gender={u.gender} size={34} />
+                        <div>
+                          <b>{u.full_name || 'Unnamed'}</b>
+                          <div className="muted" style={{ fontSize: 11 }}>Added {formatDate(u.created_at)}</div>
                         </div>
-                        <span className="text-[11px] text-slate-400 font-mono">
-                          Added: {formatDate(u.created_at)}
-                        </span>
-                      </td>
-
-                      {/* Username */}
-                      <td className="py-3.5 px-4 font-mono font-medium text-blue-600 dark:text-blue-400">
-                        @{u.username || 'user'}
-                      </td>
-
-                      {/* Role Badge */}
-                      <td className="py-3.5 px-4">
-                        <span
-                          className={`inline-block px-2 py-0.5 rounded text-[11px] font-bold whitespace-nowrap ${
-                            u.role === 'SUPER_ADMIN' || u.role === 'ADMIN'
-                              ? 'bg-[#edf3ff] text-[#2463c7]'
-                              : 'bg-[#f8f9fb] text-[#18243a] border border-[#dce3ed]'
-                          }`}
-                        >
-                          {u.role === 'COLLECTION_AGENT' ? 'Route Agent' : (u.role || 'USER')}
-                        </span>
-                      </td>
-
-                      {/* Contact Phone */}
-                      <td className="py-3.5 px-4 font-mono">
-                        <div className="flex items-center gap-1.5">
-                          <Phone className="w-3.5 h-3.5 text-slate-400" />
-                          <span>{u.phone || 'No phone'}</span>
-                        </div>
-                      </td>
-
-                      {/* Collection Access & Today Collections */}
-                      <td className="py-3.5 px-4 max-w-xs">
-                        {u.role === 'COLLECTION_AGENT' ? (
-                          <div className="space-y-1 whitespace-nowrap">
-                            <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[11px] font-bold bg-[#edf3ff] text-[#2463c7]">
-                              <span>Open Pool</span>
-                            </span>
-                            {Number(u.today_total || 0) > 0 && (
-                              <div className="flex items-center gap-1.5 text-[10px] pt-0.5">
-                                <span className="px-1.5 py-0.5 rounded bg-[#f8f9fb] text-[#18243a] border border-[#dce3ed] font-mono font-bold">
-                                  Cash: ₹{Number(u.today_cash || 0).toLocaleString('en-IN')}
-                                </span>
-                                <span className="px-1.5 py-0.5 rounded bg-[#edf3ff] text-[#2463c7] font-mono font-bold">
-                                  UPI: ₹{Number(u.today_upi || u.today_online || 0).toLocaleString('en-IN')}
-                                </span>
-                              </div>
-                            )}
-                          </div>
-                        ) : (
-                          <span className="text-slate-400">All Schemes Access</span>
-                        )}
-                      </td>
-
-                      {/* Last Login Time in DD/MM/YYYY format */}
-                      <td className="py-3.5 px-4 font-mono text-[11px] text-slate-500 whitespace-nowrap">
-                        {u.last_login_at ? formatDateTime(u.last_login_at) : 'Never logged in'}
-                      </td>
-
-                      {/* Status */}
-                      <td className="py-3.5 px-4">
-                        <button
-                          type="button"
-                          onClick={() => handleToggleStatus(u)}
-                          className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold cursor-pointer transition-colors ${
-                            u.is_active
-                              ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 hover:bg-emerald-100'
-                              : 'bg-rose-50 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300 hover:bg-rose-100'
-                          }`}
-                          title="Click to toggle account status"
-                        >
-                          <span className={`w-1.5 h-1.5 rounded-full ${u.is_active ? 'bg-emerald-500' : 'bg-rose-500'}`} />
-                          <span>{u.is_active ? 'Active' : 'Disabled'}</span>
-                        </button>
-                      </td>
-
-                      {/* Actions: Edit Profile & Password */}
-                      <td className="py-3.5 px-4 text-right">
-                        <div className="flex items-center justify-end gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => handleOpenEdit(u)}
-                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 font-semibold transition-colors cursor-pointer"
-                          >
-                            <Edit3 className="w-3.5 h-3.5 text-blue-600" />
-                            <span>Edit</span>
+                      </div>
+                    </td>
+                    <td>@{u.username}</td>
+                    <td><span className="pill">{u.role === 'COLLECTION_AGENT' ? 'Route Agent' : u.role}</span></td>
+                    <td>{u.phone || '—'}</td>
+                    <td>
+                      {u.role === 'COLLECTION_AGENT'
+                        ? Number(u.today_total || 0) > 0
+                          ? `Cash: ${money(u.today_cash)} · UPI: ${money(u.today_upi || u.today_online)}`
+                          : 'Open Pool'
+                        : 'All Schemes'}
+                    </td>
+                    <td>{u.last_login_at ? formatDateTime(u.last_login_at) : 'Never'}</td>
+                    <td>
+                      <button
+                        type="button"
+                        className={u.is_active ? 'secondary' : 'danger'}
+                        onClick={() => setUserToToggleStatus(u)}
+                      >
+                        {u.is_active ? 'Active' : 'Disabled'}
+                      </button>
+                    </td>
+                    <td>
+                      <div className="actions">
+                        {u.role === 'COLLECTION_AGENT' && (
+                          <button type="button" className="secondary" onClick={() => openAgentProfile(u)}>
+                            ◉ View
                           </button>
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })
+                        )}
+                        <button type="button" className="secondary" onClick={() => handleOpenEdit(u)}>
+                          Edit
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))
               )}
             </tbody>
           </table>
         </div>
-
-        <Pagination
-          currentPage={currentPage}
-          totalItems={filteredUsers.length}
-          pageSize={pageSize}
-          onPageChange={(page) => {
-            setCurrentPage(page);
-            smoothScrollTo('users-table-container', { offset: 32, behavior: 'smooth' });
-          }}
-          onPageSizeChange={setPageSize}
-        />
       </div>
 
-      {/* CREATE AGENT / USER MODAL */}
-      <ModalPortal
-        id="user-create-modal"
-        isOpen={showCreateModal}
-        onClose={() => setShowCreateModal(false)}
-      >
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl max-w-2xl w-full shadow-2xl p-6 sm:p-8 space-y-6 my-auto max-h-[92vh] overflow-y-auto">
-            <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-4">
-              <div className="flex items-center gap-3">
-                <div className="p-2.5 rounded-2xl bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400">
-                  <UserPlus className="w-6 h-6" />
-                </div>
-                <div>
-                  <h3 className="font-extrabold text-slate-900 dark:text-white text-lg sm:text-xl font-heading">
-                    Create Agent / Staff Account
-                  </h3>
-                  <p className="text-xs text-slate-500">Configure new user profile and security credentials</p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowCreateModal(false)}
-                className="p-1.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 rounded-xl cursor-pointer"
-              >
-                <X className="w-6 h-6" />
-              </button>
-            </div>
+      {/* Create Agent Modal matching .modal > .dialog */}
+      {showCreateModal && (
+        <div className="modal">
+          <div className="dialog">
+            <button type="button" className="close" onClick={() => setShowCreateModal(false)}>✕ Close</button>
+            <h2>Add agent</h2>
+            {error && <div className="note" style={{ borderColor: '#f7d6d8', background: '#fff0f0', color: '#a63e3e' }}>{error}</div>}
 
-            <form onSubmit={handleCreateSubmit} className="space-y-5">
-              <PhotoPickerField
-                label="Agent / Staff Photo"
-                value={createForm.photo_url}
-                name={createForm.full_name}
-                gender={createForm.gender}
-                folder="chitsys/chitfund/agents"
-                onChange={(url) => setCreateForm((prev) => ({ ...prev, photo_url: url }))}
-                onGenderChange={(g) => setCreateForm((prev) => ({ ...prev, gender: g }))}
-                onError={setError}
-                onUploadingChange={setCreatePhotoUploading}
-              />
+            <form onSubmit={handleCreateSubmit}>
+              <div className="formgrid">
+                <div className="field full">
+                  <PhotoPickerField
+                    label="Agent / Staff Photo"
+                    value={createForm.photo_url}
+                    name={createForm.full_name}
+                    gender={createForm.gender}
+                    folder="chitsys/chitfund/agents"
+                    onChange={(url) => setCreateForm((prev) => ({ ...prev, photo_url: url }))}
+                    onGenderChange={(g) => setCreateForm((prev) => ({ ...prev, gender: g }))}
+                    onError={setError}
+                    onUploadingChange={setCreatePhotoUploading}
+                  />
+                </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-sm font-bold text-slate-800 dark:text-slate-200 mb-1.5">
-                    Full Legal Name *
-                  </label>
+                <div className="field">
+                  <label>Full name *</label>
                   <input
-                    type="text"
                     required
                     value={createForm.full_name}
                     onChange={(e) => setCreateForm({ ...createForm, full_name: e.target.value })}
                     placeholder="e.g. S. Venkatesh"
-                    className="w-full px-4 py-3 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-slate-900 dark:text-white text-sm font-medium focus:ring-2 focus:ring-blue-600 focus:outline-none"
                   />
                 </div>
 
-                <div>
-                  <label className="block text-sm font-bold text-slate-800 dark:text-slate-200 mb-1.5">
-                    Username (Login ID) *
-                  </label>
+                <div className="field">
+                  <label>Username (Login ID) *</label>
                   <input
-                    type="text"
                     required
                     value={createForm.username}
                     onChange={(e) => setCreateForm({ ...createForm, username: e.target.value })}
-                    placeholder="e.g. agent_venkat"
-                    className="w-full px-4 py-3 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-slate-900 dark:text-white text-sm font-medium focus:ring-2 focus:ring-blue-600 focus:outline-none"
+                    placeholder="e.g. venkatesh"
                   />
                 </div>
-              </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-sm font-bold text-slate-800 dark:text-slate-200 mb-1.5">
-                    Contact Phone (10 digits) *
-                  </label>
+                <div className="field">
+                  <label>Phone number *</label>
                   <input
-                    type="tel"
                     required
                     value={createForm.phone}
                     onChange={(e) => setCreateForm({ ...createForm, phone: e.target.value })}
-                    placeholder="e.g. 9848012345"
-                    className="w-full px-4 py-3 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-slate-900 dark:text-white text-sm font-medium focus:ring-2 focus:ring-blue-600 focus:outline-none"
+                    placeholder="10-digit mobile number"
                   />
                 </div>
 
-                <div>
-                  <label className="block text-sm font-bold text-slate-800 dark:text-slate-200 mb-1.5">
-                    Login Password / PIN *
-                  </label>
+                <div className="field">
+                  <label>Password / PIN *</label>
                   <input
                     type="password"
                     required
-                    minLength={4}
                     value={createForm.password}
                     onChange={(e) => setCreateForm({ ...createForm, password: e.target.value })}
-                    placeholder="Minimum 4 characters"
-                    className="w-full px-4 py-3 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-slate-900 dark:text-white text-sm font-medium focus:ring-2 focus:ring-blue-600 focus:outline-none"
+                    placeholder="Enter login password"
                   />
+                </div>
+
+                <div className="field">
+                  <label>Role *</label>
+                  <select
+                    value={createForm.role}
+                    onChange={(e) => setCreateForm({ ...createForm, role: e.target.value })}
+                  >
+                    <option value="COLLECTION_AGENT">Collection Agent</option>
+                    <option value="ADMIN">Administrator</option>
+                  </select>
                 </div>
               </div>
 
-              <div>
-                <label className="block text-sm font-bold text-slate-800 dark:text-slate-200 mb-1.5">
-                  Account Role
-                </label>
-                <select
-                  value={createForm.role}
-                  onChange={(e) => setCreateForm({ ...createForm, role: e.target.value })}
-                  className="w-full px-4 py-3 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-slate-900 dark:text-white text-sm font-semibold focus:ring-2 focus:ring-blue-600 focus:outline-none"
-                >
-                  <option value="COLLECTION_AGENT">Collection Agent (Route Staff)</option>
-                  <option value="ADMIN">Administrator (Full Access)</option>
-                </select>
-              </div>
-
-              <div className="pt-4 flex items-center justify-end gap-3 border-t border-slate-100 dark:border-slate-800">
-                <button
-                  type="button"
-                  onClick={() => setShowCreateModal(false)}
-                  className="px-5 py-2.5 rounded-xl text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 font-bold text-sm transition-colors cursor-pointer"
-                >
-                  Cancel
+              <div className="actions">
+                <button type="submit" disabled={submitting || createPhotoUploading}>
+                  {submitting ? 'Creating...' : 'Create account'}
                 </button>
-                <button
-                  type="submit"
-                  disabled={submitting || createPhotoUploading}
-                  className="px-6 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm shadow-md hover:shadow-lg transition-all flex items-center gap-2 disabled:opacity-50 cursor-pointer"
-                >
-                  {submitting ? <Loader2 className="w-5 h-5 animate-spin" /> : 'Create Account'}
+                <button type="button" className="secondary" onClick={() => setShowCreateModal(false)}>
+                  Cancel
                 </button>
               </div>
             </form>
           </div>
-        </ModalPortal>
+        </div>
+      )}
 
-      {/* EDIT / UPDATE USER MODAL */}
-      {selectedUser && (
-        <ModalPortal
-          id="user-edit-modal"
-          isOpen={showEditModal && Boolean(selectedUser)}
-          onClose={() => setShowEditModal(false)}
-        >
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl max-w-2xl w-full shadow-2xl p-6 sm:p-8 space-y-6 my-auto max-h-[92vh] overflow-y-auto">
-            <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-4">
-              <div className="flex items-center gap-3">
-                <div className="p-2.5 rounded-2xl bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400">
-                  <Edit3 className="w-6 h-6" />
+      {/* Edit Agent Modal matching .modal > .dialog */}
+      {showEditModal && selectedUser && (
+        <div className="modal">
+          <div className="dialog">
+            <button type="button" className="close" onClick={() => setShowEditModal(false)}>✕ Close</button>
+            <h2>Edit agent · {selectedUser.full_name}</h2>
+            {error && <div className="note" style={{ borderColor: '#f7d6d8', background: '#fff0f0', color: '#a63e3e' }}>{error}</div>}
+
+            <form onSubmit={handleEditSubmit}>
+              <div className="formgrid">
+                <div className="field full">
+                  <PhotoPickerField
+                    label="Agent / Staff Photo"
+                    value={editForm.photo_url}
+                    name={editForm.full_name}
+                    gender={editForm.gender}
+                    folder="chitsys/chitfund/agents"
+                    onChange={(url) => setEditForm((prev) => ({ ...prev, photo_url: url }))}
+                    onGenderChange={(g) => setEditForm((prev) => ({ ...prev, gender: g }))}
+                    onError={setError}
+                    onUploadingChange={setEditPhotoUploading}
+                  />
                 </div>
-                <div>
-                  <h3 className="font-extrabold text-slate-900 dark:text-white text-lg sm:text-xl font-heading">
-                    Edit User Profile & Credentials
-                  </h3>
-                  <p className="text-xs text-slate-500">{selectedUser?.full_name || 'User'}{selectedUser?.username ? ` · @${selectedUser.username}` : ''}</p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowEditModal(false)}
-                className="p-1.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 rounded-xl cursor-pointer"
-              >
-                <X className="w-6 h-6" />
-              </button>
-            </div>
 
-            <form onSubmit={handleEditSubmit} className="space-y-5">
-              <PhotoPickerField
-                label="Agent / Staff Photo"
-                value={editForm.photo_url}
-                name={editForm.full_name}
-                gender={editForm.gender}
-                folder="chitsys/chitfund/agents"
-                onChange={(url) => setEditForm((prev) => ({ ...prev, photo_url: url }))}
-                onGenderChange={(g) => setEditForm((prev) => ({ ...prev, gender: g }))}
-                onError={setError}
-                onUploadingChange={setEditPhotoUploading}
-              />
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-sm font-bold text-slate-800 dark:text-slate-200 mb-1.5">
-                    Full Legal Name *
-                  </label>
+                <div className="field">
+                  <label>Full name *</label>
                   <input
-                    type="text"
                     required
                     value={editForm.full_name}
                     onChange={(e) => setEditForm({ ...editForm, full_name: e.target.value })}
-                    className="w-full px-4 py-3 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-slate-900 dark:text-white text-sm font-medium focus:ring-2 focus:ring-blue-600 focus:outline-none"
                   />
                 </div>
 
-                <div>
-                  <label className="block text-sm font-bold text-slate-800 dark:text-slate-200 mb-1.5">
-                    Username *
-                  </label>
+                <div className="field">
+                  <label>Username *</label>
                   <input
-                    type="text"
                     required
                     value={editForm.username}
                     onChange={(e) => setEditForm({ ...editForm, username: e.target.value })}
-                    className="w-full px-4 py-3 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-slate-900 dark:text-white text-sm font-medium focus:ring-2 focus:ring-blue-600 focus:outline-none"
+                  />
+                </div>
+
+                <div className="field">
+                  <label>Phone number</label>
+                  <input
+                    value={editForm.phone}
+                    onChange={(e) => setEditForm({ ...editForm, phone: e.target.value })}
+                  />
+                </div>
+
+                <div className="field">
+                  <label>New password (leave blank to keep current)</label>
+                  <input
+                    type="password"
+                    value={editForm.password}
+                    onChange={(e) => setEditForm({ ...editForm, password: e.target.value })}
+                    placeholder="Optional new password"
                   />
                 </div>
               </div>
 
-              <div>
-                <label className="block text-sm font-bold text-slate-800 dark:text-slate-200 mb-1.5">
-                  Contact Phone Number *
-                </label>
-                <input
-                  type="tel"
-                  required
-                  value={editForm.phone}
-                  onChange={(e) => setEditForm({ ...editForm, phone: e.target.value })}
-                  className="w-full px-4 py-3 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-slate-900 dark:text-white text-sm font-medium focus:ring-2 focus:ring-blue-600 focus:outline-none"
-                />
-              </div>
-
-              {/* Reset Password / PIN (Optional) */}
-              <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-2">
-                <label className="block text-sm font-bold text-slate-800 dark:text-slate-200">
-                  Reset Password / Access PIN (Optional)
-                </label>
-                <p className="text-xs text-slate-400">
-                  Leave blank to retain current password. Enter a new value to update credentials.
-                </p>
-                <input
-                  type="password"
-                  value={editForm.password}
-                  onChange={(e) => setEditForm({ ...editForm, password: e.target.value })}
-                  placeholder="Enter new password (leave blank to keep unchanged)"
-                  className="w-full px-4 py-3 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-slate-900 dark:text-white text-sm font-medium focus:ring-2 focus:ring-blue-600 focus:outline-none"
-                />
-              </div>
-
-              {/* Status active / disabled */}
-              <div className="flex items-center justify-between p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700">
-                <div>
-                  <span className="font-bold text-slate-900 dark:text-white block text-sm">
-                    Account Status
-                  </span>
-                  <span className="text-xs text-slate-400">
-                    {editForm.is_active ? 'Active & Permitted to log in' : 'Disabled from logging in'}
-                  </span>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setEditForm({ ...editForm, is_active: editForm.is_active ? 0 : 1 })}
-                  className={`px-4 py-2 rounded-xl font-bold text-xs transition-colors cursor-pointer ${
-                    editForm.is_active
-                      ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
-                      : 'bg-rose-600 hover:bg-rose-700 text-white'
-                  }`}
-                >
-                  {editForm.is_active ? 'Active' : 'Disabled'}
+              <div className="actions">
+                <button type="submit" disabled={submitting || editPhotoUploading}>
+                  {submitting ? 'Saving...' : 'Save changes'}
                 </button>
-              </div>
-
-              <div className="pt-4 flex items-center justify-end gap-3 border-t border-slate-100 dark:border-slate-800">
-                <button
-                  type="button"
-                  onClick={() => setShowEditModal(false)}
-                  className="px-5 py-2.5 rounded-xl text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 font-bold text-sm transition-colors cursor-pointer"
-                >
+                <button type="button" className="secondary" onClick={() => setShowEditModal(false)}>
                   Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={submitting || createPhotoUploading}
-                  className="px-6 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm shadow-md hover:shadow-lg transition-all flex items-center gap-2 disabled:opacity-50 cursor-pointer"
-                >
-                  {submitting ? <Loader2 className="w-5 h-5 animate-spin" /> : 'Save Updates'}
                 </button>
               </div>
             </form>
           </div>
-        </ModalPortal>
+        </div>
       )}
 
-      {/* Confirmation Dialog for Agent Status Toggle */}
       <ConfirmModal
         isOpen={Boolean(userToToggleStatus)}
         onClose={() => setUserToToggleStatus(null)}
         onConfirm={executeToggleStatus}
-        isLoading={submitting}
-        title={userToToggleStatus?.is_active ? 'Deactivate Account' : 'Activate Account'}
-        message={
-          userToToggleStatus?.is_active
-            ? `Are you sure you want to deactivate ${userToToggleStatus?.full_name} (@${userToToggleStatus?.username})? While inactive, this user will not be able to log in or record field collections.`
-            : `Are you sure you want to reactivate ${userToToggleStatus?.full_name} (@${userToToggleStatus?.username})? They will immediately regain access to the mobile field collection portal.`
-        }
-        confirmLabel={userToToggleStatus?.is_active ? 'Yes, Deactivate' : 'Yes, Activate'}
-        cancelLabel="Cancel"
-        variant={userToToggleStatus?.is_active ? 'warning' : 'primary'}
+        title="Change Account Status"
+        message={`${userToToggleStatus?.is_active ? 'Disable' : 'Activate'} account for ${userToToggleStatus?.full_name}?`}
+        confirmLabel="Confirm"
       />
-    </div>
+    </>
   );
 }

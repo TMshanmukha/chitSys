@@ -1,6 +1,7 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
+import './chit-reference.css'
 import App from './App.jsx'
 
 // Globally disable mouse wheel, trackpad, and keyboard stepper functions on all number inputs across the entire application

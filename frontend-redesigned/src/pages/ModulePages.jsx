@@ -553,49 +553,49 @@ export function ChitGroupsPage() {
   return (
     <div className="space-y-6 ">
       {/* Top Bar */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 sm:p-5 rounded-2xl bg-white border border-[#e6eaf0]">
-        <div>
-          <h2 className="text-lg sm:text-xl font-extrabold text-[#18243a] tracking-tight">
-            Chit Schemes
-          </h2>
-          <p className="text-xs text-[#5b667a] mt-0.5">
-            Daily and monthly chit schemes.
-          </p>
-        </div>
+      <div className="cm-panel">
+        <div className="cm-panelhead mb-0 pb-0 border-b-0">
+          <div>
+            <h3>All chit groups</h3>
+            <div className="text-xs text-[#748096] mt-0.5">
+              Daily and monthly chit schemes.
+            </div>
+          </div>
 
-        <button
-          type="button"
-          onClick={() => {
-            setIsEditMode(false);
-            setEditingGroupId(null);
-            setSelectedMemberIds([]);
-            const nextCode = generateNextGroupCode(form.frequency, form.chit_type, groups);
-            setForm({
-              group_code: nextCode,
-              group_name: '',
-              chit_type: 'DOUBLE_CHIT',
-              route_category: 'DAILY_ROUTE',
-              frequency: 'DAILY',
-              location_name: '',
-              installment_amount: '500',
-              total_pool_amount: '10000',
-              duration_periods: '50',
-              total_members_limit: '20',
-              foreman_commission_percent: '5.0',
-              max_bid_percent: '35.0',
-              start_date: getServerYMD(),
-              assigned_agent_id: '',
-            });
-            setShowModal(true);
-            setWizardStep(1);
-            setError('');
-            scrollToFormOrModal('chit-scheme-modal');
-          }}
-          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold text-white bg-blue-600 hover:bg-blue-700 shadow-xs transition-colors cursor-pointer"
-        >
-          <PlusCircle className="w-4 h-4" />
-          <span>New Chit Scheme / Route</span>
-        </button>
+          <button
+            type="button"
+            onClick={() => {
+              setIsEditMode(false);
+              setEditingGroupId(null);
+              setSelectedMemberIds([]);
+              const nextCode = generateNextGroupCode(form.frequency, form.chit_type, groups);
+              setForm({
+                group_code: nextCode,
+                group_name: '',
+                chit_type: 'DOUBLE_CHIT',
+                route_category: 'DAILY_ROUTE',
+                frequency: 'DAILY',
+                location_name: '',
+                installment_amount: '500',
+                total_pool_amount: '10000',
+                duration_periods: '50',
+                total_members_limit: '20',
+                foreman_commission_percent: '5.0',
+                max_bid_percent: '35.0',
+                start_date: getServerYMD(),
+                assigned_agent_id: '',
+              });
+              setShowModal(true);
+              setWizardStep(1);
+              setError('');
+              scrollToFormOrModal('chit-scheme-modal');
+            }}
+            className="cm-btn-primary"
+          >
+            <PlusCircle className="w-3.5 h-3.5" />
+            <span>+ Create chit</span>
+          </button>
+        </div>
       </div>
 
       {success && (
@@ -2968,63 +2968,62 @@ export function MembersPage() {
   };
 
   return (
-    <div className="space-y-6 ">
-      {/* Top Bar */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 sm:p-5 rounded-2xl bg-white border border-[#e6eaf0]">
-        <div>
-          <h2 className="text-lg sm:text-xl font-extrabold text-[#18243a]">Members</h2>
-          <p className="text-xs text-[#5b667a] mt-0.5">
-            Registered chit subscribers.
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={() => {
-            setShowRegisterModal(true);
-            setError('');
-            scrollToFormOrModal('member-register-modal');
-          }}
-          className="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 shadow-xs transition-colors cursor-pointer"
-        >
-          <PlusCircle className="w-4 h-4" />
-          <span>Register Member</span>
-        </button>
-      </div>
-
+    <div className="space-y-4">
       {success && (
-        <div className="p-3.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-900/50 text-emerald-700 dark:text-emerald-300 text-xs flex items-center gap-2">
-          <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+        <div className="p-3.5 rounded-xl bg-[#effaf5] border border-[#d5eee1] text-[#16845b] text-xs flex items-center gap-2">
+          <CheckCircle2 className="w-4 h-4 text-[#16845b] shrink-0" />
           <span>{success}</span>
         </div>
       )}
 
-      {/* Search Input */}
-      <div className="relative max-w-md">
-        <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-        <input
-          type="text"
-          placeholder="Search by member name or phone..."
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          className="w-full pl-9 pr-4 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-600"
-        />
-      </div>
+      {/* Member Directory Panel */}
+      <div id="members-table-container" className="cm-panel scroll-mt-6">
+        <div className="cm-panelhead">
+          <div>
+            <h3>Member directory ({members.length})</h3>
+            <div className="text-xs text-[#748096] mt-0.5">
+              Registered chit subscribers and passbooks
+            </div>
+          </div>
+          <div className="flex items-center gap-2 flex-wrap">
+            <div className="relative w-full sm:w-64">
+              <Search className="w-4 h-4 text-[#748096] absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                placeholder="Search member name or phone..."
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                className="w-full pl-9 pr-3 py-2 rounded-[10px] bg-white border border-[#dfe4ec] text-xs text-[#172033]"
+              />
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setShowRegisterModal(true);
+                setError('');
+                scrollToFormOrModal('member-register-modal');
+              }}
+              className="cm-btn-primary"
+            >
+              <PlusCircle className="w-3.5 h-3.5" />
+              <span>+ Add member</span>
+            </button>
+          </div>
+        </div>
 
-      {/* Members Table with Automatic Window Move */}
-      <div id="members-table-container" className="rounded-2xl bg-white border border-[#e6eaf0] overflow-hidden scroll-mt-6">
-        <div className="overflow-x-auto">
+        <div className="cm-tablewrap">
           <table className="w-full text-left text-xs">
-            <thead className="sticky top-0 z-10 bg-slate-50 dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 shadow-xs text-slate-500 dark:text-slate-400 uppercase tracking-wider font-semibold">
+            <thead>
               <tr>
-                <th className="py-3.5 px-4">Full Name</th>
-                <th className="py-3.5 px-4">Phone Number</th>
-                <th className="py-3.5 px-4">KYC Record</th>
-                <th className="py-3.5 px-4">Enrolled Schemes</th>
-                <th className="py-3.5 px-4">Total Paid</th>
-                <th className="py-3.5 px-4 text-right">Actions</th>
+                <th>Full Name</th>
+                <th>Phone Number</th>
+                <th>KYC Record</th>
+                <th>Enrolled Schemes</th>
+                <th>Total Paid</th>
+                <th className="text-right">Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-slate-700 dark:text-slate-300">
+            <tbody>
               {loading ? (
                 <tr>
                   <td colSpan="6" className="py-8 text-center text-slate-400">Loading members...</td>
@@ -4053,13 +4052,11 @@ export function CollectionsPage() {
   return (
     <div className="space-y-6 ">
       {/* Top Bar with Navigation Tabs */}
-      <div className="p-4 sm:p-5 rounded-2xl bg-white border border-[#e6eaf0] space-y-3.5">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div className="cm-panel space-y-3.5">
+        <div className="cm-panelhead">
           <div>
-            <h2 className="text-lg sm:text-xl font-extrabold text-[#18243a]">
-              Collections
-            </h2>
-            <p className="text-xs text-[#5b667a] mt-0.5">
+            <h3>Collection entries</h3>
+            <p className="text-xs text-[#748096] mt-0.5">
               Collect dues and view receipts.
             </p>
           </div>
@@ -4070,37 +4067,29 @@ export function CollectionsPage() {
               setError('');
               scrollToFormOrModal('record-payment-modal');
             }}
-            className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 shadow-sm transition-all cursor-pointer font-heading"
+            className="cm-btn-primary"
           >
-            <PlusCircle className="w-4 h-4" />
-            <span>Record Direct Payment</span>
+            <PlusCircle className="w-3.5 h-3.5" />
+            <span>+ Record collection</span>
           </button>
         </div>
 
-        {/* Dual Section Navigation Island */}
-        <div className="flex items-center gap-2 border-t border-slate-100 dark:border-slate-800 pt-3">
+        {/* Dual Section Navigation */}
+        <div className="flex items-center gap-2">
           <button
             type="button"
             onClick={() => setActiveSection('tasks')}
-            className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 cursor-pointer font-heading ${
-              activeSection === 'tasks'
-                ? 'bg-blue-600 text-white shadow-xs'
-                : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
-            }`}
+            className={activeSection === 'tasks' ? 'cm-btn-primary' : 'cm-btn-secondary'}
           >
-            <Layers className="w-4 h-4" />
+            <Layers className="w-3.5 h-3.5" />
             <span>Active Chits ({chitsSummary.length})</span>
           </button>
           <button
             type="button"
             onClick={() => setActiveSection('ledger')}
-            className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 cursor-pointer font-heading ${
-              activeSection === 'ledger'
-                ? 'bg-[#2463c7] text-white shadow-xs'
-                : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-            }`}
+            className={activeSection === 'ledger' ? 'cm-btn-primary' : 'cm-btn-secondary'}
           >
-            <Receipt className="w-4 h-4" />
+            <Receipt className="w-3.5 h-3.5" />
             <span>Receipts ({collections.length})</span>
           </button>
         </div>
