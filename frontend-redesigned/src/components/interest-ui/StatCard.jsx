@@ -19,14 +19,14 @@ export default function StatCard({
   return (
     <div
       onClick={onClick}
-      className={`cm-card ${
+      className={`cm-card min-w-0 max-w-full overflow-hidden ${
         onClick ? 'cursor-pointer hover:border-[#2463c7]' : ''
       } ${className}`}
     >
-      <div className="text-[11px] font-semibold text-[#7d899d]">
+      <div className="text-[11px] font-semibold text-[#7d899d] break-words">
         {title}
       </div>
-      <div className={`cm-metric ${valueColors[variant] || valueColors.default}`}>
+      <div className={`cm-metric break-words [overflow-wrap:anywhere] ${valueColors[variant] || valueColors.default}`}>
         {value}
       </div>
       {subtitle && (

@@ -58,7 +58,7 @@ export default function NotificationsPage() {
 
   return (
     <div className={isInterest ? 'cm-ref' : undefined} style={isInterest ? { display: 'block', minHeight: 'auto' } : undefined}>
-      <div className="cards" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))' }}>
+      <div className="cards">
         <div className="card">
           <span className="card-scope">Total</span>
           <small>All Notifications</small>

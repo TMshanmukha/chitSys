@@ -223,7 +223,7 @@ export default function AdminDashboard() {
         </button>
       </div>
 
-      <div className="cards" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(175px, 1fr))' }}>
+      <div className="cards">
         <div className="card">
           <span className="card-scope">Total</span>
           <small>Total Chit Groups</small>
