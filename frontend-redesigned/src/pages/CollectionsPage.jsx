@@ -3,7 +3,9 @@ import { useRealtimeSync } from '../context/RealtimeContext';
 import api from '../api/client';
 import { formatDate, getServerYMD } from '../utils/dateUtils';
 import { getFriendlyErrorMessage } from '../utils/friendlyError';
-import { sendWhatsAppMessage, getReceiptWhatsAppText } from '../utils/whatsappUtils';
+import { sendWhatsAppMessage, getReceiptWhatsAppText, buildCollectionReceiptWhatsAppText } from '../utils/whatsappUtils';
+import WhatsAppNotifyModal from '../components/WhatsAppNotifyModal';
+import Pagination, { usePagination } from '../components/Pagination';
 
 const money = (n) => '₹' + Number(n || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 });
 
@@ -17,8 +19,10 @@ export default function CollectionsPage() {
   const [search, setSearch] = useState('');
   const [groupFilter, setGroupFilter] = useState('ALL');
   const [modeFilter, setModeFilter] = useState('ALL');
+  const [dateScope, setDateScope] = useState('ALL');
   const [error, setError] = useState('');
   const [successReceipt, setSuccessReceipt] = useState(null);
+  const [waRecipients, setWaRecipients] = useState([]);
 
   // Form modal state
   const [showForm, setShowForm] = useState(false);
@@ -136,6 +140,23 @@ export default function CollectionsPage() {
         agentName: savedAgent?.full_name || 'Administrator',
         date: payload.collection_date,
       });
+      if (savedMember?.phone && String(savedMember.phone).replace(/\D/g, '').length >= 10) {
+        setWaRecipients([
+          {
+            key: String(savedMember.member_id || savedMember.id),
+            name: savedMember.full_name || 'Member',
+            phone: savedMember.phone,
+            message: buildCollectionReceiptWhatsAppText({
+              memberName: savedMember.full_name || 'Member',
+              groupName: savedGroup?.group_name || 'Your chit',
+              amount: payload.amount,
+              date: payload.collection_date,
+              agentName: savedAgent?.full_name || 'Admin',
+              paymentMethod: payload.payment_method,
+            }),
+          },
+        ]);
+      }
       setShowForm(false);
       await loadData();
     } catch (err) {
@@ -145,9 +166,14 @@ export default function CollectionsPage() {
     }
   };
 
+  const todayYmd = getServerYMD();
+
   const filteredCollections = useMemo(() => {
     const q = search.trim().toLowerCase();
     return collections.filter((c) => {
+      if (dateScope === 'TODAY' && String(c.collection_date || c.created_at || '').slice(0, 10) !== todayYmd) {
+        return false;
+      }
       if (groupFilter !== 'ALL' && String(c.group_name) !== groupFilter && String(c.group_id) !== groupFilter) {
         return false;
       }
@@ -163,8 +189,16 @@ export default function CollectionsPage() {
         String(c.receipt_number || '').toLowerCase().includes(q)
       );
     });
-  }, [collections, search, groupFilter, modeFilter]);
+  }, [collections, search, groupFilter, modeFilter, dateScope, todayYmd]);
 
+  const cardScopeLabel =
+    dateScope === 'TODAY'
+      ? 'Today'
+      : search.trim() || groupFilter !== 'ALL' || modeFilter !== 'ALL'
+      ? 'Filtered'
+      : 'Total';
+
+  const colsPg = usePagination(filteredCollections, 15);
   const totalFiltered = filteredCollections.reduce((s, c) => s + Number(c.amount || 0), 0);
   const selectableMembers = groupMembers.length > 0 ? groupMembers : allMembers;
 
@@ -196,20 +230,24 @@ export default function CollectionsPage() {
 
       <div className="cards">
         <div className="card">
+          <span className={`card-scope ${dateScope === 'TODAY' ? 'today' : ''}`}>{cardScopeLabel}</span>
           <small>Collection Entries</small>
           <div className="metric">{filteredCollections.length}</div>
         </div>
         <div className="card">
-          <small>Total Amount Shown</small>
+          <span className={`card-scope ${dateScope === 'TODAY' ? 'today' : ''}`}>{cardScopeLabel}</span>
+          <small>Amount Collected</small>
           <div className="metric positive">{money(totalFiltered)}</div>
         </div>
         <div className="card">
+          <span className={`card-scope ${dateScope === 'TODAY' ? 'today' : ''}`}>{cardScopeLabel}</span>
           <small>Cash Total</small>
           <div className="metric">
             {money(filteredCollections.filter((c) => c.payment_method === 'CASH').reduce((s, c) => s + Number(c.amount || 0), 0))}
           </div>
         </div>
         <div className="card">
+          <span className={`card-scope ${dateScope === 'TODAY' ? 'today' : ''}`}>{cardScopeLabel}</span>
           <small>UPI / Bank Total</small>
           <div className="metric">
             {money(filteredCollections.filter((c) => c.payment_method !== 'CASH').reduce((s, c) => s + Number(c.amount || 0), 0))}
@@ -235,6 +273,10 @@ export default function CollectionsPage() {
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search member, chit, agent, or note..."
           />
+          <select value={dateScope} onChange={(e) => setDateScope(e.target.value)}>
+            <option value="ALL">All Dates</option>
+            <option value="TODAY">Today Only</option>
+          </select>
           <select value={groupFilter} onChange={(e) => setGroupFilter(e.target.value)}>
             <option value="ALL">All Chit Groups</option>
             {groups.map((g) => (
@@ -270,7 +312,7 @@ export default function CollectionsPage() {
               ) : filteredCollections.length === 0 ? (
                 <tr><td colSpan={8} className="empty">No records yet</td></tr>
               ) : (
-                filteredCollections.map((x) => (
+                colsPg.paginatedItems.map((x) => (
                   <tr key={x.id}>
                     <td>{formatDate(x.collection_date || x.created_at)}</td>
                     <td>
@@ -301,6 +343,13 @@ export default function CollectionsPage() {
             </tbody>
           </table>
         </div>
+        <Pagination
+          currentPage={colsPg.currentPage}
+          totalItems={colsPg.totalItems}
+          pageSize={colsPg.pageSize}
+          onPageChange={colsPg.setCurrentPage}
+          onPageSizeChange={colsPg.setPageSize}
+        />
       </div>
 
       {/* Record Collection Modal matching chit_manager_redesigned.html #modal .modal > .dialog */}
@@ -430,6 +479,12 @@ export default function CollectionsPage() {
           </div>
         </div>
       )}
+
+      <WhatsAppNotifyModal
+        isOpen={waRecipients.length > 0}
+        onClose={() => setWaRecipients([])}
+        recipients={waRecipients}
+      />
     </>
   );
 }

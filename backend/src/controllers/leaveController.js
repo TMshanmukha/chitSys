@@ -111,7 +111,7 @@ export async function reviewLeave(req, res, next) {
     if (!rows.length) { await conn.rollback(); return res.status(404).json({success:false,message:'Leave request not found.'}); }
     const leave = rows[0];
     if (leave.status !== 'PENDING' && !(leave.status === 'APPROVED' && decision === 'APPROVED')) { await conn.rollback(); return res.status(409).json({success:false,message:'This request has already been reviewed.'}); }
-    if (decision === 'APPROVED') {
+    if (decision === 'APPROVED' && Array.isArray(assignments) && assignments.length > 0) {
       const [groups] = await conn.execute('SELECT group_id FROM agent_group_assignments WHERE agent_id=? AND is_active=1',[leave.agent_id]);
       const groupIds = new Set(groups.map(g=>Number(g.group_id)));
       const assigned = new Set();
@@ -122,7 +122,6 @@ export async function reviewLeave(req, res, next) {
         if (!agents.length) throw Object.assign(new Error('Choose an active collection agent or administrator for coverage.'),{status:400});
         assigned.add(groupId);
       }
-      if (assigned.size !== groupIds.size) throw Object.assign(new Error('Assign every route belonging to the absent agent before approving leave.'),{status:400});
       await conn.execute('DELETE FROM agent_leave_coverages WHERE leave_id=?',[id]);
       for (const item of assignments) await conn.execute('INSERT INTO agent_leave_coverages (leave_id,group_id,covering_agent_id,created_by) VALUES (?,?,?,?)',[id,Number(item.group_id),Number(item.covering_agent_id),req.user.id]);
     }

@@ -6,6 +6,8 @@ import { getFriendlyErrorMessage } from '../utils/friendlyError';
 import PhotoPickerField from '../components/PhotoPickerField';
 import UserAvatar from '../components/UserAvatar';
 import TrendChart from '../components/TrendChart';
+import ConfirmModal from '../components/ConfirmModal';
+import Pagination, { usePagination } from '../components/Pagination';
 
 const money = (n) => '₹' + Number(n || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 });
 
@@ -14,6 +16,9 @@ export default function MembersPage() {
   const [groups, setGroups] = useState([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState('ACTIVE');
+  const [statusConfirm, setStatusConfirm] = useState(null);
+  const [statusUpdating, setStatusUpdating] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
 
@@ -38,6 +43,7 @@ export default function MembersPage() {
   const [passbookData, setPassbookData] = useState(null);
   const [passbookLoading, setPassbookLoading] = useState(false);
   const [passbookGroupId, setPassbookGroupId] = useState('ALL');
+  const [pbColSearch, setPbColSearch] = useState('');
 
   const loadData = async () => {
     try {
@@ -194,16 +200,67 @@ export default function MembersPage() {
     a.click();
   };
 
+  const isMemberActive = (m) => m?.is_active !== 0 && m?.is_active !== false;
+
+  const activeCount = useMemo(
+    () => members.filter((m) => isMemberActive(m)).length,
+    [members]
+  );
+  const inactiveCount = members.length - activeCount;
+
   const filteredMembers = useMemo(() => {
     const q = search.trim().toLowerCase();
-    if (!q) return members;
-    return members.filter(
-      (m) =>
+    return members.filter((m) => {
+      const active = isMemberActive(m);
+      if (statusFilter === 'ACTIVE' && !active) return false;
+      if (statusFilter === 'INACTIVE' && active) return false;
+      if (!q) return true;
+      return (
         String(m.full_name || '').toLowerCase().includes(q) ||
         String(m.phone || '').toLowerCase().includes(q) ||
         String(m.kyc_number || '').toLowerCase().includes(q)
+      );
+    });
+  }, [members, search, statusFilter]);
+
+  const membersPg = usePagination(filteredMembers, 10, `${search}|${statusFilter}`);
+  const pbColsList = passbookData?.collections || [];
+  const filteredPbCols = useMemo(() => {
+    const q = pbColSearch.trim().toLowerCase();
+    if (!q) return pbColsList;
+    return pbColsList.filter(
+      (c) =>
+        String(c.group_name || '').toLowerCase().includes(q) ||
+        String(c.agent_name || '').toLowerCase().includes(q) ||
+        String(c.payment_method || '').toLowerCase().includes(q) ||
+        String(c.payment_reference || c.notes || c.receipt_number || '').toLowerCase().includes(q) ||
+        String(formatDate(c.collection_date || c.created_at) || '').toLowerCase().includes(q)
     );
-  }, [members, search]);
+  }, [pbColsList, pbColSearch]);
+  const pbColsPg = usePagination(filteredPbCols, 10, pbColSearch);
+
+  const handleConfirmMemberStatus = async () => {
+    if (!statusConfirm?.member) return;
+    const { member, nextActive } = statusConfirm;
+    setStatusUpdating(true);
+    setError('');
+    setSuccess('');
+    try {
+      await api.put(`/admin/members/${member.id}`, { is_active: nextActive });
+      setSuccess(
+        nextActive
+          ? `${member.full_name} restored to active members.`
+          : `${member.full_name} marked as inactive. All past records remain saved.`
+      );
+      setStatusConfirm(null);
+      await loadData();
+    } catch (err) {
+      setError(getFriendlyErrorMessage(err, 'Failed to update member status.'));
+      setStatusConfirm(null);
+    } finally {
+      setStatusUpdating(false);
+    }
+  };
 
   // Passbook View matching chit_manager_redesigned.html renderPassbook()
   if (passbookData) {
@@ -268,22 +325,27 @@ export default function MembersPage() {
 
         <div className="cards">
           <div className="card">
+            <span className="card-scope">Total</span>
             <small>Total payable across chits</small>
             <div className="metric">{money(totalPayable)}</div>
           </div>
           <div className="card">
+            <span className="card-scope">Total</span>
             <small>Total instalments paid</small>
             <div className="metric positive">{money(sum.totalPaid)}</div>
           </div>
           <div className="card">
+            <span className="card-scope">Balance</span>
             <small>Total pending across chits</small>
             <div className="metric negative">{money(passbookData.totalPendingSchemeLiability)}</div>
           </div>
           <div className="card">
+            <span className="card-scope">Total</span>
             <small>Total prize received</small>
             <div className="metric">{money(sum.totalPrizeMoneyWon)}</div>
           </div>
           <div className="card">
+            <span className="card-scope">Total</span>
             <small>Total dividends received</small>
             <div className="metric positive">{money(sum.totalDividendsEarned)}</div>
           </div>
@@ -292,7 +354,10 @@ export default function MembersPage() {
         <TrendChart
           title="Member profit / loss movement"
           labels={trendLabels}
-          series={[{ name: 'Net cash position', values: trendValues, color: '#3268c8' }]}
+          valueMode="latest"
+          badgeText="Net Cash Balance"
+          subtext={`${trendLabels.length} transactions · Prize + Dividends − Paid`}
+          series={[{ name: 'Net cash position', values: trendValues, color: '#2463c7' }]}
         />
 
         <div className="panel">
@@ -361,7 +426,17 @@ export default function MembersPage() {
         )}
 
         <div className="panel">
-          <h3>Payment &amp; Receipt Ledger ({cols.length})</h3>
+          <div className="panelhead">
+            <h3>Payment &amp; Receipt Ledger ({filteredPbCols.length})</h3>
+            <div className="cm-panel-search">
+              <input
+                type="search"
+                value={pbColSearch}
+                onChange={(e) => setPbColSearch(e.target.value)}
+                placeholder="Search chit, agent, mode, note..."
+              />
+            </div>
+          </div>
           <div className="tablewrap">
             <table>
               <thead>
@@ -375,10 +450,10 @@ export default function MembersPage() {
                 </tr>
               </thead>
               <tbody>
-                {cols.length === 0 ? (
-                  <tr><td colSpan={6} className="empty">No payments recorded yet</td></tr>
+                {filteredPbCols.length === 0 ? (
+                  <tr><td colSpan={6} className="empty">{pbColsList.length === 0 ? 'No payments recorded yet' : 'No matching receipts found'}</td></tr>
                 ) : (
-                  cols.map((c) => (
+                  pbColsPg.paginatedItems.map((c) => (
                     <tr key={c.id}>
                       <td>{formatDate(c.collection_date || c.created_at)}</td>
                       <td><b>{c.group_name}</b></td>
@@ -392,6 +467,13 @@ export default function MembersPage() {
               </tbody>
             </table>
           </div>
+          <Pagination
+            currentPage={pbColsPg.currentPage}
+            totalItems={pbColsPg.totalItems}
+            pageSize={pbColsPg.pageSize}
+            onPageChange={pbColsPg.setCurrentPage}
+            onPageSizeChange={pbColsPg.setPageSize}
+          />
         </div>
 
         {(auctions.length > 0 || dividends.length > 0) && (
@@ -459,6 +541,14 @@ export default function MembersPage() {
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search member name, phone, or KYC..."
           />
+          <select
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value)}
+          >
+            <option value="ACTIVE">Active ({activeCount})</option>
+            <option value="INACTIVE">Inactive ({inactiveCount})</option>
+            <option value="ALL">All ({members.length})</option>
+          </select>
         </div>
 
         <div className="tablewrap">
@@ -470,46 +560,90 @@ export default function MembersPage() {
                 <th>KYC</th>
                 <th>Chit groups</th>
                 <th>Total paid</th>
+                <th>Status</th>
                 <th>Actions</th>
               </tr>
             </thead>
             <tbody>
               {loading || passbookLoading ? (
-                <tr><td colSpan={6} className="empty">Loading members...</td></tr>
+                <tr><td colSpan={7} className="empty">Loading members...</td></tr>
               ) : filteredMembers.length === 0 ? (
-                <tr><td colSpan={6} className="empty">No records yet</td></tr>
+                <tr>
+                  <td colSpan={7} className="empty">
+                    {statusFilter === 'INACTIVE' ? 'No inactive members' : 'No records yet'}
+                  </td>
+                </tr>
               ) : (
-                filteredMembers.map((x) => (
-                  <tr key={x.id}>
-                    <td>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                        <UserAvatar photoUrl={x.photo_url} name={x.full_name} gender={x.gender} size={34} />
-                        <div>
-                          <b>{x.full_name}</b>
-                          {x.address && <div className="muted" style={{ fontSize: 11 }}>{x.address}</div>}
+                membersPg.paginatedItems.map((x) => {
+                  const active = isMemberActive(x);
+                  return (
+                    <tr key={x.id}>
+                      <td>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                          <UserAvatar photoUrl={x.photo_url} name={x.full_name} gender={x.gender} size={34} />
+                          <div>
+                            <b>{x.full_name}</b>
+                            {x.address && <div className="muted" style={{ fontSize: 11 }}>{x.address}</div>}
+                          </div>
                         </div>
-                      </div>
-                    </td>
-                    <td>{x.phone}</td>
-                    <td>{x.kyc_number ? `${x.kyc_type || 'ID'}: ${x.kyc_number}` : '—'}</td>
-                    <td><span className="pill">{x.total_groups || 0} chit(s)</span></td>
-                    <td className="positive"><b>{money(x.total_paid)}</b></td>
-                    <td>
-                      <div className="actions">
-                        <button type="button" className="secondary" onClick={() => openPassbook(x.id)}>
-                          Passbook
-                        </button>
-                        <button type="button" className="secondary" onClick={() => openEditForm(x)}>
-                          Edit
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))
+                      </td>
+                      <td>{x.phone}</td>
+                      <td>{x.kyc_number ? `${x.kyc_type || 'ID'}: ${x.kyc_number}` : '—'}</td>
+                      <td><span className="pill">{x.total_groups || 0} chit(s)</span></td>
+                      <td className="positive"><b>{money(x.total_paid)}</b></td>
+                      <td>
+                        <span
+                          className="pill"
+                          style={
+                            active
+                              ? { background: '#effaf5', color: '#16845b', borderColor: '#cfe9dc' }
+                              : { background: '#f1f4f8', color: '#64748b', borderColor: '#e2e8f0' }
+                          }
+                        >
+                          {active ? 'ACTIVE' : 'INACTIVE'}
+                        </span>
+                      </td>
+                      <td>
+                        <div className="actions">
+                          <button type="button" className="secondary" onClick={() => openPassbook(x.id)}>
+                            Passbook
+                          </button>
+                          <button type="button" className="secondary" onClick={() => openEditForm(x)}>
+                            Edit
+                          </button>
+                          {active ? (
+                            <button
+                              type="button"
+                              className="danger"
+                              onClick={() => setStatusConfirm({ member: x, nextActive: false })}
+                            >
+                              Remove
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              className="secondary"
+                              onClick={() => setStatusConfirm({ member: x, nextActive: true })}
+                            >
+                              Activate
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })
               )}
             </tbody>
           </table>
         </div>
+        <Pagination
+          currentPage={membersPg.currentPage}
+          totalItems={membersPg.totalItems}
+          pageSize={membersPg.pageSize}
+          onPageChange={membersPg.setCurrentPage}
+          onPageSizeChange={membersPg.setPageSize}
+        />
       </div>
 
       {/* Add / Edit Member Modal matching chit_manager_redesigned.html #modal .modal > .dialog */}
@@ -526,6 +660,7 @@ export default function MembersPage() {
                 <div className="field full">
                   <PhotoPickerField
                     label="Member Photo"
+                    compact
                     value={form.photo_url}
                     name={form.full_name}
                     gender={form.gender}
@@ -606,6 +741,7 @@ export default function MembersPage() {
                 <div className="field full">
                   <label>Address</label>
                   <textarea
+                    rows={2}
                     value={form.address}
                     onChange={(e) => setForm({ ...form, address: e.target.value })}
                     placeholder="Residential or shop address"
@@ -626,6 +762,22 @@ export default function MembersPage() {
           </div>
         </div>
       )}
+
+      <ConfirmModal
+        isOpen={Boolean(statusConfirm)}
+        onClose={() => !statusUpdating && setStatusConfirm(null)}
+        onConfirm={handleConfirmMemberStatus}
+        isLoading={statusUpdating}
+        variant={statusConfirm?.nextActive ? 'primary' : 'danger'}
+        title={statusConfirm?.nextActive ? 'Activate Member' : 'Remove Member'}
+        message={
+          statusConfirm?.nextActive
+            ? `Restore "${statusConfirm?.member?.full_name}" back to active members?`
+            : `Mark "${statusConfirm?.member?.full_name}" as inactive? All past collections, auctions, and passbook records remain safely saved, and you can view or restore this member anytime from the status filter.`
+        }
+        confirmLabel={statusConfirm?.nextActive ? 'Activate' : 'Mark Inactive'}
+        cancelLabel="Cancel"
+      />
     </>
   );
 }

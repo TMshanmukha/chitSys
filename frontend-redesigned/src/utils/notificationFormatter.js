@@ -18,6 +18,9 @@ export function cleanNotificationText(text) {
     } catch (_) { }
   }
 
+  // Remove leading decorative emojis and pictographs
+  cleaned = cleaned.replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\uFE0F]/gu, '').trim();
+
   // Replace raw enum and role names with natural title-case terms
   cleaned = cleaned.replace(/\bSUPER_ADMIN\b/g, 'Super Admin');
   cleaned = cleaned.replace(/\bCOLLECTION_AGENT\b/g, 'Field Agent');
@@ -56,13 +59,13 @@ export function cleanNotificationText(text) {
 
 export function cleanNotificationTitle(title) {
   if (!title || typeof title !== 'string') return '';
-  let cleaned = title;
+  let cleaned = title.replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\uFE0F]/gu, '');
   cleaned = cleaned.replace(/\bSUPER_ADMIN\b/g, 'Super Admin');
   cleaned = cleaned.replace(/\bCOLLECTION_AGENT\b/g, 'Field Agent');
   cleaned = cleaned.replace(/\bDOUBLE_CHIT\b/g, 'Double Chit');
   cleaned = cleaned.replace(/\bAUCTION_CHIT\b/g, 'Auction Chit');
   cleaned = cleaned.replace(/\bChit Scheme Initialized:\s*/gi, 'New Chit Scheme: ');
-  return cleaned.trim();
+  return cleaned.replace(/\s{2,}/g, ' ').trim();
 }
 
 

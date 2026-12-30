@@ -26,12 +26,15 @@ import { useRealtimeSync } from '../../context/RealtimeContext';
 import { formatCurrency, formatDate } from '../../utils/interestUtils';
 import Toast from '../../components/Toast';
 import ModalPortal from '../../components/ModalPortal';
+import ConfirmModal from '../../components/ConfirmModal';
+import Pagination, { usePagination } from '../../components/Pagination';
 
 export default function FinLendAdminDaySubmissionsPage() {
   const { user } = useAuth();
   const navigate = useNavigate();
 
   const [submissions, setSubmissions] = useState([]);
+  const [searchQuery, setSearchQuery] = useState('');
   const [summary, setSummary] = useState({
     pending_count: 0,
     pending_cash: 0,
@@ -43,6 +46,18 @@ export default function FinLendAdminDaySubmissionsPage() {
   const [statusFilter, setStatusFilter] = useState('ALL'); // 'ALL' | 'PENDING_APPROVAL' | 'APPROVED' | 'REJECTED'
   const [dateFilter, setDateFilter] = useState('');
   const [agentFilter, setAgentFilter] = useState('ALL');
+  const filteredSubmissions = React.useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return submissions;
+    return submissions.filter(
+      (s) =>
+        String(s.agent_name || '').toLowerCase().includes(q) ||
+        String(s.agent_username || '').toLowerCase().includes(q) ||
+        String(s.agent_phone || '').toLowerCase().includes(q) ||
+        String(s.submission_date || '').toLowerCase().includes(q)
+    );
+  }, [submissions, searchQuery]);
+  const subsPg = usePagination(filteredSubmissions, 10, `${statusFilter}|${dateFilter}|${agentFilter}|${searchQuery}`);
   const [agentsList, setAgentsList] = useState([]);
   const [toast, setToast] = useState(null);
   const [error, setError] = useState('');
@@ -58,8 +73,9 @@ export default function FinLendAdminDaySubmissionsPage() {
   const [rejectModalSub, setRejectModalSub] = useState(null);
   const [rejectReason, setRejectReason] = useState('');
 
-  // Expanded Collections Breakdown Modal
+  // Expanded Collections Breakdown Modal & Unlock Confirm
   const [viewDetailsSub, setViewDetailsSub] = useState(null);
+  const [unlockTarget, setUnlockTarget] = useState(null);
 
   const loadSubmissions = async (isManual = false) => {
     try {
@@ -158,13 +174,16 @@ export default function FinLendAdminDaySubmissionsPage() {
   };
 
   const handleExecuteUnlock = async (sub) => {
+    if (!sub) return;
     try {
       const res = await api.post(`/interest/day-submissions/${sub.id}/unlock`);
+      setUnlockTarget(null);
       if (res.data?.success) {
         setToast({ type: 'success', message: `Submission unlocked. Agent can now re-submit.` });
         await loadSubmissions(true);
       }
     } catch (err) {
+      setUnlockTarget(null);
       setToast({ type: 'error', message: err.response?.data?.message || 'Failed to unlock submission.' });
     }
   };
@@ -287,7 +306,14 @@ export default function FinLendAdminDaySubmissionsPage() {
           ))}
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <input
+            type="search"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Search agent or date..."
+            className="px-3 py-1.5 rounded-xl text-xs bg-white dark:bg-[#0c1220] border border-slate-200/80 dark:border-white/10 text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-[#2463c7]/30 min-w-[190px]"
+          />
           {/* Agent Dropdown */}
           <select
             value={agentFilter}
@@ -330,7 +356,7 @@ export default function FinLendAdminDaySubmissionsPage() {
             <RefreshCw className="w-6 h-6 animate-spin text-indigo-500 mx-auto" />
             <p className="text-xs text-slate-400">Loading day submissions...</p>
           </div>
-        ) : submissions.length === 0 ? (
+        ) : filteredSubmissions.length === 0 ? (
           <div className="p-12 text-center rounded-2xl bg-white dark:bg-[#0c1220] border border-slate-200/80 dark:border-white/10 space-y-2">
             <CheckCircle2 className="w-10 h-10 text-slate-300 dark:text-slate-600 mx-auto" />
             <p className="text-sm font-bold text-slate-800 dark:text-slate-200 font-heading">
@@ -343,7 +369,7 @@ export default function FinLendAdminDaySubmissionsPage() {
             </p>
           </div>
         ) : (
-          submissions.map((sub) => {
+          subsPg.paginatedItems.map((sub) => {
             const isPending = sub.status === 'PENDING_APPROVAL';
             const isApproved = sub.status === 'APPROVED';
             const isRejected = sub.status === 'REJECTED';
@@ -487,7 +513,7 @@ export default function FinLendAdminDaySubmissionsPage() {
                     {isApproved && (
                       <button
                         type="button"
-                        onClick={() => handleExecuteUnlock(sub)}
+                        onClick={() => setUnlockTarget(sub)}
                         className="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-xs font-bold flex items-center gap-1 transition-colors cursor-pointer"
                       >
                         <Unlock className="w-3.5 h-3.5" />
@@ -501,6 +527,23 @@ export default function FinLendAdminDaySubmissionsPage() {
           })
         )}
       </div>
+      <Pagination
+        currentPage={subsPg.currentPage}
+        totalItems={subsPg.totalItems}
+        pageSize={subsPg.pageSize}
+        onPageChange={subsPg.setCurrentPage}
+        onPageSizeChange={subsPg.setPageSize}
+      />
+
+      <ConfirmModal
+        isOpen={Boolean(unlockTarget)}
+        onClose={() => setUnlockTarget(null)}
+        onConfirm={() => handleExecuteUnlock(unlockTarget)}
+        title="Unlock Day Closing"
+        message={`Unlock day closing for ${unlockTarget?.agent_name || 'agent'} on ${formatDate(unlockTarget?.submission_date)} so they can re-submit?`}
+        confirmLabel="Unlock Submission"
+        variant="warning"
+      />
 
       {/* VERIFY & APPROVE CASH MODAL */}
       {approveModalSub && (

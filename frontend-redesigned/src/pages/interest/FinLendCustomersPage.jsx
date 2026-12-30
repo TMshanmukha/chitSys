@@ -19,6 +19,7 @@ import { useRealtimeSync } from '../../context/RealtimeContext';
 import ModalPortal from '../../components/ModalPortal';
 import UserAvatar from '../../components/UserAvatar';
 import PhotoPickerField from '../../components/PhotoPickerField';
+import Pagination, { usePagination } from '../../components/Pagination';
 import { formatCurrency, formatDate } from '../../utils/interestUtils';
 
 export default function FinLendCustomersPage() {
@@ -158,6 +159,8 @@ export default function FinLendCustomersPage() {
     });
   }, [customers, statusFilter, searchQuery]);
 
+  const customersPg = usePagination(filteredCustomers, 10);
+
   const handleCreateCustomer = async (e) => {
     e.preventDefault();
     setFormError('');
@@ -264,7 +267,7 @@ export default function FinLendCustomersPage() {
             </button>
           </div>
         ) : (
-          filteredCustomers.map((c) => {
+          customersPg.paginatedItems.map((c) => {
             const initial = (c.full_name || 'C').charAt(0).toUpperCase();
 
             return (
@@ -354,6 +357,13 @@ export default function FinLendCustomersPage() {
           })
         )}
       </div>
+      <Pagination
+        currentPage={customersPg.currentPage}
+        totalItems={customersPg.totalItems}
+        pageSize={customersPg.pageSize}
+        onPageChange={customersPg.setCurrentPage}
+        onPageSizeChange={customersPg.setPageSize}
+      />
 
       {/* Add Customer Modal */}
       {isAddOpen && (

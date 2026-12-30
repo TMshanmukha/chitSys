@@ -4,6 +4,7 @@ import { logger } from '../utils/logger.js';
 import { DEFAULT_ROLE_PERMISSIONS } from '../middleware/interestAuthMiddleware.js';
 import { broadcastSync } from '../services/realtimeService.js';
 import { normalizeGender, sanitizePhotoUrl } from '../utils/profileUtils.js';
+import { toFriendlyMessage } from '../middleware/errorHandler.js';
 
 /**
  * Record action to FinLend audit log
@@ -260,7 +261,7 @@ export async function createUser(req, res) {
   } catch (error) {
     await connection.rollback();
     logger.error('Failed to create FinLend user', error);
-    res.status(500).json({ success: false, message: error.message || 'Failed to create user account' });
+    res.status(500).json({ success: false, message: toFriendlyMessage(error, 'Could not create user account. Please try again.') });
   } finally {
     connection.release();
   }

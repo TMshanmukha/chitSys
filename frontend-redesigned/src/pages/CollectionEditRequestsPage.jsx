@@ -3,6 +3,7 @@ import { useRealtimeSync } from '../context/RealtimeContext';
 import api from '../api/client';
 import { formatDate } from '../utils/dateUtils';
 import { getFriendlyErrorMessage } from '../utils/friendlyError';
+import Pagination, { usePagination } from '../components/Pagination';
 
 const money = (n) => '₹' + Number(n || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 });
 
@@ -54,6 +55,8 @@ export default function CollectionEditRequestsPage() {
       );
     });
   }, [requests, filterStatus, searchTerm]);
+
+  const editReqsPg = usePagination(filteredRequests, 10);
 
   const submitAction = async (e) => {
     e.preventDefault();
@@ -130,7 +133,7 @@ export default function CollectionEditRequestsPage() {
               ) : filteredRequests.length === 0 ? (
                 <tr><td colSpan={8} className="empty">No records yet</td></tr>
               ) : (
-                filteredRequests.map((r) => (
+                editReqsPg.paginatedItems.map((r) => (
                   <tr key={r.id}>
                     <td>{formatDate(r.created_at)}</td>
                     <td><b>{r.agent_name || 'Agent'}</b></td>
@@ -169,6 +172,13 @@ export default function CollectionEditRequestsPage() {
             </tbody>
           </table>
         </div>
+        <Pagination
+          currentPage={editReqsPg.currentPage}
+          totalItems={editReqsPg.totalItems}
+          pageSize={editReqsPg.pageSize}
+          onPageChange={editReqsPg.setCurrentPage}
+          onPageSizeChange={editReqsPg.setPageSize}
+        />
       </div>
 
       {actionModal.isOpen && (

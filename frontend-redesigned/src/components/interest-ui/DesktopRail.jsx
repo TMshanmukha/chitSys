@@ -11,7 +11,6 @@ import {
   LogOut,
   Bell,
 } from 'lucide-react';
-import FinLendLogo from '../FinLendLogo';
 import { useAuth } from '../../context/AuthContext';
 import { useNotifications } from '../../context/NotificationContext';
 import RoleChip from './RoleChip';
@@ -52,18 +51,15 @@ export default function DesktopRail() {
 
   return (
     <aside className="hidden md:flex flex-col fixed top-0 left-0 bottom-0 w-[258px] bg-white border-r border-[#e8ebf0] z-40 select-none">
-      {/* Clean Reference Wordmark */}
-      <div className="px-5 pt-5 pb-4 border-b border-[#f0f2f5] shrink-0">
-        <Link to="/interest/home" className="flex items-center gap-2.5">
-          <FinLendLogo size={32} variant="app-icon" className="shrink-0" />
-          <div className="min-w-0">
-            <div className="text-[18px] font-extrabold tracking-tight text-[#18243a] leading-none">
-              FINLEND <span className="text-[#2463c7]">PRO</span>
-            </div>
-            <span className="block text-[11px] font-medium text-[#748096] mt-1">
-              Lending &amp; Collections
-            </span>
+      {/* Clean Reference Wordmark matching Chit Manager */}
+      <div className="px-5 pt-5 pb-4 shrink-0">
+        <Link to="/interest/home" className="block" style={{ textDecoration: 'none' }}>
+          <div className="text-[18px] font-extrabold tracking-tight text-[#18243a] leading-none">
+            FINLEND <span className="text-[#2463c7]">PRO</span>
           </div>
+          <span className="block text-[11px] font-medium text-[#748096] mt-1">
+            Lending &amp; Collections
+          </span>
         </Link>
       </div>
 
@@ -108,7 +104,7 @@ export default function DesktopRail() {
           title="Switch to ChitFund Pro"
         >
           <div className="flex items-center gap-2">
-            <Layers className="w-4 h-4 text-[#16845b] shrink-0" />
+            <Layers className="w-4 h-4 text-[#2463c7] shrink-0" />
             <span>ChitFund Pro</span>
           </div>
           <span className="cm-pill">Chits</span>

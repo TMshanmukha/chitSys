@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useRealtimeSync } from '../context/RealtimeContext';
 import api from '../api/client';
 import { formatDate } from '../utils/dateUtils';
+import Pagination, { usePagination } from '../components/Pagination';
 
 const money = (n) => '₹' + Number(n || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 });
 
@@ -14,6 +15,8 @@ export default function AdminDashboard() {
   const [allTimeCollected, setAllTimeCollected] = useState(0);
   const [loading, setLoading] = useState(true);
   const [showCarryDetails, setShowCarryDetails] = useState(false);
+  const [recentSearch, setRecentSearch] = useState('');
+  const [carrySearch, setCarrySearch] = useState('');
 
   const fetchDashboard = async () => {
     try {
@@ -98,6 +101,25 @@ export default function AdminDashboard() {
       .slice(0, 8);
   }, [data, auctions]);
 
+  const filteredRecentActivity = useMemo(() => {
+    const q = recentSearch.trim().toLowerCase();
+    if (!q) return recentActivity;
+    return recentActivity.filter(
+      (x) =>
+        String(x.type || '').toLowerCase().includes(q) ||
+        String(x.detail || '').toLowerCase().includes(q) ||
+        String(formatDate(x.date) || '').toLowerCase().includes(q)
+    );
+  }, [recentActivity, recentSearch]);
+
+  const filteredCarryRows = useMemo(() => {
+    const q = carrySearch.trim().toLowerCase();
+    if (!q) return carryRows;
+    return carryRows.filter(({ ch }) => String(ch.group_name || '').toLowerCase().includes(q));
+  }, [carryRows, carrySearch]);
+
+  const carryPg = usePagination(filteredCarryRows, 10, carrySearch);
+
   // Carry Balance Details Subpage (matching showCarryBalanceDetails in chit_manager_redesigned.html)
   if (showCarryDetails) {
     return (
@@ -119,6 +141,18 @@ export default function AdminDashboard() {
           <small>{carryRows.filter((x) => x.carry > 0).length} chit groups currently holding a balance</small>
         </div>
 
+        <div className="panelhead" style={{ marginTop: 12 }}>
+          <h3>Chit-wise carry balance ({filteredCarryRows.length})</h3>
+          <div className="cm-panel-search">
+            <input
+              type="search"
+              value={carrySearch}
+              onChange={(e) => setCarrySearch(e.target.value)}
+              placeholder="Search chit group..."
+            />
+          </div>
+        </div>
+
         <div className="tablewrap">
           <table>
             <thead>
@@ -130,10 +164,10 @@ export default function AdminDashboard() {
               </tr>
             </thead>
             <tbody>
-              {carryRows.length === 0 ? (
-                <tr><td colSpan={4} className="empty">No records yet</td></tr>
+              {filteredCarryRows.length === 0 ? (
+                <tr><td colSpan={4} className="empty">No matching chit groups</td></tr>
               ) : (
-                carryRows.map(({ ch, carry }) => (
+                carryPg.paginatedItems.map(({ ch, carry }) => (
                   <tr key={ch.id}>
                     <td><b>{ch.group_name}</b></td>
                     <td>{money(ch.total_pool_amount)}</td>
@@ -153,6 +187,13 @@ export default function AdminDashboard() {
             </tbody>
           </table>
         </div>
+        <Pagination
+          currentPage={carryPg.currentPage}
+          totalItems={carryPg.totalItems}
+          pageSize={carryPg.pageSize}
+          onPageChange={carryPg.setCurrentPage}
+          onPageSizeChange={carryPg.setPageSize}
+        />
       </div>
     );
   }
@@ -161,6 +202,7 @@ export default function AdminDashboard() {
     <>
       <div className="cards dashboard-balance-cards">
         <div className="card balance-highlight">
+          <span className="card-scope">Total</span>
           <small>◈ Total Chit Balance</small>
           <div className="metric">{loading ? '...' : money(chitBalanceTotal)}</div>
           <span className="muted">Combined value of all chit groups</span>
@@ -172,6 +214,7 @@ export default function AdminDashboard() {
           onClick={() => setShowCarryDetails(true)}
           aria-label="Open chit-wise carry balance details"
         >
+          <span className="card-scope">Total</span>
           <small>↗ Total Carry Balance</small>
           <div className="metric">{loading ? '...' : money(carryBalanceTotal)}</div>
           <span className="muted">
@@ -182,22 +225,27 @@ export default function AdminDashboard() {
 
       <div className="cards" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(175px, 1fr))' }}>
         <div className="card">
+          <span className="card-scope">Total</span>
           <small>Total Chit Groups</small>
           <div className="metric">{loading ? '...' : totalGroups}</div>
         </div>
         <div className="card">
+          <span className="card-scope">Total</span>
           <small>Members</small>
           <div className="metric">{loading ? '...' : totalMembers}</div>
         </div>
         <div className="card">
+          <span className="card-scope">Total</span>
           <small>Total Collections</small>
           <div className="metric">{loading ? '...' : money(totalCollected)}</div>
         </div>
         <div className="card">
+          <span className="card-scope">Total</span>
           <small>Total Payouts Paid</small>
           <div className="metric">{loading ? '...' : money(paidPayouts)}</div>
         </div>
         <div className="card">
+          <span className="card-scope">Total</span>
           <small>Admin Commission Earned</small>
           <div className="metric">{loading ? '...' : money(earnedCommission)}</div>
         </div>
@@ -304,6 +352,14 @@ export default function AdminDashboard() {
       <div className="panel">
         <div className="panelhead">
           <h3>Recent activity</h3>
+          <div className="cm-panel-search">
+            <input
+              type="search"
+              value={recentSearch}
+              onChange={(e) => setRecentSearch(e.target.value)}
+              placeholder="Search activity, member, chit..."
+            />
+          </div>
         </div>
 
         <div className="tablewrap">
@@ -321,12 +377,12 @@ export default function AdminDashboard() {
                 <tr>
                   <td colSpan={4} className="empty">Loading recent activity...</td>
                 </tr>
-              ) : recentActivity.length === 0 ? (
+              ) : filteredRecentActivity.length === 0 ? (
                 <tr>
-                  <td colSpan={4} className="empty">No records yet</td>
+                  <td colSpan={4} className="empty">No matching activity found</td>
                 </tr>
               ) : (
-                recentActivity.map((x) => (
+                filteredRecentActivity.map((x) => (
                   <tr key={x.id}>
                     <td>{formatDate(x.date)}</td>
                     <td>{x.type}</td>

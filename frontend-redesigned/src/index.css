@@ -639,3 +639,53 @@ label {
   word-break: break-word;
   overflow-wrap: anywhere;
 }
+
+/* ==========================================================================
+   FINLEND PRO: CALM 2-COLOR PALETTE (#2463c7 BLUE + #172033 INK ON PORCELAIN)
+   Keeps all FinLend screens visually unified without rainbow utility colors.
+   ========================================================================== */
+.cm-shell .bg-emerald-500,
+.cm-shell .bg-emerald-600,
+.cm-shell .bg-indigo-500,
+.cm-shell .bg-indigo-600,
+.cm-shell .bg-purple-600,
+.cm-shell .bg-teal-600 {
+  background-color: #2463c7 !important;
+  background-image: none !important;
+}
+
+.cm-shell .bg-emerald-50,
+.cm-shell .bg-indigo-50,
+.cm-shell .bg-purple-50,
+.cm-shell .bg-teal-50,
+.cm-shell .bg-amber-50 {
+  background-color: #edf3ff !important;
+}
+
+.cm-shell .text-emerald-500,
+.cm-shell .text-emerald-600,
+.cm-shell .text-emerald-700,
+.cm-shell .text-indigo-500,
+.cm-shell .text-indigo-600,
+.cm-shell .text-indigo-700,
+.cm-shell .text-purple-500,
+.cm-shell .text-purple-600,
+.cm-shell .text-purple-700,
+.cm-shell .text-teal-500,
+.cm-shell .text-teal-600,
+.cm-shell .text-teal-700,
+.cm-shell .text-amber-500,
+.cm-shell .text-amber-600,
+.cm-shell .text-amber-700 {
+  color: #2463c7 !important;
+}
+
+.cm-shell .border-emerald-200,
+.cm-shell .border-emerald-300,
+.cm-shell .border-indigo-200,
+.cm-shell .border-purple-200,
+.cm-shell .border-teal-200,
+.cm-shell .border-amber-200,
+.cm-shell .border-amber-300 {
+  border-color: #dce7fb !important;
+}

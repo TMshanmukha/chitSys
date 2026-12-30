@@ -7,13 +7,15 @@ import { getFriendlyErrorMessage } from '../utils/friendlyError';
 import PhotoPickerField from '../components/PhotoPickerField';
 import UserAvatar from '../components/UserAvatar';
 import TrendChart from '../components/TrendChart';
+import Pagination, { usePagination } from '../components/Pagination';
 
 const money = (n) => '₹' + Number(n || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 });
 
 export default function UsersPage() {
   const [users, setUsers] = useState([]);
+  const [allCollections, setAllCollections] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [roleFilter, setRoleFilter] = useState('ALL');
+  const [filterMode, setFilterMode] = useState('ACTIVE');
   const [searchQuery, setSearchQuery] = useState('');
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
@@ -29,6 +31,9 @@ export default function UsersPage() {
   const [profileAgent, setProfileAgent] = useState(null);
   const [profileData, setProfileData] = useState({ cols: [], leaves: [], closes: [] });
   const [profileLoading, setProfileLoading] = useState(false);
+  const [profileLeaveSearch, setProfileLeaveSearch] = useState('');
+  const [profileColSearch, setProfileColSearch] = useState('');
+  const [profileCloseSearch, setProfileCloseSearch] = useState('');
 
   const [createForm, setCreateForm] = useState({
     full_name: '',
@@ -54,8 +59,12 @@ export default function UsersPage() {
 
   const loadData = async () => {
     try {
-      const usersRes = await api.get('/admin/users');
+      const [usersRes, colsRes] = await Promise.all([
+        api.get('/admin/users'),
+        api.get('/admin/collections'),
+      ]);
       if (usersRes.data?.success) setUsers(usersRes.data.data || []);
+      if (colsRes.data?.success) setAllCollections(colsRes.data.data || []);
     } catch (err) {
       console.error('Failed to load users:', err);
     } finally {
@@ -181,11 +190,29 @@ export default function UsersPage() {
     }
   };
 
+  const agentStatsMap = useMemo(() => {
+    const map = {};
+    allCollections.forEach((c) => {
+      const aid = c.agent_id;
+      if (!aid) return;
+      if (!map[aid]) map[aid] = { memberIds: new Set(), total: 0 };
+      if (c.member_id) map[aid].memberIds.add(c.member_id);
+      map[aid].total += Number(c.amount || 0);
+    });
+    return map;
+  }, [allCollections]);
+
+  const activeCount = useMemo(() => users.filter((u) => Boolean(u.is_active)).length, [users]);
+  const inactiveCount = users.length - activeCount;
+
   const filteredUsers = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return users.filter((u) => {
-      if (roleFilter === 'COLLECTION_AGENT' && u.role !== 'COLLECTION_AGENT') return false;
-      if (roleFilter === 'ADMIN' && u.role !== 'ADMIN' && u.role !== 'SUPER_ADMIN') return false;
+      const active = Boolean(u.is_active);
+      if (filterMode === 'ACTIVE' && !active) return false;
+      if (filterMode === 'INACTIVE' && active) return false;
+      if (filterMode === 'COLLECTION_AGENT' && (!active || u.role !== 'COLLECTION_AGENT')) return false;
+      if (filterMode === 'ADMIN' && (!active || (u.role !== 'ADMIN' && u.role !== 'SUPER_ADMIN'))) return false;
       if (!q) return true;
       return (
         String(u.full_name || '').toLowerCase().includes(q) ||
@@ -193,11 +220,52 @@ export default function UsersPage() {
         String(u.phone || '').toLowerCase().includes(q)
       );
     });
-  }, [users, roleFilter, searchQuery]);
+  }, [users, filterMode, searchQuery]);
 
-  const totalAgentsCount = users.filter((u) => u?.role === 'COLLECTION_AGENT').length;
-  const activeAgentsCount = users.filter((u) => u?.role === 'COLLECTION_AGENT' && Boolean(u?.is_active)).length;
-  const adminCount = users.filter((u) => u?.role === 'ADMIN' || u?.role === 'SUPER_ADMIN').length;
+  const totalAgentsCount = users.filter((u) => u?.role === 'COLLECTION_AGENT' && Boolean(u?.is_active)).length;
+  const adminCount = users.filter((u) => (u?.role === 'ADMIN' || u?.role === 'SUPER_ADMIN') && Boolean(u?.is_active)).length;
+
+  const filteredProfileLeaves = useMemo(() => {
+    const q = profileLeaveSearch.trim().toLowerCase();
+    const list = profileData.leaves || [];
+    if (!q) return list;
+    return list.filter(
+      (l) =>
+        String(l.reason || '').toLowerCase().includes(q) ||
+        String(l.status || '').toLowerCase().includes(q) ||
+        String(formatDate(l.leave_date) || '').toLowerCase().includes(q)
+    );
+  }, [profileData.leaves, profileLeaveSearch]);
+
+  const filteredProfileCols = useMemo(() => {
+    const q = profileColSearch.trim().toLowerCase();
+    const list = profileData.cols || [];
+    if (!q) return list;
+    return list.filter(
+      (c) =>
+        String(c.member_name || '').toLowerCase().includes(q) ||
+        String(c.group_name || '').toLowerCase().includes(q) ||
+        String(c.payment_reference || c.receipt_number || c.notes || '').toLowerCase().includes(q) ||
+        String(formatDate(c.collection_date || c.created_at) || '').toLowerCase().includes(q)
+    );
+  }, [profileData.cols, profileColSearch]);
+
+  const filteredProfileCloses = useMemo(() => {
+    const q = profileCloseSearch.trim().toLowerCase();
+    const list = profileData.closes || [];
+    if (!q) return list;
+    return list.filter(
+      (d) =>
+        String(d.status || '').toLowerCase().includes(q) ||
+        String(d.admin_notes || '').toLowerCase().includes(q) ||
+        String(formatDate(d.work_date) || '').toLowerCase().includes(q)
+    );
+  }, [profileData.closes, profileCloseSearch]);
+
+  const usersPg = usePagination(filteredUsers, 10, `${filterMode}|${searchQuery}`);
+  const profileColsPg = usePagination(filteredProfileCols, 10, profileColSearch);
+  const profileLeavesPg = usePagination(filteredProfileLeaves, 8, profileLeaveSearch);
+  const profileClosesPg = usePagination(filteredProfileCloses, 8, profileCloseSearch);
 
   // Agent Profile view matching viewAgentProfile() in chit_manager_redesigned.html
   if (profileAgent) {
@@ -248,19 +316,23 @@ export default function UsersPage() {
 
           <div className="cards">
             <div className="card cash-card">
+              <span className="card-scope today">Pending</span>
               <small>💵 Cash with agent (not yet approved)</small>
               <div className="metric">{profileLoading ? '...' : money(cashWithAgent)}</div>
               <div className="muted">Collected minus approved handovers</div>
             </div>
             <div className="card">
+              <span className="card-scope">Total</span>
               <small>Total collections</small>
               <div className="metric">{profileLoading ? '...' : money(sum)}</div>
             </div>
             <div className="card">
+              <span className="card-scope today">Today</span>
               <small>Today&apos;s collections</small>
               <div className="metric">{profileLoading ? '...' : money(todayTotal)}</div>
             </div>
             <div className="card">
+              <span className="card-scope">Total</span>
               <small>Approved handovers</small>
               <div className="metric positive">{profileLoading ? '...' : money(approved)}</div>
             </div>
@@ -269,9 +341,11 @@ export default function UsersPage() {
           <TrendChart
             title="Agent collection & cash trend"
             labels={dailyKeys.map((d) => d.slice(5))}
+            valueMode="sum"
+            badgeText="Daily Collections"
             series={[
-              { name: 'Daily collections', values: dailyCollected, color: '#3268c8' },
-              { name: 'Cash not yet handed over', values: dailyOutstanding, color: '#e18a35' },
+              { name: 'Daily collections', values: dailyCollected, color: '#2463c7' },
+              { name: 'Cash not yet handed over', values: dailyOutstanding, color: '#64748b' },
             ]}
           />
 
@@ -291,18 +365,22 @@ export default function UsersPage() {
 
           <div className="cards">
             <div className="card">
+              <span className="card-scope">Total</span>
               <small>Collection entries</small>
               <div className="metric">{cols.length}</div>
             </div>
             <div className="card">
+              <span className="card-scope">Total</span>
               <small>Leave requests</small>
               <div className="metric">{leaves.length}</div>
             </div>
             <div className="card">
+              <span className="card-scope">Open</span>
               <small>Pending / mismatch handovers</small>
               <div className="metric">{closes.filter((x) => x.status !== 'APPROVED').length}</div>
             </div>
             <div className="card">
+              <span className="card-scope">Total</span>
               <small>Approved handover days</small>
               <div className="metric">{closes.filter((x) => x.status === 'APPROVED').length}</div>
             </div>
@@ -313,7 +391,17 @@ export default function UsersPage() {
         </div>
 
         <div className="panel">
-          <h3>Leave history ({leaves.length})</h3>
+          <div className="panelhead">
+            <h3>Leave history ({filteredProfileLeaves.length})</h3>
+            <div className="cm-panel-search">
+              <input
+                type="search"
+                value={profileLeaveSearch}
+                onChange={(e) => setProfileLeaveSearch(e.target.value)}
+                placeholder="Search date, reason, status..."
+              />
+            </div>
+          </div>
           <div className="tablewrap">
             <table>
               <thead>
@@ -321,27 +409,45 @@ export default function UsersPage() {
                   <th>Date</th>
                   <th>Reason</th>
                   <th>Status</th>
+                  <th>Admin note</th>
                 </tr>
               </thead>
               <tbody>
-                {leaves.length === 0 ? (
-                  <tr><td colSpan={3} className="empty">No leave requests</td></tr>
+                {filteredProfileLeaves.length === 0 ? (
+                  <tr><td colSpan={4} className="empty">{leaves.length === 0 ? 'No leave requests' : 'No matching leave requests'}</td></tr>
                 ) : (
-                  leaves.map((l) => (
+                  profileLeavesPg.paginatedItems.map((l) => (
                     <tr key={l.id}>
                       <td>{formatDate(l.leave_date)}</td>
                       <td>{l.reason || '—'}</td>
                       <td><span className="pill">{l.status}</span></td>
+                      <td>{l.admin_notes || l.admin_note || '—'}</td>
                     </tr>
                   ))
                 )}
               </tbody>
             </table>
           </div>
+          <Pagination
+            currentPage={profileLeavesPg.currentPage}
+            totalItems={profileLeavesPg.totalItems}
+            pageSize={profileLeavesPg.pageSize}
+            onPageChange={profileLeavesPg.setCurrentPage}
+          />
         </div>
 
         <div className="panel">
-          <h3>Recent collections ({cols.length})</h3>
+          <div className="panelhead">
+            <h3>Collections by chit ({filteredProfileCols.length})</h3>
+            <div className="cm-panel-search">
+              <input
+                type="search"
+                value={profileColSearch}
+                onChange={(e) => setProfileColSearch(e.target.value)}
+                placeholder="Search member, chit, ref..."
+              />
+            </div>
+          </div>
           <div className="tablewrap">
             <table>
               <thead>
@@ -349,47 +455,66 @@ export default function UsersPage() {
                   <th>Date</th>
                   <th>Chit group</th>
                   <th>Member</th>
-                  <th>Mode</th>
                   <th className="right">Amount</th>
+                  <th>Collected by</th>
+                  <th>Reference</th>
                 </tr>
               </thead>
               <tbody>
-                {cols.length === 0 ? (
-                  <tr><td colSpan={5} className="empty">No collections recorded</td></tr>
+                {filteredProfileCols.length === 0 ? (
+                  <tr><td colSpan={6} className="empty">{cols.length === 0 ? 'No collections recorded' : 'No matching collections'}</td></tr>
                 ) : (
-                  cols.slice(0, 50).map((c) => (
+                  profileColsPg.paginatedItems.map((c) => (
                     <tr key={c.id}>
                       <td>{formatDate(c.collection_date || c.created_at)}</td>
                       <td>{c.group_name}</td>
                       <td><b>{c.member_name}</b></td>
-                      <td><span className="pill">{c.payment_method || 'CASH'}</span></td>
                       <td className="right positive"><b>{money(c.amount)}</b></td>
+                      <td>{c.agent_name || profileAgent.full_name}</td>
+                      <td>{c.payment_reference || c.receipt_number || c.notes || '—'}</td>
                     </tr>
                   ))
                 )}
               </tbody>
             </table>
           </div>
+          <Pagination
+            currentPage={profileColsPg.currentPage}
+            totalItems={profileColsPg.totalItems}
+            pageSize={profileColsPg.pageSize}
+            onPageChange={profileColsPg.setCurrentPage}
+            onPageSizeChange={profileColsPg.setPageSize}
+          />
         </div>
 
         <div className="panel">
-          <h3>Day close submissions ({closes.length})</h3>
+          <div className="panelhead">
+            <h3>Day close submissions ({filteredProfileCloses.length})</h3>
+            <div className="cm-panel-search">
+              <input
+                type="search"
+                value={profileCloseSearch}
+                onChange={(e) => setProfileCloseSearch(e.target.value)}
+                placeholder="Search date, status, note..."
+              />
+            </div>
+          </div>
           <div className="tablewrap">
             <table>
               <thead>
                 <tr>
                   <th>Date</th>
-                  <th>Entries</th>
-                  <th>Total</th>
+                  <th>Collection entries</th>
+                  <th>Calculated amount</th>
                   <th>Status</th>
                   <th>Admin note</th>
                 </tr>
               </thead>
               <tbody>
-                {closes.length === 0 ? (
-                  <tr><td colSpan={5} className="empty">No day close submissions</td></tr>
+                {filteredProfileCloses.length === 0 ? (
+                  <tr><td colSpan={5} className="empty">{closes.length === 0 ? 'No day close submissions' : 'No matching submissions'}</td></tr>
                 ) : (
-                  closes.map((d) => (
+                  profileClosesPg.paginatedItems.map((d) => (
                     <tr key={d.id}>
                       <td>{formatDate(d.work_date)}</td>
                       <td>{d.total_receipts || 0}</td>
@@ -402,6 +527,12 @@ export default function UsersPage() {
               </tbody>
             </table>
           </div>
+          <Pagination
+            currentPage={profileClosesPg.currentPage}
+            totalItems={profileClosesPg.totalItems}
+            pageSize={profileClosesPg.pageSize}
+            onPageChange={profileClosesPg.setCurrentPage}
+          />
         </div>
       </>
     );
@@ -412,30 +543,11 @@ export default function UsersPage() {
       {error && <div className="note" style={{ borderColor: '#f7d6d8', background: '#fff0f0', color: '#a63e3e' }}>{error}</div>}
       {success && <div className="note" style={{ borderColor: '#cfe9dc', background: '#effaf5', color: '#16845b' }}>{success}</div>}
 
-      <div className="cards">
-        <div className="card">
-          <small>Total Collection Agents</small>
-          <div className="metric">{loading ? '...' : totalAgentsCount}</div>
-        </div>
-        <div className="card">
-          <small>Active Accounts</small>
-          <div className="metric positive">{loading ? '...' : activeAgentsCount}</div>
-        </div>
-        <div className="card">
-          <small>Administrators</small>
-          <div className="metric">{loading ? '...' : adminCount}</div>
-        </div>
-        <div className="card">
-          <small>Total Staff</small>
-          <div className="metric">{loading ? '...' : users.length}</div>
-        </div>
-      </div>
-
       <div className="panel">
         <div className="panelhead">
           <div>
             <h3>Agent profiles ({filteredUsers.length})</h3>
-            <div className="muted">Create agent logins, view profiles, and manage access</div>
+            <div className="muted">View agent performance, edit details, or manage access</div>
           </div>
           <button type="button" onClick={() => { setError(''); setShowCreateModal(true); }}>
             + Add agent
@@ -447,12 +559,14 @@ export default function UsersPage() {
             type="search"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search name, username, phone..."
+            placeholder="Search agent name, phone, or username..."
           />
-          <select value={roleFilter} onChange={(e) => setRoleFilter(e.target.value)}>
-            <option value="ALL">All Accounts ({users.length})</option>
+          <select value={filterMode} onChange={(e) => setFilterMode(e.target.value)}>
+            <option value="ACTIVE">Active ({activeCount})</option>
             <option value="COLLECTION_AGENT">Collection Agents ({totalAgentsCount})</option>
             <option value="ADMIN">Administrators ({adminCount})</option>
+            <option value="INACTIVE">Inactive ({inactiveCount})</option>
+            <option value="ALL">All ({users.length})</option>
           </select>
         </div>
 
@@ -460,67 +574,71 @@ export default function UsersPage() {
           <table>
             <thead>
               <tr>
-                <th>Agent / Staff</th>
-                <th>Username</th>
-                <th>Role</th>
+                <th>Agent</th>
                 <th>Phone</th>
-                <th>Today&apos;s Collections</th>
-                <th>Last Login</th>
-                <th>Status</th>
+                <th>Members served</th>
+                <th>Collections total</th>
                 <th>Actions</th>
               </tr>
             </thead>
             <tbody>
               {loading ? (
-                <tr><td colSpan={8} className="empty">Loading accounts...</td></tr>
+                <tr><td colSpan={5} className="empty">Loading accounts...</td></tr>
               ) : filteredUsers.length === 0 ? (
-                <tr><td colSpan={8} className="empty">No records yet</td></tr>
+                <tr><td colSpan={5} className="empty">No records yet</td></tr>
               ) : (
-                filteredUsers.map((u) => (
-                  <tr key={u.id}>
-                    <td>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                        <UserAvatar photoUrl={u.photo_url} name={u.full_name} gender={u.gender} size={34} />
-                        <div>
-                          <b>{u.full_name || 'Unnamed'}</b>
-                          <div className="muted" style={{ fontSize: 11 }}>Added {formatDate(u.created_at)}</div>
+                usersPg.paginatedItems.map((u) => {
+                  const stats = agentStatsMap[u.id];
+                  const membersServed = stats ? stats.memberIds.size : 0;
+                  const collectionsTotal = stats ? stats.total : 0;
+                  return (
+                    <tr key={u.id}>
+                      <td>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                          <UserAvatar photoUrl={u.photo_url} name={u.full_name} gender={u.gender} size={34} />
+                          <div>
+                            <b>{u.full_name || 'Unnamed'}</b>
+                            {!u.is_active && (
+                              <span className="pill" style={{ marginLeft: 8, background: '#f1f4f8', color: '#64748b', borderColor: '#e2e8f0' }}>
+                                INACTIVE
+                              </span>
+                            )}
+                            {u.assigned_group_names && (
+                              <div className="muted" style={{ fontSize: 11 }}>{u.assigned_group_names}</div>
+                            )}
+                          </div>
                         </div>
-                      </div>
-                    </td>
-                    <td>@{u.username}</td>
-                    <td><span className="pill">{u.role === 'COLLECTION_AGENT' ? 'Route Agent' : u.role}</span></td>
-                    <td>{u.phone || '—'}</td>
-                    <td>
-                      {u.role === 'COLLECTION_AGENT'
-                        ? Number(u.today_total || 0) > 0
-                          ? `Cash: ${money(u.today_cash)} · UPI: ${money(u.today_upi || u.today_online)}`
-                          : 'Open Pool'
-                        : 'All Schemes'}
-                    </td>
-                    <td>{u.last_login_at ? formatDateTime(u.last_login_at) : 'Never'}</td>
-                    <td>
-                      <button
-                        type="button"
-                        className={u.is_active ? 'secondary' : 'danger'}
-                        onClick={() => setUserToToggleStatus(u)}
-                      >
-                        {u.is_active ? 'Active' : 'Disabled'}
-                      </button>
-                    </td>
-                    <td>
-                      <div className="actions">
-                        {u.role === 'COLLECTION_AGENT' && (
-                          <button type="button" className="secondary" onClick={() => openAgentProfile(u)}>
+                      </td>
+                      <td>{u.phone || '—'}</td>
+                      <td>{membersServed}</td>
+                      <td className="positive"><b>{money(collectionsTotal)}</b></td>
+                      <td>
+                        <div className="actions">
+                          <button
+                            type="button"
+                            className="secondary"
+                            title="View agent profile"
+                            onClick={() => openAgentProfile(u)}
+                          >
                             ◉ View
                           </button>
-                        )}
-                        <button type="button" className="secondary" onClick={() => handleOpenEdit(u)}>
-                          Edit
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))
+                          <button type="button" className="secondary" onClick={() => handleOpenEdit(u)}>
+                            Edit
+                          </button>
+                          {u.is_active ? (
+                            <button type="button" className="danger" onClick={() => setUserToToggleStatus(u)}>
+                              Remove
+                            </button>
+                          ) : (
+                            <button type="button" className="secondary" onClick={() => setUserToToggleStatus(u)}>
+                              Activate
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })
               )}
             </tbody>
           </table>
@@ -541,6 +659,7 @@ export default function UsersPage() {
                 <div className="field full">
                   <PhotoPickerField
                     label="Agent / Staff Photo"
+                    compact
                     value={createForm.photo_url}
                     name={createForm.full_name}
                     gender={createForm.gender}
@@ -633,6 +752,7 @@ export default function UsersPage() {
                 <div className="field full">
                   <PhotoPickerField
                     label="Agent / Staff Photo"
+                    compact
                     value={editForm.photo_url}
                     name={editForm.full_name}
                     gender={editForm.gender}
@@ -699,9 +819,16 @@ export default function UsersPage() {
         isOpen={Boolean(userToToggleStatus)}
         onClose={() => setUserToToggleStatus(null)}
         onConfirm={executeToggleStatus}
-        title="Change Account Status"
-        message={`${userToToggleStatus?.is_active ? 'Disable' : 'Activate'} account for ${userToToggleStatus?.full_name}?`}
-        confirmLabel="Confirm"
+        isLoading={submitting}
+        variant={userToToggleStatus?.is_active ? 'danger' : 'primary'}
+        title={userToToggleStatus?.is_active ? 'Remove Agent' : 'Activate Agent'}
+        message={
+          userToToggleStatus?.is_active
+            ? `Mark "${userToToggleStatus?.full_name}" as inactive? Their login will be disabled while all collections and handover history remain saved. You can restore them anytime from the Inactive filter.`
+            : `Restore "${userToToggleStatus?.full_name}" back to active accounts?`
+        }
+        confirmLabel={userToToggleStatus?.is_active ? 'Mark Inactive' : 'Activate'}
+        cancelLabel="Cancel"
       />
     </>
   );

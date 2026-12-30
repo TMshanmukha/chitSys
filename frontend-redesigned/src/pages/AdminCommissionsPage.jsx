@@ -93,18 +93,22 @@ export default function AdminCommissionsPage() {
 
       <div className="cards">
         <div className="card">
+          <span className="card-scope">Total</span>
           <small>Commission Earned</small>
           <div className="metric positive">{loading ? '...' : money(overview.totalForemanCommission)}</div>
         </div>
         <div className="card">
+          <span className="card-scope">Total</span>
           <small>Total Inflows</small>
           <div className="metric">{loading ? '...' : money(overview.totalCollectionsReceived)}</div>
         </div>
         <div className="card">
+          <span className="card-scope">Open</span>
           <small>Pending Recoveries</small>
           <div className="metric negative">{loading ? '...' : money(overview.pendingAdvancesAmount || totalPendingDues)}</div>
         </div>
         <div className="card">
+          <span className="card-scope">Profile</span>
           <small>Account</small>
           <div className="metric" style={{ fontSize: 18 }}>{user.full_name || 'Administrator'}</div>
         </div>

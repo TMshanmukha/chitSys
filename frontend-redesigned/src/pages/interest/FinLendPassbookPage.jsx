@@ -29,6 +29,7 @@ import PhotoPickerField from '../../components/PhotoPickerField';
 import QuickCollectSheet from '../../components/interest-ui/QuickCollectSheet';
 import NewLoanModal from '../../components/interest-ui/NewLoanModal';
 import ModalPortal from '../../components/ModalPortal';
+import Pagination, { usePagination } from '../../components/Pagination';
 
 // Helper to compute schedule date in format "dd <monthName>" (e.g., "07 Nov") starting from loan creation/disbursement
 const getLoanScheduleDate = (loan, idx) => {
@@ -70,6 +71,7 @@ export default function FinLendPassbookPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [activeTab, setActiveTab] = useState('CHARTS'); // 'CHARTS' | 'STATEMENT' | 'LOANS'
+  const [stmtSearch, setStmtSearch] = useState('');
   const [expandedLoanId, setExpandedLoanId] = useState(null);
   const [showAllDaysMap, setShowAllDaysMap] = useState({});
 
@@ -172,7 +174,19 @@ export default function FinLendPassbookPage() {
   const customer = data?.customer || {};
   const loans = data?.loans || [];
   const ledger = data?.ledger || [];
+  const filteredLedger = useMemo(() => {
+    const q = stmtSearch.trim().toLowerCase();
+    if (!q) return ledger;
+    return ledger.filter(
+      (entry) =>
+        String(entry.description || '').toLowerCase().includes(q) ||
+        String(entry.reference_no || '').toLowerCase().includes(q) ||
+        String(entry.transaction_date || '').toLowerCase().includes(q) ||
+        String(entry.entry_type || '').toLowerCase().includes(q)
+    );
+  }, [ledger, stmtSearch]);
   const todayStr = getServerYMD();
+  const ledgerPg = usePagination(filteredLedger, 15, stmtSearch);
 
   // Summary Metrics
   const summary = useMemo(() => {
@@ -787,14 +801,24 @@ For repayments or balance settlement, contact your loan manager.`;
 
       {/* 8. Tab 2: Passbook Statement */}
       {activeTab === 'STATEMENT' && (
-        <div className="rounded-2xl bg-white dark:bg-[#0c1220] border border-slate-200/80 dark:border-white/10 overflow-hidden shadow-xs">
-          {ledger.length === 0 ? (
-            <div className="p-8 text-center text-slate-500 dark:text-slate-400 text-sm">
-              No transactions recorded yet in customer passbook.
-            </div>
-          ) : (
+        <div className="space-y-3">
+          {ledger.length > 0 && (
+            <input
+              type="search"
+              value={stmtSearch}
+              onChange={(e) => setStmtSearch(e.target.value)}
+              placeholder="Search statement by description, reference, date..."
+              className="w-full px-4 py-2.5 rounded-xl text-xs sm:text-sm bg-white dark:bg-[#0c1220] border border-slate-200/80 dark:border-white/10 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#2463c7]/30 shadow-xs"
+            />
+          )}
+          <div className="rounded-2xl bg-white dark:bg-[#0c1220] border border-slate-200/80 dark:border-white/10 overflow-hidden shadow-xs">
+            {filteredLedger.length === 0 ? (
+              <div className="p-8 text-center text-slate-500 dark:text-slate-400 text-sm">
+                {ledger.length === 0 ? 'No transactions recorded yet in customer passbook.' : 'No matching transactions found.'}
+              </div>
+            ) : (
             <div className="divide-y divide-slate-100 dark:divide-white/5">
-              {ledger.map((entry) => {
+              {ledgerPg.paginatedItems.map((entry) => {
                 const isDisbursement = entry.entry_type === 'DISBURSEMENT';
                 const isPayment = entry.entry_type === 'REPAYMENT' || Number(entry.credit_amount || 0) > 0;
 
@@ -840,8 +864,18 @@ For repayments or balance settlement, contact your loan manager.`;
                 );
               })}
             </div>
-          )}
+            )}
+          </div>
         </div>
+      )}
+      {activeTab === 'STATEMENT' && (
+        <Pagination
+          currentPage={ledgerPg.currentPage}
+          totalItems={ledgerPg.totalItems}
+          pageSize={ledgerPg.pageSize}
+          onPageChange={ledgerPg.setCurrentPage}
+          onPageSizeChange={ledgerPg.setPageSize}
+        />
       )}
 
       {/* 9. Tab 3: Loan Details List */}

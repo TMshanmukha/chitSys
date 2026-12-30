@@ -4,6 +4,7 @@ import api from '../api/client';
 import { formatDate } from '../utils/dateUtils';
 import { getFriendlyErrorMessage } from '../utils/friendlyError';
 import ConfirmModal from '../components/ConfirmModal';
+import Pagination, { usePagination } from '../components/Pagination';
 
 const money = (n) => '₹' + Number(n || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 });
 
@@ -125,6 +126,8 @@ export default function AdminDaySubmissionsPage() {
     });
   }, [submissions, statusFilter, search]);
 
+  const subsPg = usePagination(filtered, 10);
+
   return (
     <>
       {error && <div className="note" style={{ borderColor: '#f7d6d8', background: '#fff0f0', color: '#a63e3e' }}>{error}</div>}
@@ -178,7 +181,7 @@ export default function AdminDaySubmissionsPage() {
               ) : filtered.length === 0 ? (
                 <tr><td colSpan={8} className="empty">No records yet</td></tr>
               ) : (
-                filtered.map((x) => (
+                subsPg.paginatedItems.map((x) => (
                   <tr key={x.id}>
                     <td><b>{x.agent_name || 'Agent'}</b></td>
                     <td>{formatDate(x.work_date)}</td>
@@ -214,6 +217,13 @@ export default function AdminDaySubmissionsPage() {
             </tbody>
           </table>
         </div>
+        <Pagination
+          currentPage={subsPg.currentPage}
+          totalItems={subsPg.totalItems}
+          pageSize={subsPg.pageSize}
+          onPageChange={subsPg.setCurrentPage}
+          onPageSizeChange={subsPg.setPageSize}
+        />
       </div>
 
       {/* Custom Approve Dialog matching .app-dialog */}

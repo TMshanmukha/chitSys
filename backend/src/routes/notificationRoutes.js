@@ -1,5 +1,6 @@
 import express from 'express';
 import { requireAuth } from '../middleware/authMiddleware.js';
+import { userResponseCache } from '../middleware/responseCache.js';
 import {
   getNotifications,
   markAsRead,
@@ -12,6 +13,7 @@ const router = express.Router();
 
 // All notification routes require authentication
 router.use(requireAuth);
+router.use(userResponseCache(10000));
 
 router.get('/', getNotifications);
 router.patch('/mark-all-read', markAllAsRead);

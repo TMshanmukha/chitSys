@@ -3,6 +3,7 @@ import { useRealtimeSync } from '../context/RealtimeContext';
 import api from '../api/client';
 import { formatDate, getServerYMD } from '../utils/dateUtils';
 import { getFriendlyErrorMessage } from '../utils/friendlyError';
+import Pagination, { usePagination } from '../components/Pagination';
 
 const money = (n) => '₹' + Number(n || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 });
 
@@ -123,6 +124,8 @@ export default function PayoutsPage() {
     });
   }, [auctions, statusFilter, search]);
 
+  const payoutsPg = usePagination(filtered, 10);
+
   const totalPaid = auctions.filter((a) => a.payout_status === 'DISBURSED').reduce((s, a) => s + Number(a.net_payable_amount || 0), 0);
   const totalPending = auctions.filter((a) => a.payout_status !== 'DISBURSED').reduce((s, a) => s + Number(a.net_payable_amount || 0), 0);
 
@@ -133,18 +136,22 @@ export default function PayoutsPage() {
 
       <div className="cards">
         <div className="card">
+          <span className="card-scope">Total</span>
           <small>Total Payout Entries</small>
           <div className="metric">{auctions.length}</div>
         </div>
         <div className="card">
+          <span className="card-scope">Total</span>
           <small>Total Payouts Paid</small>
           <div className="metric positive">{money(totalPaid)}</div>
         </div>
         <div className="card">
+          <span className="card-scope">Pending</span>
           <small>Pending Disbursement</small>
           <div className="metric negative">{money(totalPending)}</div>
         </div>
         <div className="card">
+          <span className="card-scope">Total</span>
           <small>Paid Count</small>
           <div className="metric">{auctions.filter((a) => a.payout_status === 'DISBURSED').length}</div>
         </div>
@@ -197,7 +204,7 @@ export default function PayoutsPage() {
               ) : filtered.length === 0 ? (
                 <tr><td colSpan={9} className="empty">No records yet</td></tr>
               ) : (
-                filtered.map((x) => (
+                payoutsPg.paginatedItems.map((x) => (
                   <tr key={x.id}>
                     <td>{formatDate(x.auction_date)}</td>
                     <td>Period {x.period_number}</td>
@@ -226,6 +233,13 @@ export default function PayoutsPage() {
             </tbody>
           </table>
         </div>
+        <Pagination
+          currentPage={payoutsPg.currentPage}
+          totalItems={payoutsPg.totalItems}
+          pageSize={payoutsPg.pageSize}
+          onPageChange={payoutsPg.setCurrentPage}
+          onPageSizeChange={payoutsPg.setPageSize}
+        />
       </div>
 
       {/* Create payout from auction (#modal matching chit_manager_redesigned.html) */}

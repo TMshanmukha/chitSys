@@ -9,9 +9,9 @@ export default function StatCard({
   onClick,
 }) {
   const valueColors = {
-    default: 'text-[#1c2b44]',
-    success: 'text-[#16845b]',
-    warning: 'text-[#9e6811]',
+    default: 'text-[#172033]',
+    success: 'text-[#2463c7]',
+    warning: 'text-[#172033]',
     danger: 'text-[#c34848]',
     indigo: 'text-[#2463c7]',
   };

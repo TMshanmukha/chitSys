@@ -12,7 +12,7 @@ import {
   recordAdminAdvance,
   settleAdminAdvance,
 } from '../controllers/adminController.js';
-import { listGroups, createGroup, updateGroup, getGroupDetails, completeGroup, toggleGroupStatus } from '../controllers/groupController.js';
+import { listGroups, createGroup, updateGroup, getGroupDetails, completeGroup, toggleGroupStatus, deleteGroup } from '../controllers/groupController.js';
 import { listMembers, createMember, updateMember, enrollMemberInGroup, getMemberPassbook } from '../controllers/memberController.js';
 import { listAgents, createAgent, updateAgent, toggleAgentStatus, assignAgentToGroup } from '../controllers/agentController.js';
 import { listCollections, recordCollection, getCollectionSummary, getAdminCollectionTasks } from '../controllers/collectionController.js';
@@ -23,6 +23,7 @@ import { requireAuth } from '../middleware/authMiddleware.js';
 import { requireBusiness } from '../middleware/businessMiddleware.js';
 import { requireRole } from '../middleware/roleMiddleware.js';
 import { sensitiveActionRateLimiter } from '../middleware/rateLimiter.js';
+import { userResponseCache } from '../middleware/responseCache.js';
 import { listLeaves, createLeave, reviewLeave, listCoverageHistory } from '../controllers/leaveController.js';
 import {
   listCollectionEditRequestsForAdmin,
@@ -36,8 +37,8 @@ const router = Router();
 // Apply auth, strict ChitFund business isolation, and admin-only role guard
 router.use(requireAuth);
 router.use(requireBusiness('CHITFUND'));
-router.use(requireBusiness('CHITFUND'));
 router.use(requireRole('SUPER_ADMIN', 'ADMIN'));
+router.use(userResponseCache(15000));
 
 // Dashboard Overview, Audit & Reports
 router.get('/overview', getDashboardOverview);
@@ -64,12 +65,14 @@ router.get('/groups/:id', getGroupDetails);
 router.put('/groups/:id', updateGroup);
 router.put('/groups/:id/status', toggleGroupStatus);
 router.post('/groups/:id/complete', completeGroup);
+router.delete('/groups/:id', deleteGroup);
 router.get('/chit-groups', listGroups);
 router.post('/chit-groups', createGroup);
 router.get('/chit-groups/:id', getGroupDetails);
 router.put('/chit-groups/:id', updateGroup);
 router.put('/chit-groups/:id/status', toggleGroupStatus);
 router.post('/chit-groups/:id/complete', completeGroup);
+router.delete('/chit-groups/:id', deleteGroup);
 
 // Members Management & Passbook / Statement of Account
 router.get('/members', listMembers);

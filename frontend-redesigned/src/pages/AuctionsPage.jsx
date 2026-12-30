@@ -3,6 +3,10 @@ import { useRealtimeSync } from '../context/RealtimeContext';
 import api from '../api/client';
 import { formatDate, getServerYMD } from '../utils/dateUtils';
 import { getFriendlyErrorMessage } from '../utils/friendlyError';
+import SearchableSelect from '../components/SearchableSelect';
+import WhatsAppNotifyModal from '../components/WhatsAppNotifyModal';
+import Pagination, { usePagination } from '../components/Pagination';
+import { buildAuctionResultWhatsAppText } from '../utils/whatsappUtils';
 
 const money = (n) => '₹' + Number(n || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 });
 
@@ -14,6 +18,7 @@ export default function AuctionsPage() {
   const [loading, setLoading] = useState(true);
   const [groupFilter, setGroupFilter] = useState('ALL');
   const [search, setSearch] = useState('');
+  const [distSearch, setDistSearch] = useState('');
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
 
@@ -43,6 +48,7 @@ export default function AuctionsPage() {
   const [payoutTarget, setPayoutTarget] = useState(null);
   const [payoutRef, setPayoutRef] = useState('');
   const [savingPayout, setSavingPayout] = useState(false);
+  const [waRecipients, setWaRecipients] = useState([]);
 
   const loadData = async () => {
     try {
@@ -136,9 +142,38 @@ export default function AuctionsPage() {
   const perMemberShare = schemeMembers.length ? remaining / schemeMembers.length : 0;
   const carryForward = form.distribute_balance ? 0 : remaining;
 
+  const pole1Exceeds = form.bid_amount !== '' && bid1 > available;
+  const pole2Exceeds = form.enable_pole2 && form.pole2_bid_amount !== '' && bid2 > after1;
+
+  const memberOptions = useMemo(
+    () =>
+      schemeMembers.map((m) => ({
+        value: String(m.member_id || m.id),
+        label: m.full_name || 'Member',
+        sublabel: m.phone || '',
+      })),
+    [schemeMembers]
+  );
+
   const handleConductSubmit = async (e) => {
     e.preventDefault();
     setError('');
+    if (!form.winning_member_id) {
+      setError('Please select a Pole 1 winner from the member list.');
+      return;
+    }
+    if (pole1Exceeds) {
+      setError(`Pole 1 winning amount (${money(bid1)}) cannot exceed the available balance (${money(available)}).`);
+      return;
+    }
+    if (form.enable_pole2 && form.pole2_bid_amount && !form.pole2_member_id) {
+      setError('Please select a Pole 2 winner from the member list.');
+      return;
+    }
+    if (pole2Exceeds) {
+      setError(`Pole 2 winning amount (${money(bid2)}) cannot exceed the remaining balance (${money(after1)}).`);
+      return;
+    }
     setSaving(true);
     try {
       const winner1 = schemeMembers.find((m) => Number(m.member_id || m.id) === Number(form.winning_member_id));
@@ -162,6 +197,8 @@ export default function AuctionsPage() {
         custom_total_dividend: form.distribute_balance ? Math.round(remaining * 100) / 100 : 0,
         custom_dividend_per_member: form.distribute_balance ? Math.round(perMemberShare * 100) / 100 : 0,
         custom_double_chit_reserve: Math.round(carryForward * 100) / 100,
+        confirm_admin_shortfall: true,
+        cover_shortfall_by_admin: true,
         notes: form.notes.trim() || null,
         conduct_draw2: Boolean(form.enable_pole2 && form.pole2_member_id),
         draw2: form.enable_pole2 && form.pole2_member_id
@@ -181,6 +218,26 @@ export default function AuctionsPage() {
 
       await api.post('/admin/auctions', payload);
       setSuccess('Auction recorded successfully.');
+      const prepared = schemeMembers
+        .filter((m) => String(m.phone || '').replace(/\D/g, '').length >= 10)
+        .map((m) => ({
+          key: String(m.member_id || m.id),
+          name: m.full_name,
+          phone: m.phone,
+          message: buildAuctionResultWhatsAppText({
+            memberName: m.full_name,
+            groupName: selectedChit?.group_name || 'Your chit',
+            periodNumber: payload.period_number,
+            auctionDate: payload.auction_date,
+            winner1Name: winner1?.full_name || 'Winner',
+            bid1Amount: bid1,
+            prize1Amount: net1,
+            winner2Name: form.enable_pole2 && winner2 ? winner2.full_name : '',
+            bid2Amount: bid2,
+            prize2Amount: net2,
+          }),
+        }));
+      if (prepared.length > 0) setWaRecipients(prepared);
       setShowEntry(false);
       await loadData();
     } catch (err) {
@@ -222,6 +279,37 @@ export default function AuctionsPage() {
       );
     });
   }, [auctions, groupFilter, search]);
+
+  const groupedAuctions = useMemo(() => {
+    const grouped = [];
+    const map = new Map();
+    filteredAuctions.forEach((a) => {
+      const key = `${a.group_id}-${a.period_number}`;
+      if (!map.has(key)) {
+        const entry = { key, p1: null, p2: null };
+        map.set(key, entry);
+        grouped.push(entry);
+      }
+      const item = map.get(key);
+      if (Number(a.draw_number || 1) === 2) item.p2 = a;
+      else if (!item.p1) item.p1 = a;
+      else item.p2 = a;
+    });
+    return grouped;
+  }, [filteredAuctions]);
+
+  const filteredSchemeMembers = useMemo(() => {
+    const q = distSearch.trim().toLowerCase();
+    if (!q) return schemeMembers;
+    return schemeMembers.filter(
+      (m) =>
+        String(m.full_name || '').toLowerCase().includes(q) ||
+        String(m.phone || '').toLowerCase().includes(q)
+    );
+  }, [schemeMembers, distSearch]);
+
+  const aucPg = usePagination(groupedAuctions, 10, `${search}|${groupFilter}`);
+  const distMembersPg = usePagination(filteredSchemeMembers, 10, distSearch);
 
   // Full-page Auction Workspace matching openAuctionPage() in chit_manager_redesigned.html
   if (showEntry) {
@@ -305,19 +393,13 @@ export default function AuctionsPage() {
           <div className="formgrid">
             <div className="field">
               <label>Select winner</label>
-              <select
-                form="auctionPageForm"
-                required
+              <SearchableSelect
+                options={memberOptions}
                 value={form.winning_member_id}
-                onChange={(e) => setForm({ ...form, winning_member_id: e.target.value })}
-              >
-                <option value="">Select</option>
-                {schemeMembers.map((m) => (
-                  <option key={m.member_id || m.id} value={m.member_id || m.id}>
-                    {m.full_name}
-                  </option>
-                ))}
-              </select>
+                onChange={(val) => setForm({ ...form, winning_member_id: val })}
+                placeholder="Type member name or phone..."
+                emptyMessage="No matching member in this chit"
+              />
             </div>
 
             <div className="field">
@@ -331,7 +413,13 @@ export default function AuctionsPage() {
                 placeholder="Enter amount"
                 value={form.bid_amount}
                 onChange={(e) => setForm({ ...form, bid_amount: e.target.value })}
+                style={pole1Exceeds ? { borderColor: '#e5989b', background: '#fff9f9' } : undefined}
               />
+              {pole1Exceeds && (
+                <div style={{ fontSize: 11, fontWeight: 600, color: '#d05353', marginTop: 4 }}>
+                  Entered amount ({money(bid1)}) exceeds available balance ({money(available)}).
+                </div>
+              )}
             </div>
 
             <div className="field">
@@ -388,19 +476,13 @@ export default function AuctionsPage() {
               <div className="formgrid">
                 <div className="field">
                   <label>Select second winner</label>
-                  <select
-                    form="auctionPageForm"
-                    required
+                  <SearchableSelect
+                    options={memberOptions}
                     value={form.pole2_member_id}
-                    onChange={(e) => setForm({ ...form, pole2_member_id: e.target.value })}
-                  >
-                    <option value="">Select</option>
-                    {schemeMembers.map((m) => (
-                      <option key={m.member_id || m.id} value={m.member_id || m.id}>
-                        {m.full_name}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={(val) => setForm({ ...form, pole2_member_id: val })}
+                    placeholder="Type member name or phone..."
+                    emptyMessage="No matching member in this chit"
+                  />
                 </div>
 
                 <div className="field">
@@ -413,7 +495,13 @@ export default function AuctionsPage() {
                     placeholder="Enter amount"
                     value={form.pole2_bid_amount}
                     onChange={(e) => setForm({ ...form, pole2_bid_amount: e.target.value })}
+                    style={pole2Exceeds ? { borderColor: '#e5989b', background: '#fff9f9' } : undefined}
                   />
+                  {pole2Exceeds && (
+                    <div style={{ fontSize: 11, fontWeight: 600, color: '#d05353', marginTop: 4 }}>
+                      Entered amount ({money(bid2)}) exceeds remaining balance ({money(after1)}).
+                    </div>
+                  )}
                 </div>
 
                 <div className="field">
@@ -467,9 +555,20 @@ export default function AuctionsPage() {
                   <br />
                   Remaining amount: {money(remaining)} ÷ {schemeMembers.length} members = <b>{money(perMemberShare)} per member</b>
                   <div style={{ marginTop: 8 }}>
-                    {schemeMembers.length === 0
-                      ? 'No members are assigned to this chit.'
-                      : schemeMembers.map((m) => (
+                    {schemeMembers.length > 0 && (
+                      <div className="cm-panel-search" style={{ marginBottom: 8 }}>
+                        <input
+                          type="search"
+                          value={distSearch}
+                          onChange={(e) => setDistSearch(e.target.value)}
+                          placeholder="Search member share..."
+                          style={{ width: '100%' }}
+                        />
+                      </div>
+                    )}
+                    {filteredSchemeMembers.length === 0
+                      ? (schemeMembers.length === 0 ? 'No members are assigned to this chit.' : 'No matching member found.')
+                      : distMembersPg.paginatedItems.map((m) => (
                           <div
                             key={m.member_id || m.id}
                             style={{ display: 'flex', justifyContent: 'space-between', padding: '4px 0', borderBottom: '1px solid #e6ebf2' }}
@@ -478,6 +577,12 @@ export default function AuctionsPage() {
                             <b>{money(perMemberShare)}</b>
                           </div>
                         ))}
+                    <Pagination
+                      currentPage={distMembersPg.currentPage}
+                      totalItems={distMembersPg.totalItems}
+                      pageSize={distMembersPg.pageSize}
+                      onPageChange={distMembersPg.setCurrentPage}
+                    />
                   </div>
                 </>
               ) : (
@@ -528,18 +633,22 @@ export default function AuctionsPage() {
 
       <div className="cards">
         <div className="card">
+          <span className="card-scope">Total</span>
           <small>Auctions Conducted</small>
           <div className="metric">{summary.totalAuctionsCount || 0}</div>
         </div>
         <div className="card">
+          <span className="card-scope">Total</span>
           <small>Dividends Distributed</small>
           <div className="metric positive">{money(summary.totalDividendsGenerated)}</div>
         </div>
         <div className="card">
+          <span className="card-scope">Total</span>
           <small>Prize Money Awarded</small>
           <div className="metric">{money(summary.totalPrizeMoneyDisbursed)}</div>
         </div>
         <div className="card">
+          <span className="card-scope">Current</span>
           <small>Chit Pool Reserve</small>
           <div className="metric">{money(summary.totalDoubleChitReserve)}</div>
         </div>
@@ -594,82 +703,73 @@ export default function AuctionsPage() {
             <tbody>
               {loading ? (
                 <tr><td colSpan={10} className="empty">Loading auctions...</td></tr>
-              ) : filteredAuctions.length === 0 ? (
+              ) : groupedAuctions.length === 0 ? (
                 <tr><td colSpan={10} className="empty">No records yet</td></tr>
               ) : (
-                (() => {
-                  const grouped = [];
-                  const map = new Map();
-                  filteredAuctions.forEach((a) => {
-                    const key = `${a.group_id}-${a.period_number}`;
-                    if (!map.has(key)) {
-                      const entry = { key, p1: null, p2: null };
-                      map.set(key, entry);
-                      grouped.push(entry);
-                    }
-                    const item = map.get(key);
-                    if (Number(a.draw_number || 1) === 2) item.p2 = a;
-                    else if (!item.p1) item.p1 = a;
-                    else item.p2 = a;
-                  });
-                  return grouped.map(({ key, p1, p2 }) => {
-                    const main = p1 || p2;
-                    const paid1 = p1?.payout_status === 'DISBURSED' || p1?.payout_status === 'PAID';
-                    const paid2 = p2?.payout_status === 'DISBURSED' || p2?.payout_status === 'PAID';
-                    const poolAvailable = Number(main.total_pool_amount || 0);
-                    return (
-                      <tr key={key}>
-                        <td>{formatDate(main.auction_date)}</td>
-                        <td><b>{main.group_name}</b><div className="muted" style={{ fontSize: 11 }}>Period {main.period_number}</div></td>
-                        <td>{money(poolAvailable)}</td>
-                        <td>{p1 ? <><b>{p1.winner_name || '—'}</b><br />{money(p1.net_payable_amount)}</> : '—'}</td>
-                        <td>{p1 ? money(p1.foreman_commission) : '—'}</td>
-                        <td>{p2 ? <><b>{p2.winner_name || '—'}</b><br />{money(p2.net_payable_amount)}</> : '—'}</td>
-                        <td>{p2 ? money(p2.foreman_commission) : '—'}</td>
-                        <td>
-                          <b>{money((p2 || p1)?.double_chit_reserve || 0)}</b>
-                          {Number(main.total_dividend || 0) > 0 && (
-                            <>
-                              <br />
-                              <span className="positive">Distributed: {money(main.total_dividend)} ({money(main.dividend_per_member)} each)</span>
-                            </>
+                aucPg.paginatedItems.map(({ key, p1, p2 }) => {
+                  const main = p1 || p2;
+                  const paid1 = p1?.payout_status === 'DISBURSED' || p1?.payout_status === 'PAID';
+                  const paid2 = p2?.payout_status === 'DISBURSED' || p2?.payout_status === 'PAID';
+                  const poolAvailable = Number(main.total_pool_amount || 0);
+                  return (
+                    <tr key={key}>
+                      <td>{formatDate(main.auction_date)}</td>
+                      <td><b>{main.group_name}</b><div className="muted" style={{ fontSize: 11 }}>Period {main.period_number}</div></td>
+                      <td>{money(poolAvailable)}</td>
+                      <td>{p1 ? <><b>{p1.winner_name || '—'}</b><br />{money(p1.net_payable_amount)}</> : '—'}</td>
+                      <td>{p1 ? money(p1.foreman_commission) : '—'}</td>
+                      <td>{p2 ? <><b>{p2.winner_name || '—'}</b><br />{money(p2.net_payable_amount)}</> : '—'}</td>
+                      <td>{p2 ? money(p2.foreman_commission) : '—'}</td>
+                      <td>
+                        <b>{money((p2 || p1)?.double_chit_reserve || 0)}</b>
+                        {Number(main.total_dividend || 0) > 0 && (
+                          <>
+                            <br />
+                            <span className="positive">Distributed: {money(main.total_dividend)} ({money(main.dividend_per_member)} each)</span>
+                          </>
+                        )}
+                      </td>
+                      <td>
+                        {p1 && <div>{paid1 ? 'Pole 1 paid' : 'Pole 1 pending'}</div>}
+                        {p2 && <div>{paid2 ? 'Pole 2 paid' : 'Pole 2 pending'}</div>}
+                      </td>
+                      <td>
+                        <div className="actions">
+                          {p1 && !paid1 && (
+                            <button
+                              type="button"
+                              className="secondary"
+                              onClick={() => { setPayoutTarget(p1); setPayoutRef(''); }}
+                            >
+                              Pole 1 payout
+                            </button>
                           )}
-                        </td>
-                        <td>
-                          {p1 && <div>{paid1 ? 'Pole 1 paid' : 'Pole 1 pending'}</div>}
-                          {p2 && <div>{paid2 ? 'Pole 2 paid' : 'Pole 2 pending'}</div>}
-                        </td>
-                        <td>
-                          <div className="actions">
-                            {p1 && !paid1 && (
-                              <button
-                                type="button"
-                                className="secondary"
-                                onClick={() => { setPayoutTarget(p1); setPayoutRef(''); }}
-                              >
-                                Pole 1 payout
-                              </button>
-                            )}
-                            {p2 && !paid2 && (
-                              <button
-                                type="button"
-                                className="secondary"
-                                onClick={() => { setPayoutTarget(p2); setPayoutRef(''); }}
-                              >
-                                Pole 2 payout
-                              </button>
-                            )}
-                            {(!p1 || paid1) && (!p2 || paid2) && <span className="positive">Settled</span>}
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  });
-                })()
+                          {p2 && !paid2 && (
+                            <button
+                              type="button"
+                              className="secondary"
+                              onClick={() => { setPayoutTarget(p2); setPayoutRef(''); }}
+                            >
+                              Pole 2 payout
+                            </button>
+                          )}
+                          {(!p1 || paid1) && (!p2 || paid2) && <span className="positive">Settled</span>}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })
               )}
             </tbody>
           </table>
         </div>
+        <Pagination
+          currentPage={aucPg.currentPage}
+          totalItems={aucPg.totalItems}
+          pageSize={aucPg.pageSize}
+          onPageChange={aucPg.setCurrentPage}
+          onPageSizeChange={aucPg.setPageSize}
+        />
       </div>
 
       {/* Payout Modal */}
@@ -697,6 +797,12 @@ export default function AuctionsPage() {
           </section>
         </div>
       )}
+
+      <WhatsAppNotifyModal
+        isOpen={waRecipients.length > 0}
+        onClose={() => setWaRecipients([])}
+        recipients={waRecipients}
+      />
     </>
   );
 }

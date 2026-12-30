@@ -466,33 +466,110 @@ export async function getMyAssignedRoutes(req, res, next) {
         editRequests = cerRows;
       } catch (_) {}
 
-      // 5. Pre-calculate advance adjustments and member days schedule
+      // 5. Pre-calculate advance adjustments and member days schedule using bulk SQL (zero N+1 queries)
       await ensureAdvanceTables();
       const memberAdvanceMap = new Map();
       const memberScheduleMap = new Map();
 
+      const [
+        [bulkTotals],
+        [bulkBalances],
+        [bulkTodayAdj],
+        [pendingCreditPairs],
+      ] = await Promise.all([
+        pool.query(
+          `SELECT group_id, member_id, COALESCE(SUM(amount), 0) AS total_paid
+           FROM collections
+           WHERE group_id IN (?) AND verification_status != 'CANCELLED'
+           GROUP BY group_id, member_id`,
+          [groupIds]
+        ),
+        pool.query(
+          `SELECT group_id, member_id, COALESCE(SUM(balance_remaining), 0) AS total_balance
+           FROM member_advance_credits
+           WHERE group_id IN (?) AND status IN ('AVAILABLE', 'PARTIALLY_ADJUSTED')
+           GROUP BY group_id, member_id`,
+          [groupIds]
+        ),
+        pool.query(
+          `SELECT group_id, member_id, COALESCE(SUM(amount_adjusted), 0) AS adjusted_today
+           FROM member_advance_adjustments
+           WHERE group_id IN (?) AND adjustment_date = ?
+           GROUP BY group_id, member_id`,
+          [groupIds, todayStr]
+        ),
+        todayHoliday?.isHoliday
+          ? Promise.resolve([[]])
+          : pool.query(
+              `SELECT DISTINCT group_id, member_id
+               FROM member_advance_credits
+               WHERE group_id IN (?) AND status IN ('AVAILABLE', 'PARTIALLY_ADJUSTED') AND created_date < ?`,
+              [groupIds, todayStr]
+            ),
+      ]);
+
+      const totalPaidMap = new Map();
+      for (const r of bulkTotals) totalPaidMap.set(`${r.group_id}_${r.member_id}`, parseFloat(r.total_paid || 0));
+
+      const advBalanceMap = new Map();
+      for (const r of bulkBalances) advBalanceMap.set(`${r.group_id}_${r.member_id}`, parseFloat(r.total_balance || 0));
+
+      const todayAdjMap = new Map();
+      for (const r of bulkTodayAdj) todayAdjMap.set(`${r.group_id}_${r.member_id}`, parseFloat(r.adjusted_today || 0));
+
+      // Only run FIFO advance auto-adjustment for the small subset of members that actually hold unadjusted prior advance credits
+      if (!todayHoliday?.isHoliday && pendingCreditPairs.length > 0) {
+        for (const pair of pendingCreditPairs) {
+          const k = `${pair.group_id}_${pair.member_id}`;
+          const g = groupMap.get(pair.group_id);
+          const installmentAmt = Number(g?.installment_amount || 0);
+          if (installmentAmt <= 0) continue;
+          try {
+            const adj = await autoAdjustAdvanceForDate(pool, {
+              groupId: pair.group_id,
+              memberId: pair.member_id,
+              dateStr: todayStr,
+              installmentAmount: installmentAmt,
+              alreadyCollectedToday: 0,
+            });
+            memberAdvanceMap.set(k, adj);
+            advBalanceMap.set(k, Number(adj.remainingAdvanceBalance || 0));
+          } catch (_) {}
+        }
+      }
+
       for (const m of memberRows) {
+        const k = `${m.group_id}_${m.member_id}`;
         const g = groupMap.get(m.group_id);
         const installmentAmt = Number(m.group_installment_amount || g?.installment_amount || 0);
+        const dur = parseInt(g?.duration_periods || 50, 10) || 50;
+        const advBal = advBalanceMap.get(k) || 0;
+        const adjToday = todayAdjMap.get(k) || 0;
 
-        try {
-          const advanceAdj = await autoAdjustAdvanceForDate(pool, {
-            groupId: m.group_id,
-            memberId: m.member_id,
-            dateStr: todayStr,
-            installmentAmount: installmentAmt,
-            alreadyCollectedToday: 0,
+        if (!memberAdvanceMap.has(k)) {
+          const remDue = todayHoliday?.isHoliday ? 0 : Math.max(0, installmentAmt - adjToday);
+          memberAdvanceMap.set(k, {
+            adjustedToday: adjToday,
+            remainingDueToday: remDue,
+            remainingAdvanceBalance: advBal,
+            isFullyCovered: !todayHoliday?.isHoliday && installmentAmt > 0 && adjToday >= installmentAmt,
+            isHoliday: Boolean(todayHoliday?.isHoliday),
           });
-          memberAdvanceMap.set(`${m.group_id}_${m.member_id}`, advanceAdj);
-        } catch (_) {}
+        }
 
-        try {
-          const sched = await calculateMemberDaysSchedule(m.member_id, m.group_id, {
-            durationPeriods: g?.duration_periods || 50,
-            installmentAmount: installmentAmt,
-          }, pool);
-          memberScheduleMap.set(`${m.group_id}_${m.member_id}`, sched);
-        } catch (_) {}
+        const totalPaid = totalPaidMap.get(k) || 0;
+        const daysCovered = installmentAmt > 0 ? Math.floor(totalPaid / installmentAmt) : 0;
+        const daysRemaining = Math.max(0, dur - daysCovered);
+        const partialAdvance = installmentAmt > 0 ? advBal % installmentAmt : 0;
+        memberScheduleMap.set(k, {
+          durationPeriods: dur,
+          totalMoneyPaid: totalPaid,
+          daysCovered,
+          daysRemaining,
+          advanceBalance: advBal,
+          nextPayableAmount: installmentAmt <= 0 ? 0 : advBal >= installmentAmt ? 0 : (partialAdvance > 0 ? installmentAmt - partialAdvance : installmentAmt),
+          fullyCoveredFutureDays: installmentAmt > 0 ? Math.floor(advBal / installmentAmt) : 0,
+        });
       }
 
       members = memberRows.map((m) => {

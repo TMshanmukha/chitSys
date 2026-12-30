@@ -5,6 +5,9 @@ import api from '../api/client';
 import { formatDate, getServerYMD } from '../utils/dateUtils';
 import { getFriendlyErrorMessage } from '../utils/friendlyError';
 import ConfirmModal from '../components/ConfirmModal';
+import WhatsAppNotifyModal from '../components/WhatsAppNotifyModal';
+import Pagination, { usePagination } from '../components/Pagination';
+import { buildChitEnrolmentWhatsAppText } from '../utils/whatsappUtils';
 
 const money = (n) => '₹' + Number(n || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 });
 
@@ -45,14 +48,21 @@ export default function ChitGroupsPage() {
   const [quickAddress, setQuickAddress] = useState('');
   const [quickSaving, setQuickSaving] = useState(false);
 
-  // Chit Details view state
+  // Chit Details view state & table searches
   const [detailGroup, setDetailGroup] = useState(null);
   const [detailCollections, setDetailCollections] = useState([]);
   const [detailLoading, setDetailLoading] = useState(false);
+  const [instSearch, setInstSearch] = useState('');
+  const [rosterSearch, setRosterSearch] = useState('');
+  const [detailColSearch, setDetailColSearch] = useState('');
+  const [detailAucSearch, setDetailAucSearch] = useState('');
+  const [detailPayoutSearch, setDetailPayoutSearch] = useState('');
 
   // Confirm dialogs
   const [confirmToggle, setConfirmToggle] = useState(null);
   const [confirmComplete, setConfirmComplete] = useState(null);
+  const [confirmDelete, setConfirmDelete] = useState(null);
+  const [waRecipients, setWaRecipients] = useState([]);
 
   const [form, setForm] = useState({
     group_code: 'DLY-DBL-101',
@@ -140,7 +150,10 @@ export default function ChitGroupsPage() {
       const detail = res.data?.data;
       const existingMembers = (detail?.members || []).map((m) => Number(m.member_id || m.id));
       setSelectedMemberIds(existingMembers);
-      const firstAgentId = String(g.assigned_agent_ids || '').split(',')[0]?.trim() || '';
+      const firstAgentId =
+        String(g.assigned_agent_ids || '').split(',')[0]?.trim() ||
+        String(detail?.agents?.[0]?.agent_id || detail?.agents?.[0]?.id || '').trim() ||
+        '';
       setForm({
         group_code: g.group_code || '',
         group_name: g.group_name || '',
@@ -166,6 +179,11 @@ export default function ChitGroupsPage() {
   const openChitDetails = async (groupId) => {
     setDetailLoading(true);
     setError('');
+    setInstSearch('');
+    setRosterSearch('');
+    setDetailColSearch('');
+    setDetailAucSearch('');
+    setDetailPayoutSearch('');
     try {
       const [gRes, cRes] = await Promise.all([
         api.get(`/admin/groups/${groupId}`),
@@ -243,10 +261,26 @@ export default function ChitGroupsPage() {
       } else {
         await api.post('/admin/groups', payload);
         setSuccess('Chit group created successfully.');
+        const chosen = members.filter((m) => selectedMemberIds.includes(Number(m.id)));
+        const prepared = chosen
+          .filter((m) => String(m.phone || '').replace(/\D/g, '').length >= 10)
+          .map((m) => ({
+            key: String(m.id),
+            name: m.full_name,
+            phone: m.phone,
+            message: buildChitEnrolmentWhatsAppText({
+              memberName: m.full_name,
+              groupName: payload.group_name,
+              totalValue: payload.total_pool_amount,
+              installmentAmount: payload.installment_amount,
+              frequency: payload.frequency,
+            }),
+          }));
+        if (prepared.length > 0) setWaRecipients(prepared);
       }
       setShowForm(false);
       await loadData();
-      if (detailGroup && editingGroupId === detailGroup.group?.id) {
+      if (detailGroup && editingGroupId === (detailGroup.group?.id || detailGroup.id)) {
         openChitDetails(editingGroupId);
       }
     } catch (err) {
@@ -257,15 +291,27 @@ export default function ChitGroupsPage() {
   };
 
   const handleToggleStatus = async (group) => {
-    const nextStatus = group.status === 'ACTIVE' ? 'PAUSED' : 'ACTIVE';
+    const nextStatus = group.status === 'ACTIVE' ? 'INACTIVE' : 'ACTIVE';
     try {
       await api.put(`/admin/groups/${group.id}/status`, { status: nextStatus });
       setConfirmToggle(null);
-      setSuccess(`Chit group marked ${nextStatus}.`);
+      setSuccess(`Chit group ${nextStatus === 'INACTIVE' ? 'paused' : 'activated'}.`);
       loadData();
     } catch (err) {
       setError(getFriendlyErrorMessage(err, 'Failed to update status.'));
       setConfirmToggle(null);
+    }
+  };
+
+  const handleDeleteGroup = async (group) => {
+    try {
+      await api.delete(`/admin/groups/${group.id}`);
+      setConfirmDelete(null);
+      setSuccess(`Chit group "${group.group_name}" removed.`);
+      await loadData();
+    } catch (err) {
+      setConfirmDelete(null);
+      setError(getFriendlyErrorMessage(err, 'Could not remove chit group.'));
     }
   };
 
@@ -275,7 +321,7 @@ export default function ChitGroupsPage() {
       setConfirmComplete(null);
       setSuccess(`Chit group "${group.group_name}" marked Completed.`);
       loadData();
-      if (detailGroup?.group?.id === group.id) {
+      if (detailGroup?.group?.id === group.id || detailGroup?.id === group.id) {
         openChitDetails(group.id);
       }
     } catch (err) {
@@ -308,17 +354,103 @@ export default function ChitGroupsPage() {
     );
   }, [members, memberSearch]);
 
+  const groupsPg = usePagination(filteredGroups, 10, `${search}|${statusFilter}`);
+  const pickerPg = usePagination(filteredPickerMembers, 15, memberSearch);
+  const detailEnrolledList = useMemo(
+    () =>
+      (Array.isArray(detailGroup?.members) ? detailGroup.members : []).map((m, idx) => ({
+        ...m,
+        _chitSerial: Number(m.ticket_number || idx + 1),
+      })),
+    [detailGroup]
+  );
+  const filteredInstMembers = useMemo(() => {
+    const q = instSearch.trim().toLowerCase();
+    if (!q) return detailEnrolledList;
+    return detailEnrolledList.filter(
+      (m) =>
+        `#${m._chitSerial}`.includes(q) ||
+        String(m._chitSerial).includes(q) ||
+        String(m.full_name || '').toLowerCase().includes(q) ||
+        String(m.phone || '').toLowerCase().includes(q)
+    );
+  }, [detailEnrolledList, instSearch]);
+  const filteredRosterMembers = useMemo(() => {
+    const q = rosterSearch.trim().toLowerCase();
+    if (!q) return detailEnrolledList;
+    return detailEnrolledList.filter(
+      (m) =>
+        `#${m._chitSerial}`.includes(q) ||
+        String(m._chitSerial).includes(q) ||
+        String(m.full_name || '').toLowerCase().includes(q) ||
+        String(m.phone || '').toLowerCase().includes(q)
+    );
+  }, [detailEnrolledList, rosterSearch]);
+  const detailColsAll = useMemo(() => {
+    if (Array.isArray(detailGroup?.collections) && detailGroup.collections.length > 0) {
+      return detailGroup.collections;
+    }
+    return detailCollections;
+  }, [detailGroup, detailCollections]);
+  const filteredDetailCols = useMemo(() => {
+    const q = detailColSearch.trim().toLowerCase();
+    if (!q) return detailColsAll;
+    return detailColsAll.filter(
+      (c) =>
+        String(c.member_name || '').toLowerCase().includes(q) ||
+        String(c.agent_name || '').toLowerCase().includes(q) ||
+        String(c.payment_reference || c.notes || c.receipt_number || '').toLowerCase().includes(q) ||
+        String(formatDate(c.collection_date || c.created_at) || '').toLowerCase().includes(q)
+    );
+  }, [detailColsAll, detailColSearch]);
+  const detailRecentAuctions = useMemo(
+    () => (Array.isArray(detailGroup?.auctions) ? detailGroup.auctions : []),
+    [detailGroup]
+  );
+  const filteredDetailAuctions = useMemo(() => {
+    const q = detailAucSearch.trim().toLowerCase();
+    if (!q) return detailRecentAuctions;
+    return detailRecentAuctions.filter(
+      (a) =>
+        String(a.winner_name || '').toLowerCase().includes(q) ||
+        String(a.period_number || '').toLowerCase().includes(q)
+    );
+  }, [detailRecentAuctions, detailAucSearch]);
+  const filteredDetailPayouts = useMemo(() => {
+    const q = detailPayoutSearch.trim().toLowerCase();
+    if (!q) return detailRecentAuctions;
+    return detailRecentAuctions.filter(
+      (a) =>
+        String(a.winner_name || '').toLowerCase().includes(q) ||
+        String(a.payout_reference || '').toLowerCase().includes(q) ||
+        String(a.payout_status || '').toLowerCase().includes(q)
+    );
+  }, [detailRecentAuctions, detailPayoutSearch]);
+  const instSummaryPg = usePagination(filteredInstMembers, 10, instSearch);
+  const detailRosterPg = usePagination(filteredRosterMembers, 10, rosterSearch);
+  const detailColsPg = usePagination(filteredDetailCols, 10, detailColSearch);
+  const detailPayoutsPg = usePagination(filteredDetailPayouts, 10, detailPayoutSearch);
+
   // Complete 8-section Chit Details view matching openChitDetails() in chit_manager_redesigned.html
   if (detailGroup) {
-    const g = detailGroup.group || {};
+    const g = detailGroup.group || detailGroup || {};
     const enrolled = Array.isArray(detailGroup.members) ? detailGroup.members : [];
     const recentAuctions = Array.isArray(detailGroup.auctions) ? detailGroup.auctions : [];
-    const totalCollected = detailCollections.reduce((s, c) => s + Number(c.amount || 0), 0) || Number(detailGroup.totalCollected || 0);
-    const totalPaid = recentAuctions
-      .filter((a) => a.payout_status === 'DISBURSED' || a.payout_status === 'PAID')
-      .reduce((s, a) => s + Number(a.net_payable_amount || 0), 0);
+    const colsList = Array.isArray(detailGroup.collections) && detailGroup.collections.length > 0
+      ? detailGroup.collections
+      : detailCollections;
+    const totalCollected =
+      Number(detailGroup.financials?.totalCollected ?? 0) ||
+      colsList.reduce((s, c) => s + Number(c.amount || 0), 0);
+    const totalPaid =
+      Number(detailGroup.financials?.totalPrizeDisbursed ?? 0) ||
+      recentAuctions
+        .filter((a) => a.payout_status === 'DISBURSED' || a.payout_status === 'PAID')
+        .reduce((s, a) => s + Number(a.net_payable_amount || 0), 0);
     const commission = recentAuctions.reduce((s, a) => s + Number(a.foreman_commission || 0), 0);
-    const carry = recentAuctions.reduce((s, a) => s + Number(a.double_chit_reserve || 0), 0);
+    const carry =
+      Number(detailGroup.financials?.totalDoubleChitReserve ?? 0) ||
+      recentAuctions.reduce((s, a) => s + Number(a.double_chit_reserve || 0), 0);
     const installment = Number(g.installment_amount || 0);
     const duration = Number(g.duration_periods || 0);
     const expected = installment * duration * enrolled.length;
@@ -331,7 +463,7 @@ export default function ChitGroupsPage() {
           <div className="panelhead">
             <div>
               <h3>{g.group_name}</h3>
-              <div className="muted">Complete chit group overview</div>
+              <div className="muted">Complete chit group overview · {g.status === 'INACTIVE' ? 'Paused' : (g.status || 'Active')}</div>
             </div>
             <div className="actions no-print">
               <button
@@ -357,27 +489,33 @@ export default function ChitGroupsPage() {
 
           <div className="cards">
             <div className="card">
+              <span className="card-scope">Scheme</span>
               <small>Chit value</small>
               <div className="metric">{money(g.total_pool_amount)}</div>
             </div>
             <div className="card">
-              <small>Instalment</small>
+              <span className="card-scope">Period</span>
+              <small>Installment</small>
               <div className="metric">{money(installment)}</div>
               <small>{g.frequency || ''} · {duration} instalments</small>
             </div>
             <div className="card">
+              <span className="card-scope">Enrolled</span>
               <small>Members</small>
               <div className="metric">{enrolled.length}</div>
             </div>
             <div className="card">
+              <span className="card-scope">Total</span>
               <small>Total collections</small>
               <div className="metric">{money(totalCollected)}</div>
             </div>
             <div className="card">
+              <span className="card-scope">Total</span>
               <small>Paid payouts</small>
               <div className="metric">{money(totalPaid)}</div>
             </div>
             <div className="card">
+              <span className="card-scope">Current</span>
               <small>Carry-forward balance</small>
               <div className="metric">{money(carry)}</div>
             </div>
@@ -387,14 +525,23 @@ export default function ChitGroupsPage() {
         <div className="panel">
           <div className="panelhead">
             <div>
-              <h3>Member instalment summary</h3>
+              <h3>Member installment summary ({filteredInstMembers.length})</h3>
               <div className="muted">Paid and pending periods for every member in this chit.</div>
+            </div>
+            <div className="cm-panel-search">
+              <input
+                type="search"
+                value={instSearch}
+                onChange={(e) => setInstSearch(e.target.value)}
+                placeholder="Search #id, member name, phone..."
+              />
             </div>
           </div>
           <div className="tablewrap">
             <table>
               <thead>
                 <tr>
+                  <th>ID</th>
                   <th>Members</th>
                   <th>Total Periods</th>
                   <th>Paid Periods</th>
@@ -404,18 +551,19 @@ export default function ChitGroupsPage() {
                 </tr>
               </thead>
               <tbody>
-                {enrolled.length === 0 ? (
-                  <tr><td colSpan={6} className="empty">No members enrolled yet</td></tr>
+                {filteredInstMembers.length === 0 ? (
+                  <tr><td colSpan={7} className="empty">{enrolled.length === 0 ? 'No members enrolled yet' : 'No matching members found'}</td></tr>
                 ) : (
-                  enrolled.map((m) => {
+                  instSummaryPg.paginatedItems.map((m) => {
                     const mid = Number(m.member_id || m.id);
-                    const paid = detailCollections
-                      .filter((c) => Number(c.member_id) === mid)
-                      .reduce((s, c) => s + Number(c.amount || 0), 0) || Number(m.total_paid || 0);
+                    const paid = Number(m.total_paid_in_group ?? 0) || colsList
+                      .filter((c) => Number(c.member_id) === mid || String(c.member_name) === String(m.full_name))
+                      .reduce((s, c) => s + Number(c.amount || 0), 0);
                     const paidPeriods = installment > 0 ? Math.min(duration, Math.floor((paid + 0.005) / installment)) : 0;
                     const pending = Math.max(0, duration * installment - paid);
                     return (
                       <tr key={mid}>
+                        <td><span className="pill">#{m._chitSerial}</span></td>
                         <td><b>{m.full_name}</b></td>
                         <td>{duration}</td>
                         <td>{paidPeriods}</td>
@@ -429,6 +577,13 @@ export default function ChitGroupsPage() {
               </tbody>
             </table>
           </div>
+          <Pagination
+            currentPage={instSummaryPg.currentPage}
+            totalItems={instSummaryPg.totalItems}
+            pageSize={instSummaryPg.pageSize}
+            onPageChange={instSummaryPg.setCurrentPage}
+            onPageSizeChange={instSummaryPg.setPageSize}
+          />
         </div>
 
         <div className="panel">
@@ -445,7 +600,7 @@ export default function ChitGroupsPage() {
                 <tr><td><b>Group name</b></td><td>{g.group_name}</td></tr>
                 <tr><td><b>Status</b></td><td>{g.status || 'ACTIVE'}</td></tr>
                 <tr><td><b>Prize / chit value</b></td><td>{money(g.total_pool_amount)}</td></tr>
-                <tr><td><b>Instalment amount</b></td><td>{money(installment)}</td></tr>
+                <tr><td><b>Installment amount</b></td><td>{money(installment)}</td></tr>
                 <tr><td><b>Frequency</b></td><td>{g.frequency || ''}</td></tr>
                 <tr><td><b>Duration</b></td><td>{duration}</td></tr>
                 <tr><td><b>Start date</b></td><td>{g.start_date ? formatDate(g.start_date) : 'Not set'}</td></tr>
@@ -459,11 +614,25 @@ export default function ChitGroupsPage() {
         </div>
 
         <div className="panel">
-          <h3>Members ({enrolled.length})</h3>
+          <div className="panelhead">
+            <div>
+              <h3>Members ({filteredRosterMembers.length})</h3>
+              <div className="muted">Enrolled members in this chit group</div>
+            </div>
+            <div className="cm-panel-search">
+              <input
+                type="search"
+                value={rosterSearch}
+                onChange={(e) => setRosterSearch(e.target.value)}
+                placeholder="Search #id, member name, phone..."
+              />
+            </div>
+          </div>
           <div className="tablewrap">
             <table>
               <thead>
                 <tr>
+                  <th>ID</th>
                   <th>Member</th>
                   <th>Phone</th>
                   <th>Collections paid</th>
@@ -471,16 +640,17 @@ export default function ChitGroupsPage() {
                 </tr>
               </thead>
               <tbody>
-                {enrolled.length === 0 ? (
-                  <tr><td colSpan={4} className="empty">No members enrolled yet</td></tr>
+                {filteredRosterMembers.length === 0 ? (
+                  <tr><td colSpan={5} className="empty">{enrolled.length === 0 ? 'No members enrolled yet' : 'No matching members found'}</td></tr>
                 ) : (
-                  enrolled.map((m) => {
+                  detailRosterPg.paginatedItems.map((m) => {
                     const mid = Number(m.member_id || m.id);
-                    const paid = detailCollections
-                      .filter((c) => Number(c.member_id) === mid)
-                      .reduce((s, c) => s + Number(c.amount || 0), 0) || Number(m.total_paid || 0);
+                    const paid = Number(m.total_paid_in_group ?? 0) || colsList
+                      .filter((c) => Number(c.member_id) === mid || String(c.member_name) === String(m.full_name))
+                      .reduce((s, c) => s + Number(c.amount || 0), 0);
                     return (
                       <tr key={mid}>
+                        <td><span className="pill">#{m._chitSerial}</span></td>
                         <td><b>{m.full_name}</b></td>
                         <td>{m.phone || '—'}</td>
                         <td>{money(paid)}</td>
@@ -492,10 +662,29 @@ export default function ChitGroupsPage() {
               </tbody>
             </table>
           </div>
+          <Pagination
+            currentPage={detailRosterPg.currentPage}
+            totalItems={detailRosterPg.totalItems}
+            pageSize={detailRosterPg.pageSize}
+            onPageChange={detailRosterPg.setCurrentPage}
+            onPageSizeChange={detailRosterPg.setPageSize}
+          />
         </div>
 
         <div className="panel">
-          <h3>Installments &amp; collections ({detailCollections.length})</h3>
+          <div className="panelhead">
+            <div>
+              <h3>Installments &amp; collections ({filteredDetailCols.length})</h3>
+            </div>
+            <div className="cm-panel-search">
+              <input
+                type="search"
+                value={detailColSearch}
+                onChange={(e) => setDetailColSearch(e.target.value)}
+                placeholder="Search member, agent, reference..."
+              />
+            </div>
+          </div>
           <div className="tablewrap">
             <table>
               <thead>
@@ -508,10 +697,10 @@ export default function ChitGroupsPage() {
                 </tr>
               </thead>
               <tbody>
-                {detailCollections.length === 0 ? (
-                  <tr><td colSpan={5} className="empty">No collections recorded yet</td></tr>
+                {filteredDetailCols.length === 0 ? (
+                  <tr><td colSpan={5} className="empty">{colsList.length === 0 ? 'No collections recorded yet' : 'No matching collections found'}</td></tr>
                 ) : (
-                  detailCollections.map((c) => (
+                  detailColsPg.paginatedItems.map((c) => (
                     <tr key={c.id}>
                       <td>{formatDate(c.collection_date || c.created_at)}</td>
                       <td><b>{c.member_name}</b></td>
@@ -524,10 +713,29 @@ export default function ChitGroupsPage() {
               </tbody>
             </table>
           </div>
+          <Pagination
+            currentPage={detailColsPg.currentPage}
+            totalItems={detailColsPg.totalItems}
+            pageSize={detailColsPg.pageSize}
+            onPageChange={detailColsPg.setCurrentPage}
+            onPageSizeChange={detailColsPg.setPageSize}
+          />
         </div>
 
         <div className="panel">
-          <h3>Auction poles &amp; prizes ({recentAuctions.length})</h3>
+          <div className="panelhead">
+            <div>
+              <h3>Auction poles &amp; prizes ({filteredDetailAuctions.length})</h3>
+            </div>
+            <div className="cm-panel-search">
+              <input
+                type="search"
+                value={detailAucSearch}
+                onChange={(e) => setDetailAucSearch(e.target.value)}
+                placeholder="Search winner or period..."
+              />
+            </div>
+          </div>
           <div className="tablewrap">
             <table>
               <thead>
@@ -545,13 +753,13 @@ export default function ChitGroupsPage() {
                 </tr>
               </thead>
               <tbody>
-                {recentAuctions.length === 0 ? (
-                  <tr><td colSpan={10} className="empty">No auctions recorded yet</td></tr>
+                {filteredDetailAuctions.length === 0 ? (
+                  <tr><td colSpan={10} className="empty">{recentAuctions.length === 0 ? 'No auctions recorded yet' : 'No matching auctions found'}</td></tr>
                 ) : (
                   (() => {
                     const grouped = [];
                     const map = new Map();
-                    recentAuctions.forEach((a) => {
+                    filteredDetailAuctions.forEach((a) => {
                       const key = `${a.period_number}-${String(a.auction_date || '').slice(0, 10)}`;
                       if (!map.has(key)) {
                         const entry = { key, p1: null, p2: null };
@@ -624,7 +832,19 @@ export default function ChitGroupsPage() {
         </div>
 
         <div className="panel">
-          <h3>Payouts ({recentAuctions.length})</h3>
+          <div className="panelhead">
+            <div>
+              <h3>Payouts ({filteredDetailPayouts.length})</h3>
+            </div>
+            <div className="cm-panel-search">
+              <input
+                type="search"
+                value={detailPayoutSearch}
+                onChange={(e) => setDetailPayoutSearch(e.target.value)}
+                placeholder="Search member, status, reference..."
+              />
+            </div>
+          </div>
           <div className="tablewrap">
             <table>
               <thead>
@@ -639,10 +859,10 @@ export default function ChitGroupsPage() {
                 </tr>
               </thead>
               <tbody>
-                {recentAuctions.length === 0 ? (
-                  <tr><td colSpan={7} className="empty">No payouts yet</td></tr>
+                {filteredDetailPayouts.length === 0 ? (
+                  <tr><td colSpan={7} className="empty">{recentAuctions.length === 0 ? 'No payouts yet' : 'No matching payouts found'}</td></tr>
                 ) : (
-                  recentAuctions.map((a) => (
+                  detailPayoutsPg.paginatedItems.map((a) => (
                     <tr key={a.id}>
                       <td>{formatDate(a.auction_date)}</td>
                       <td>Period {a.period_number}</td>
@@ -657,6 +877,13 @@ export default function ChitGroupsPage() {
               </tbody>
             </table>
           </div>
+          <Pagination
+            currentPage={detailPayoutsPg.currentPage}
+            totalItems={detailPayoutsPg.totalItems}
+            pageSize={detailPayoutsPg.pageSize}
+            onPageChange={detailPayoutsPg.setCurrentPage}
+            onPageSizeChange={detailPayoutsPg.setPageSize}
+          />
         </div>
 
         <div className="panel">
@@ -668,18 +895,22 @@ export default function ChitGroupsPage() {
           </div>
           <div className="cards">
             <div className="card">
+              <span className="card-scope">Total</span>
               <small>Collections recorded</small>
               <div className="metric">{money(totalCollected)}</div>
             </div>
             <div className="card">
+              <span className="card-scope">Total</span>
               <small>Payouts paid</small>
               <div className="metric">{money(totalPaid)}</div>
             </div>
             <div className="card">
+              <span className="card-scope">Total</span>
               <small>Commission recorded</small>
               <div className="metric">{money(commission)}</div>
             </div>
             <div className="card">
+              <span className="card-scope">Balance</span>
               <small>Outstanding instalments estimate</small>
               <div className="metric">{money(balance)}</div>
             </div>
@@ -724,7 +955,7 @@ export default function ChitGroupsPage() {
           <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
             <option value="ALL">All Statuses</option>
             <option value="ACTIVE">Active</option>
-            <option value="PAUSED">Paused</option>
+            <option value="INACTIVE">Paused</option>
             <option value="COMPLETED">Completed</option>
           </select>
         </div>
@@ -753,18 +984,15 @@ export default function ChitGroupsPage() {
                   <td colSpan={8} className="empty">No records yet</td>
                 </tr>
               ) : (
-                filteredGroups.map((x) => (
+                groupsPg.paginatedItems.map((x) => (
                   <tr key={x.id}>
-                    <td>
-                      <b>{x.group_name}</b>
-                      <div className="muted" style={{ fontSize: 11 }}>{x.group_code} · {x.location_name || 'Main Route'}</div>
-                    </td>
+                    <td><b>{x.group_name}</b></td>
                     <td>{money(x.total_pool_amount)}</td>
                     <td>{money(x.installment_amount)}</td>
                     <td>{x.frequency}</td>
                     <td>{x.duration_periods} periods</td>
                     <td>{x.enrolled_members || 0} / {x.total_members_limit || 20}</td>
-                    <td><span className="pill">{x.status || 'ACTIVE'}</span></td>
+                    <td><span className="pill">{x.status === 'INACTIVE' ? 'Paused' : (x.status || 'Active')}</span></td>
                     <td>
                       <div className="actions">
                         <button type="button" className="secondary" onClick={() => openChitDetails(x.id)}>
@@ -774,10 +1002,13 @@ export default function ChitGroupsPage() {
                           Edit
                         </button>
                         {x.status !== 'COMPLETED' && (
-                          <button type="button" className="danger" onClick={() => setConfirmToggle(x)}>
+                          <button type="button" className="secondary" onClick={() => setConfirmToggle(x)}>
                             {x.status === 'ACTIVE' ? 'Pause' : 'Activate'}
                           </button>
                         )}
+                        <button type="button" className="danger" onClick={() => setConfirmDelete(x)}>
+                          Remove
+                        </button>
                       </div>
                     </td>
                   </tr>
@@ -786,6 +1017,13 @@ export default function ChitGroupsPage() {
             </tbody>
           </table>
         </div>
+        <Pagination
+          currentPage={groupsPg.currentPage}
+          totalItems={groupsPg.totalItems}
+          pageSize={groupsPg.pageSize}
+          onPageChange={groupsPg.setCurrentPage}
+          onPageSizeChange={groupsPg.setPageSize}
+        />
       </div>
 
       {/* Add / Edit Chit Modal matching chit_manager_redesigned.html #modal .modal > .dialog */}
@@ -795,226 +1033,232 @@ export default function ChitGroupsPage() {
             <div className="dialog">
               <button type="button" className="close" onClick={() => setShowForm(false)}>✕</button>
               <h2>{isEditMode ? 'Edit Chit group' : 'Add Chit group'}</h2>
-            {error && <div className="note" style={{ borderColor: '#f7d6d8', background: '#fff0f0', color: '#a63e3e' }}>{error}</div>}
+              {error && <div className="note" style={{ borderColor: '#f7d6d8', background: '#fff0f0', color: '#a63e3e' }}>{error}</div>}
 
-            <form onSubmit={handleSaveGroup}>
-              <div className="formgrid">
-                <div className="field">
-                  <label>Chit name *</label>
-                  <input
-                    required
-                    value={form.group_name}
-                    onChange={(e) => setForm({ ...form, group_name: e.target.value })}
-                    placeholder="e.g. Market Daily Pool"
-                  />
-                </div>
-
-                <div className="field">
-                  <label>Scheme code *</label>
-                  <input
-                    required
-                    value={form.group_code}
-                    onChange={(e) => setForm({ ...form, group_code: e.target.value })}
-                  />
-                </div>
-
-                <div className="field">
-                  <label>Frequency *</label>
-                  <select
-                    value={form.frequency}
-                    onChange={(e) => {
-                      const freq = e.target.value;
-                      const ctype = freq === 'DAILY' ? 'DOUBLE_CHIT' : 'AUCTION_CHIT';
-                      setForm({
-                        ...form,
-                        frequency: freq,
-                        chit_type: ctype,
-                        route_category: freq === 'MONTHLY' ? 'MONTHLY_ROUTE' : 'DAILY_ROUTE',
-                        group_code: isEditMode ? form.group_code : generateNextGroupCode(freq, ctype, groups),
-                      });
-                    }}
-                  >
-                    <option value="DAILY">Daily</option>
-                    <option value="MONTHLY">Monthly</option>
-                  </select>
-                </div>
-
-                <div className="field">
-                  <label>Scheme mechanism *</label>
-                  <select
-                    value={form.chit_type}
-                    onChange={(e) => setForm({ ...form, chit_type: e.target.value })}
-                  >
-                    <option value="DOUBLE_CHIT">Double Chit (Dual Draw)</option>
-                    <option value="AUCTION_CHIT">Auction Chit</option>
-                    <option value="DAILY_CHIT">Daily Chit</option>
-                  </select>
-                </div>
-
-                <div className="field">
-                  <label>Total chit value (₹) *</label>
-                  <input
-                    type="number"
-                    required
-                    min="1"
-                    value={form.total_pool_amount}
-                    onChange={(e) => setForm({ ...form, total_pool_amount: e.target.value })}
-                  />
-                </div>
-
-                <div className="field">
-                  <label>Instalment amount (₹) *</label>
-                  <input
-                    type="number"
-                    required
-                    min="1"
-                    value={form.installment_amount}
-                    onChange={(e) => setForm({ ...form, installment_amount: e.target.value })}
-                  />
-                </div>
-
-                <div className="field">
-                  <label>Duration (periods) *</label>
-                  <input
-                    type="number"
-                    required
-                    min="1"
-                    value={form.duration_periods}
-                    onChange={(e) => setForm({ ...form, duration_periods: e.target.value })}
-                  />
-                </div>
-
-                <div className="field">
-                  <label>Member capacity *</label>
-                  <input
-                    type="number"
-                    required
-                    min="1"
-                    value={form.total_members_limit}
-                    onChange={(e) => setForm({ ...form, total_members_limit: e.target.value })}
-                  />
-                </div>
-
-                <div className="field">
-                  <label>Route location *</label>
-                  <input
-                    required
-                    value={form.location_name}
-                    onChange={(e) => setForm({ ...form, location_name: e.target.value })}
-                    placeholder="e.g. Main Bazar"
-                  />
-                </div>
-
-                <div className="field">
-                  <label>Start date *</label>
-                  <input
-                    type="date"
-                    required
-                    value={form.start_date}
-                    onChange={(e) => setForm({ ...form, start_date: e.target.value })}
-                  />
-                </div>
-
-                <div className="field">
-                  <label>Commission %</label>
-                  <input
-                    type="number"
-                    step="0.1"
-                    min="0"
-                    max="100"
-                    value={form.foreman_commission_percent}
-                    onChange={(e) => setForm({ ...form, foreman_commission_percent: e.target.value })}
-                  />
-                </div>
-
-                <div className="field">
-                  <label>Assigned agent (optional)</label>
-                  <select
-                    value={form.assigned_agent_id}
-                    onChange={(e) => setForm({ ...form, assigned_agent_id: e.target.value })}
-                  >
-                    <option value="">Open Pool (All Agents)</option>
-                    {agents.map((a) => (
-                      <option key={a.id} value={a.id}>{a.full_name}</option>
-                    ))}
-                  </select>
-                </div>
-
-                {/* Member Picker & Quick Add matching chit_manager_redesigned.html */}
-                <div className="member-picker">
-                  <div className="member-picker-top">
+              <form onSubmit={handleSaveGroup}>
+                <div className="formgrid">
+                  <div className="field">
+                    <label>Chit name *</label>
                     <input
-                      type="search"
-                      value={memberSearch}
-                      onChange={(e) => setMemberSearch(e.target.value)}
-                      placeholder="Search existing members to select..."
+                      required
+                      value={form.group_name}
+                      onChange={(e) => setForm({ ...form, group_name: e.target.value })}
+                      placeholder="e.g. Market Daily Pool"
                     />
-                    <span className="pill">{selectedMemberIds.length} selected</span>
                   </div>
 
-                  <div className="member-picker-list">
-                    {filteredPickerMembers.map((m) => {
-                      const mid = Number(m.id);
-                      const checked = selectedMemberIds.includes(mid);
-                      return (
-                        <label key={mid} className="member-option">
-                          <input
-                            type="checkbox"
-                            checked={checked}
-                            onChange={() => {
-                              setSelectedMemberIds((prev) =>
-                                prev.includes(mid) ? prev.filter((id) => id !== mid) : [...prev, mid]
-                              );
-                            }}
-                          />
-                          <span>
-                            <b>{m.full_name}</b>
-                            <small>{m.phone}</small>
-                          </span>
-                          {checked && <em>SELECTED</em>}
-                        </label>
-                      );
-                    })}
+                  <div className="field">
+                    <label>Scheme code *</label>
+                    <input
+                      required
+                      value={form.group_code}
+                      onChange={(e) => setForm({ ...form, group_code: e.target.value })}
+                    />
                   </div>
 
-                  <div className="quick-member">
-                    <div>
-                      <b>Quick add new member</b>
-                      <small>Register a new member directly into this chit</small>
+                  <div className="field">
+                    <label>Frequency *</label>
+                    <select
+                      value={form.frequency}
+                      onChange={(e) => {
+                        const freq = e.target.value;
+                        const ctype = freq === 'DAILY' ? 'DOUBLE_CHIT' : 'AUCTION_CHIT';
+                        setForm({
+                          ...form,
+                          frequency: freq,
+                          chit_type: ctype,
+                          route_category: freq === 'MONTHLY' ? 'MONTHLY_ROUTE' : 'DAILY_ROUTE',
+                          group_code: isEditMode ? form.group_code : generateNextGroupCode(freq, ctype, groups),
+                        });
+                      }}
+                    >
+                      <option value="DAILY">Daily</option>
+                      <option value="MONTHLY">Monthly</option>
+                    </select>
+                  </div>
+
+                  <div className="field">
+                    <label>Scheme mechanism *</label>
+                    <select
+                      value={form.chit_type}
+                      onChange={(e) => setForm({ ...form, chit_type: e.target.value })}
+                    >
+                      <option value="DOUBLE_CHIT">Double Chit (Dual Draw)</option>
+                      <option value="AUCTION_CHIT">Auction Chit</option>
+                      <option value="DAILY_CHIT">Daily Chit</option>
+                    </select>
+                  </div>
+
+                  <div className="field">
+                    <label>Total chit value (₹) *</label>
+                    <input
+                      type="number"
+                      required
+                      min="1"
+                      value={form.total_pool_amount}
+                      onChange={(e) => setForm({ ...form, total_pool_amount: e.target.value })}
+                    />
+                  </div>
+
+                  <div className="field">
+                    <label>Instalment amount (₹) *</label>
+                    <input
+                      type="number"
+                      required
+                      min="1"
+                      value={form.installment_amount}
+                      onChange={(e) => setForm({ ...form, installment_amount: e.target.value })}
+                    />
+                  </div>
+
+                  <div className="field">
+                    <label>Duration (periods) *</label>
+                    <input
+                      type="number"
+                      required
+                      min="1"
+                      value={form.duration_periods}
+                      onChange={(e) => setForm({ ...form, duration_periods: e.target.value })}
+                    />
+                  </div>
+
+                  <div className="field">
+                    <label>Member capacity *</label>
+                    <input
+                      type="number"
+                      required
+                      min="1"
+                      value={form.total_members_limit}
+                      onChange={(e) => setForm({ ...form, total_members_limit: e.target.value })}
+                    />
+                  </div>
+
+                  <div className="field">
+                    <label>Route location *</label>
+                    <input
+                      required
+                      value={form.location_name}
+                      onChange={(e) => setForm({ ...form, location_name: e.target.value })}
+                      placeholder="e.g. Main Bazar"
+                    />
+                  </div>
+
+                  <div className="field">
+                    <label>Start date *</label>
+                    <input
+                      type="date"
+                      required
+                      value={form.start_date}
+                      onChange={(e) => setForm({ ...form, start_date: e.target.value })}
+                    />
+                  </div>
+
+                  <div className="field">
+                    <label>Commission %</label>
+                    <input
+                      type="number"
+                      step="0.1"
+                      min="0"
+                      max="100"
+                      value={form.foreman_commission_percent}
+                      onChange={(e) => setForm({ ...form, foreman_commission_percent: e.target.value })}
+                    />
+                  </div>
+
+                  <div className="field">
+                    <label>Assigned agent (optional)</label>
+                    <select
+                      value={form.assigned_agent_id}
+                      onChange={(e) => setForm({ ...form, assigned_agent_id: e.target.value })}
+                    >
+                      <option value="">Open Pool (All Agents)</option>
+                      {agents.map((a) => (
+                        <option key={a.id} value={a.id}>{a.full_name}</option>
+                      ))}
+                    </select>
+                  </div>
+
+                  {/* Member Picker & Quick Add matching chit_manager_redesigned.html */}
+                  <div className="member-picker">
+                    <div className="member-picker-top">
+                      <input
+                        type="search"
+                        value={memberSearch}
+                        onChange={(e) => setMemberSearch(e.target.value)}
+                        placeholder="Search existing members to select..."
+                      />
+                      <span className="pill">{selectedMemberIds.length} selected</span>
                     </div>
-                    <div className="quick-member-fields">
-                      <input
-                        placeholder="Member full name"
-                        value={quickName}
-                        onChange={(e) => setQuickName(e.target.value)}
-                      />
-                      <input
-                        placeholder="10-digit phone"
-                        value={quickPhone}
-                        onChange={(e) => setQuickPhone(e.target.value)}
-                      />
-                      <input
-                        placeholder="Address (optional)"
-                        value={quickAddress}
-                        onChange={(e) => setQuickAddress(e.target.value)}
-                      />
-                      <button type="button" className="secondary" disabled={quickSaving} onClick={handleQuickAddMember}>
-                        {quickSaving ? 'Adding...' : '+ Add & select member'}
-                      </button>
+
+                    <div className="member-picker-list">
+                      {pickerPg.paginatedItems.map((m) => {
+                        const mid = Number(m.id);
+                        const checked = selectedMemberIds.includes(mid);
+                        return (
+                          <label key={mid} className="member-option">
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={() => {
+                                setSelectedMemberIds((prev) =>
+                                  prev.includes(mid) ? prev.filter((id) => id !== mid) : [...prev, mid]
+                                );
+                              }}
+                            />
+                            <span>
+                              <b>{m.full_name}</b>
+                              <small>{m.phone}</small>
+                            </span>
+                            {checked && <em>SELECTED</em>}
+                          </label>
+                        );
+                      })}
+                    </div>
+                    <Pagination
+                      currentPage={pickerPg.currentPage}
+                      totalItems={pickerPg.totalItems}
+                      pageSize={pickerPg.pageSize}
+                      onPageChange={pickerPg.setCurrentPage}
+                    />
+
+                    <div className="quick-member">
+                      <div>
+                        <b>Quick add new member</b>
+                        <small>Register a new member directly into this chit</small>
+                      </div>
+                      <div className="quick-member-fields">
+                        <input
+                          placeholder="Member full name"
+                          value={quickName}
+                          onChange={(e) => setQuickName(e.target.value)}
+                        />
+                        <input
+                          placeholder="10-digit phone"
+                          value={quickPhone}
+                          onChange={(e) => setQuickPhone(e.target.value)}
+                        />
+                        <input
+                          placeholder="Address (optional)"
+                          value={quickAddress}
+                          onChange={(e) => setQuickAddress(e.target.value)}
+                        />
+                        <button type="button" className="secondary" disabled={quickSaving} onClick={handleQuickAddMember}>
+                          {quickSaving ? 'Adding...' : '+ Add & select member'}
+                        </button>
+                      </div>
                     </div>
                   </div>
                 </div>
-              </div>
 
-              <div className="actions">
-                <button type="submit" disabled={saving}>
-                  {saving ? 'Saving...' : isEditMode ? 'Save changes' : 'Create chit'}
-                </button>
-                <button type="button" className="secondary" onClick={() => setShowForm(false)}>
-                  Cancel
-                </button>
-              </div>
-            </form>
+                <div className="actions">
+                  <button type="submit" disabled={saving}>
+                    {saving ? 'Saving...' : isEditMode ? 'Save changes' : 'Create chit'}
+                  </button>
+                  <button type="button" className="secondary" onClick={() => setShowForm(false)}>
+                    Cancel
+                  </button>
+                </div>
+              </form>
             </div>
           </div>
         </div>
@@ -1025,8 +1269,24 @@ export default function ChitGroupsPage() {
         onClose={() => setConfirmToggle(null)}
         onConfirm={() => handleToggleStatus(confirmToggle)}
         title="Change Chit Status"
-        message={`Change status of "${confirmToggle?.group_name}" to ${confirmToggle?.status === 'ACTIVE' ? 'PAUSED' : 'ACTIVE'}?`}
+        message={`Change status of "${confirmToggle?.group_name}" to ${confirmToggle?.status === 'ACTIVE' ? 'Paused' : 'Active'}?`}
         confirmLabel="Confirm"
+      />
+
+      <ConfirmModal
+        isOpen={Boolean(confirmDelete)}
+        onClose={() => setConfirmDelete(null)}
+        onConfirm={() => handleDeleteGroup(confirmDelete)}
+        title="Remove Chit Group"
+        message={`Remove "${confirmDelete?.group_name}" permanently? Only chit groups without recorded collections or auctions can be removed.`}
+        confirmLabel="Remove"
+        variant="danger"
+      />
+
+      <WhatsAppNotifyModal
+        isOpen={waRecipients.length > 0}
+        onClose={() => setWaRecipients([])}
+        recipients={waRecipients}
       />
     </>
   );

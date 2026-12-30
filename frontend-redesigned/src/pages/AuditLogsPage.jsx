@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import api from '../api/client';
 import { formatDateTime } from '../utils/dateUtils';
+import Pagination, { usePagination } from '../components/Pagination';
 
 export default function AuditLogsPage() {
   const [logs, setLogs] = useState([]);
@@ -37,6 +38,8 @@ export default function AuditLogsPage() {
         String(l.ip_address || '').toLowerCase().includes(q)
     );
   }, [logs, searchQuery]);
+
+  const logsPg = usePagination(filteredLogs, 15);
 
   return (
     <div className="panel">
@@ -82,7 +85,7 @@ export default function AuditLogsPage() {
             ) : filteredLogs.length === 0 ? (
               <tr><td colSpan={6} className="empty">No records yet</td></tr>
             ) : (
-              filteredLogs.slice(0, 100).map((l) => (
+              logsPg.paginatedItems.map((l) => (
                 <tr key={l.id}>
                   <td>{formatDateTime(l.created_at)}</td>
                   <td><b>{l.full_name || l.username || 'System'}</b></td>
@@ -96,6 +99,13 @@ export default function AuditLogsPage() {
           </tbody>
         </table>
       </div>
+      <Pagination
+        currentPage={logsPg.currentPage}
+        totalItems={logsPg.totalItems}
+        pageSize={logsPg.pageSize}
+        onPageChange={logsPg.setCurrentPage}
+        onPageSizeChange={logsPg.setPageSize}
+      />
     </div>
   );
 }

@@ -9,9 +9,9 @@ export default function ProtectedRoute({ children, allowedRoles, businessScope }
 
   if (loading) {
     return (
-      <div className="min-h-screen flex flex-col items-center justify-center bg-slate-900 text-slate-100">
-        <Loader2 className="w-10 h-10 text-indigo-500 animate-spin mb-4" />
-        <p className="text-sm text-slate-400 font-medium tracking-wide">
+      <div className="min-h-screen flex flex-col items-center justify-center bg-[#f5f6f8] text-[#172033]">
+        <Loader2 className="w-9 h-9 text-[#2463c7] animate-spin mb-3" />
+        <p className="text-sm text-[#748096] font-medium tracking-wide">
           Verifying secure session...
         </p>
       </div>

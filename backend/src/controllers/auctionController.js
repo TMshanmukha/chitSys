@@ -184,13 +184,6 @@ export async function conductAuction(req, res, next) {
     let draw2WinnerName = 'Subscriber 2';
 
     if (validated.conduct_draw2) {
-      if (!isDoubleChit) {
-        return res.status(400).json({
-          success: false,
-          message: 'Double Auction (Draw #2) is only available for Double Chit schemes.',
-        });
-      }
-
       if (!validated.draw2) {
         return res.status(400).json({
           success: false,
@@ -285,26 +278,16 @@ export async function conductAuction(req, res, next) {
       effectivePoolAmount = parseFloat(validated.custom_pool_amount);
     }
 
-    // Requirement: For regular auction, check if total pool amount is collected
+    // Track whether collections covered the pool; never block auction recording when uncollected
+    let actualCollected = 0;
+    let shortfallAmount = 0;
     if (validated.pool_source !== 'SAVED_RESERVE' && validated.draw_number !== 2) {
       const [collSumRows] = await pool.execute(
         "SELECT COALESCE(SUM(amount), 0) as totalCollected FROM collections WHERE group_id = ? AND verification_status != 'CANCELLED'",
         [validated.group_id]
       );
-      const actualCollected = parseFloat(collSumRows[0]?.totalCollected || 0);
-      if (actualCollected < groupPoolAmount) {
-        if (!req.body.confirm_admin_shortfall && !req.body.cover_shortfall_by_admin) {
-          return res.status(400).json({
-            success: false,
-            code: 'REQUIRES_SHORTFALL_CONFIRMATION',
-            requires_shortfall_confirmation: true,
-            required_pool: groupPoolAmount,
-            actual_collected: actualCollected,
-            shortfall_amount: groupPoolAmount - actualCollected,
-            message: 'The required amount is not collected for the aution , so the pending added to admin',
-          });
-        }
-      }
+      actualCollected = parseFloat(collSumRows[0]?.totalCollected || 0);
+      shortfallAmount = Math.max(0, groupPoolAmount - actualCollected);
     }
 
     const bidDiscount = parseFloat(validated.bid_discount || 0);
@@ -372,13 +355,17 @@ export async function conductAuction(req, res, next) {
 
     if (isDoubleChit) {
       // DOUBLE CHIT:
-      // No dividend distribution to members (totalDividend = 0, dividendPerMember = 0).
-      // The bid amount is saved into this chit's pool reserve (doubleChitReserve) and can be auctioned again!
+      // Honor explicit equal member distribution if requested, otherwise save carry-forward into reserve.
+      const hasCustomDiv = validated.custom_total_dividend !== null && validated.custom_total_dividend !== undefined && parseFloat(validated.custom_total_dividend) > 0;
       doubleChitReserve = validated.custom_double_chit_reserve !== null && validated.custom_double_chit_reserve !== undefined
         ? parseFloat(validated.custom_double_chit_reserve)
-        : bidDiscount;
-      totalDividend = 0.00;
-      dividendPerMember = 0.00;
+        : (hasCustomDiv ? 0.00 : bidDiscount);
+      totalDividend = hasCustomDiv ? parseFloat(validated.custom_total_dividend) : 0.00;
+      dividendPerMember = hasCustomDiv
+        ? (validated.custom_dividend_per_member !== null && validated.custom_dividend_per_member !== undefined
+            ? parseFloat(validated.custom_dividend_per_member)
+            : (totalMembers > 0 ? parseFloat((totalDividend / totalMembers).toFixed(2)) : 0.00))
+        : 0.00;
       if (!finalAuctionType || finalAuctionType === 'AUCTION') {
         finalAuctionType = 'DOUBLE_CHIT_DRAW';
       }
@@ -552,8 +539,8 @@ export async function conductAuction(req, res, next) {
         }
       }
 
-      // 5c. Persist distributed dividend into subscriber passbook (member_dividends table) for Auction Chit
-      if (!isDoubleChit && totalDividend > 0) {
+      // 5c. Persist distributed dividend into subscriber passbook (member_dividends table) whenever totalDividend > 0
+      if (totalDividend > 0) {
         const [enrolledMembers] = await connection.execute(
           'SELECT member_id, ticket_number, is_prized FROM group_memberships WHERE group_id = ?',
           [validated.group_id]

@@ -7,7 +7,6 @@ import {
   Users,
   Receipt,
   FileBarChart,
-  Shield,
   Settings,
   Gavel,
   History,
@@ -40,7 +39,6 @@ const OVERVIEW_ITEMS = [
 const MORE_ITEMS = [
   { name: 'Holidays', path: '/admin/holidays', icon: Palmtree },
   { name: 'Edit Requests', path: '/admin/collection-edits', icon: FilePenLine },
-  { name: 'Admin Profile', path: '/admin/profile', icon: Shield },
   { name: 'Notifications', path: '/admin/notifications', icon: Bell, badgeKey: 'notifications' },
   { name: 'Logs & Audit', path: '/admin/audit', icon: History },
   { name: 'Settings', path: '/admin/settings', icon: Settings },

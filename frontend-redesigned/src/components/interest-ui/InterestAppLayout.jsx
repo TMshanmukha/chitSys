@@ -5,8 +5,8 @@ import ErrorBoundary from '../ErrorBoundary';
 import DesktopRail from './DesktopRail';
 import BottomNav from './BottomNav';
 import FinLendChangePasswordModal from './FinLendChangePasswordModal';
-import FinLendLogo from '../FinLendLogo';
 import NotificationBell from '../NotificationBell';
+import ConfirmModal from '../ConfirmModal';
 import { LogOut, Layers } from 'lucide-react';
 
 const INTEREST_TITLES = {
@@ -28,11 +28,13 @@ export default function InterestAppLayout() {
   const navigate = useNavigate();
   const location = useLocation();
   const [pwdForcedClosed, setPwdForcedClosed] = useState(false);
+  const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
 
   const mustChangePassword =
     Boolean(user?.interest_profile?.must_change_password) && !pwdForcedClosed;
 
-  const handleLogout = async () => {
+  const handleConfirmLogout = async () => {
+    setShowLogoutConfirm(false);
     await logout();
     navigate('/login?business=interest');
   };
@@ -56,9 +58,6 @@ export default function InterestAppLayout() {
         <div className="cm-top-wrap">
           <header className="cm-top">
             <div className="flex items-center gap-3 min-w-0">
-              <Link to="/interest/home" className="md:hidden shrink-0">
-                <FinLendLogo size={30} variant="app-icon" />
-              </Link>
               <div className="min-w-0">
                 <h1>{pageTitle}</h1>
                 <div className="cm-subtitle hidden sm:block">
@@ -73,7 +72,7 @@ export default function InterestAppLayout() {
                 className="hidden sm:inline-flex cm-btn-secondary text-xs"
                 title="Switch to ChitFund Pro"
               >
-                <Layers className="w-3.5 h-3.5 text-[#16845b]" />
+                <Layers className="w-3.5 h-3.5 text-[#2463c7]" />
                 <span>ChitFund Pro</span>
               </Link>
 
@@ -81,7 +80,7 @@ export default function InterestAppLayout() {
 
               <button
                 type="button"
-                onClick={handleLogout}
+                onClick={() => setShowLogoutConfirm(true)}
                 className="cm-btn-secondary text-xs"
                 aria-label="Logout"
               >
@@ -100,6 +99,19 @@ export default function InterestAppLayout() {
       </div>
 
       <BottomNav />
+
+      <ConfirmModal
+        isOpen={showLogoutConfirm}
+        onClose={() => setShowLogoutConfirm(false)}
+        onConfirm={handleConfirmLogout}
+        title="Confirm Sign Out"
+        message="Are you sure you want to end your FinLend Pro administrator session?"
+        confirmLabel="Yes, Sign Out"
+        cancelLabel="Stay Logged In"
+        variant="danger"
+        icon={LogOut}
+        subtext="Active loan and collection records are already saved."
+      />
     </div>
   );
 }

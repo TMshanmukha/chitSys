@@ -9,15 +9,15 @@ import ConfirmModal from './ConfirmModal';
 import MobileBottomNav from './MobileBottomNav';
 
 const AGENT_PAGE_TITLES = {
-  '/agent/tasks': "Today's Tasks",
-  '/agent/routes': 'Chit Routes',
+  '/agent/tasks': 'Collect & Chits',
+  '/agent/routes': 'Chit Schemes',
   '/agent/pending-dues': 'Pending Dues',
   '/agent/day-closing': 'Daily day close',
   '/agent/leaves': 'Leave requests',
   '/agent/history': 'Collections',
   '/agent/notifications': 'Notifications',
-  '/agent/profile': 'My Profile',
-  '/agent/dashboard': 'Dashboard',
+  '/agent/profile': 'Agent Summary',
+  '/agent/dashboard': 'Collect & Chits',
 };
 
 export default function AgentLayout() {

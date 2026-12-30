@@ -19,17 +19,20 @@ import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../context/ThemeContext';
 import RoleChip from '../../components/interest-ui/RoleChip';
 import FinLendChangePasswordModal from '../../components/interest-ui/FinLendChangePasswordModal';
+import ConfirmModal from '../../components/ConfirmModal';
 
 export default function FinLendMorePage() {
   const { user, logout } = useAuth();
   const { isDark, toggleTheme } = useTheme();
   const navigate = useNavigate();
   const [isPwdModalOpen, setIsPwdModalOpen] = useState(false);
+  const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
 
   const interestRole = user?.interest_profile?.role || (user?.role === 'COLLECTION_AGENT' ? 'AGENT' : 'OWNER');
   const canManageUsers = interestRole === 'OWNER' || Boolean(user?.interest_profile?.permissions?.manage_users);
 
-  const handleLogout = async () => {
+  const handleConfirmLogout = async () => {
+    setShowLogoutConfirm(false);
     await logout();
     navigate('/login?business=interest');
   };
@@ -56,7 +59,7 @@ export default function FinLendMorePage() {
       {/* Profile Card */}
       <div className="rounded-3xl bg-white dark:bg-[#0c1220] border border-slate-200/80 dark:border-white/10 p-5 shadow-xs flex items-center justify-between gap-4">
         <div className="flex items-center gap-3.5">
-          <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-indigo-600 to-purple-600 text-white flex items-center justify-center font-black text-base shadow-md font-heading">
+          <div className="w-12 h-12 rounded-2xl bg-[#2463c7] text-white flex items-center justify-center font-black text-base font-heading">
             {(user?.full_name || 'A').charAt(0).toUpperCase()}
           </div>
           <div>
@@ -72,7 +75,7 @@ export default function FinLendMorePage() {
           </div>
         </div>
 
-        <span className="px-3 py-1 rounded-full text-xs font-bold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 border border-emerald-200/60 dark:border-emerald-800/40">
+        <span className="px-3 py-1 rounded-full text-xs font-bold bg-[#edf3ff] text-[#2463c7] border border-[#cfe0fb]">
           Active
         </span>
       </div>
@@ -90,7 +93,7 @@ export default function FinLendMorePage() {
             className="p-4 flex items-center justify-between gap-3 hover:bg-slate-50/60 dark:hover:bg-white/[0.02] cursor-pointer transition-colors"
           >
             <div className="flex items-center gap-3.5">
-              <div className="w-10 h-10 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 flex items-center justify-center">
+              <div className="w-10 h-10 rounded-xl bg-[#edf3ff] text-[#2463c7] flex items-center justify-center">
                 <Percent className="w-5 h-5" />
               </div>
               <div>
@@ -112,7 +115,7 @@ export default function FinLendMorePage() {
               className="p-4 flex items-center justify-between gap-3 hover:bg-slate-50/60 dark:hover:bg-white/[0.02] cursor-pointer transition-colors"
             >
               <div className="flex items-center gap-3.5">
-                <div className="w-10 h-10 rounded-xl bg-purple-50 dark:bg-purple-950/60 text-purple-600 dark:text-purple-400 flex items-center justify-center">
+                <div className="w-10 h-10 rounded-xl bg-[#edf3ff] text-[#2463c7] flex items-center justify-center">
                   <UserCheck className="w-5 h-5" />
                 </div>
                 <div>
@@ -135,7 +138,7 @@ export default function FinLendMorePage() {
               className="p-4 flex items-center justify-between gap-3 hover:bg-slate-50/60 dark:hover:bg-white/[0.02] cursor-pointer transition-colors"
             >
               <div className="flex items-center gap-3.5">
-                <div className="w-10 h-10 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
+                <div className="w-10 h-10 rounded-xl bg-[#edf3ff] text-[#2463c7] flex items-center justify-center">
                   <ShieldCheck className="w-5 h-5" />
                 </div>
                 <div>
@@ -157,7 +160,7 @@ export default function FinLendMorePage() {
             className="p-4 flex items-center justify-between gap-3 hover:bg-slate-50/60 dark:hover:bg-white/[0.02] cursor-pointer transition-colors"
           >
             <div className="flex items-center gap-3.5">
-              <div className="w-10 h-10 rounded-xl bg-amber-50 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400 flex items-center justify-center">
+              <div className="w-10 h-10 rounded-xl bg-[#edf3ff] text-[#2463c7] flex items-center justify-center">
                 <Banknote className="w-5 h-5" />
               </div>
               <div>
@@ -187,7 +190,7 @@ export default function FinLendMorePage() {
             className="p-4 flex items-center justify-between gap-3 hover:bg-slate-50/60 dark:hover:bg-white/[0.02] cursor-pointer transition-colors"
           >
             <div className="flex items-center gap-3.5">
-              <div className="w-10 h-10 rounded-xl bg-amber-50 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400 flex items-center justify-center">
+              <div className="w-10 h-10 rounded-xl bg-[#edf3ff] text-[#2463c7] flex items-center justify-center">
                 <KeyRound className="w-5 h-5" />
               </div>
               <div>
@@ -208,7 +211,7 @@ export default function FinLendMorePage() {
             className="p-4 flex items-center justify-between gap-3 hover:bg-slate-50/60 dark:hover:bg-white/[0.02] cursor-pointer transition-colors block"
           >
             <div className="flex items-center gap-3.5">
-              <div className="w-10 h-10 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
+              <div className="w-10 h-10 rounded-xl bg-[#edf3ff] text-[#2463c7] flex items-center justify-center">
                 <Layers className="w-5 h-5" />
               </div>
               <div>
@@ -251,7 +254,7 @@ export default function FinLendMorePage() {
       {/* Logout Button */}
       <button
         type="button"
-        onClick={handleLogout}
+        onClick={() => setShowLogoutConfirm(true)}
         className="w-full p-4 rounded-2xl bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/30 dark:hover:bg-rose-950/50 border border-rose-200 dark:border-rose-900/60 text-rose-600 dark:text-rose-400 font-bold text-sm flex items-center justify-center gap-2 transition-colors cursor-pointer font-heading"
       >
         <LogOut className="w-4 h-4" />
@@ -261,6 +264,18 @@ export default function FinLendMorePage() {
       <div className="text-center text-xs text-slate-400 dark:text-slate-500 pt-2">
         FinLend Pro v2.4 • Simple, Fast, Zero Confusion
       </div>
+
+      <ConfirmModal
+        isOpen={showLogoutConfirm}
+        onClose={() => setShowLogoutConfirm(false)}
+        onConfirm={handleConfirmLogout}
+        title="Confirm Sign Out"
+        message="Are you sure you want to end your FinLend Pro session?"
+        confirmLabel="Yes, Sign Out"
+        cancelLabel="Stay Logged In"
+        variant="danger"
+        icon={LogOut}
+      />
     </div>
   );
 }

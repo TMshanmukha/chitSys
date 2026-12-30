@@ -31,6 +31,7 @@ import PermissionSwitch from '../../components/interest-ui/PermissionSwitch';
 import ConfirmModal from '../../components/ConfirmModal';
 import ModalPortal from '../../components/ModalPortal';
 import PhotoPickerField from '../../components/PhotoPickerField';
+import Pagination, { usePagination } from '../../components/Pagination';
 
 const ROLE_DESCRIPTIONS = {
   OWNER: 'Full access: manage loans, collections, money, settings, staff and permissions.',
@@ -377,6 +378,8 @@ export default function FinLendUsersPage() {
     }
   };
 
+  const finUsersPg = usePagination(filteredUsers, 10);
+
   return (
     <div className="space-y-5 sm:space-y-6  font-sans pb-16">
       {/* Top Header */}
@@ -495,7 +498,7 @@ export default function FinLendUsersPage() {
             </p>
           </div>
         ) : (
-          filteredUsers.map((u) => {
+          finUsersPg.paginatedItems.map((u) => {
             const initial = (u.full_name || 'U').charAt(0).toUpperCase();
             const isAgent = u.role === 'AGENT';
 
@@ -572,6 +575,13 @@ export default function FinLendUsersPage() {
           })
         )}
       </div>
+      <Pagination
+        currentPage={finUsersPg.currentPage}
+        totalItems={finUsersPg.totalItems}
+        pageSize={finUsersPg.pageSize}
+        onPageChange={finUsersPg.setCurrentPage}
+        onPageSizeChange={finUsersPg.setPageSize}
+      />
 
       {/* 1-PAGE ADD USER BOTTOM SHEET */}
       {isAddOpen && (

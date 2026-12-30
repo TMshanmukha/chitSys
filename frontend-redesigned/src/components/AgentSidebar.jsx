@@ -2,9 +2,6 @@ import React from 'react';
 import { useLocation, useNavigate, Link } from 'react-router-dom';
 import {
   CheckSquare,
-  AlertCircle,
-  Compass,
-  UserCheck,
   History,
   CalendarDays,
   Banknote,
@@ -13,14 +10,11 @@ import {
 import { useNotifications } from '../context/NotificationContext';
 
 const AGENT_NAV_ITEMS = [
-  { name: "Today's Tasks", path: '/agent/tasks', icon: CheckSquare },
-  { name: 'Chit Routes', path: '/agent/routes', icon: Compass },
-  { name: 'Pending Dues', path: '/agent/pending-dues', icon: AlertCircle },
+  { name: 'Collect & Chits', path: '/agent/tasks', icon: CheckSquare },
+  { name: 'Collections', path: '/agent/history', icon: History },
   { name: 'Day Closing', path: '/agent/day-closing', icon: Banknote },
   { name: 'Leave Calendar', path: '/agent/leaves', icon: CalendarDays },
-  { name: 'Collections', path: '/agent/history', icon: History },
   { name: 'Notifications', path: '/agent/notifications', icon: Bell, badgeKey: 'notifications' },
-  { name: 'My Profile', path: '/agent/profile', icon: UserCheck },
 ];
 
 export default function AgentSidebar({ onClose }) {

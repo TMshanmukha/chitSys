@@ -11,6 +11,8 @@ import { errorHandler } from './middleware/errorHandler.js';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import zlib from 'zlib';
+import { invalidateCacheOnWrite } from './middleware/responseCache.js';
 import authRoutes from './routes/authRoutes.js';
 import adminRoutes from './routes/adminRoutes.js';
 import agentRoutes from './routes/agentRoutes.js';
@@ -73,7 +75,7 @@ app.use((req, res, next) => {
     res.setHeader('Access-Control-Allow-Credentials', 'true');
     res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
     res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Requested-With, Accept, Origin, Cache-Control, Pragma');
-    res.setHeader('Access-Control-Expose-Headers', 'set-cookie, x-server-time, Date');
+    res.setHeader('Access-Control-Expose-Headers', 'set-cookie, x-server-time, Date, X-Cache');
   }
 
   if (req.method === 'OPTIONS') {
@@ -81,6 +83,39 @@ app.use((req, res, next) => {
   }
   next();
 });
+
+// Fast built-in Gzip compression for API JSON payloads (>1KB) to cut WAN transfer latency
+app.use('/api', (req, res, next) => {
+  const acceptEncoding = String(req.headers['accept-encoding'] || '');
+  if (!acceptEncoding.includes('gzip') || req.originalUrl.includes('/health')) {
+    return next();
+  }
+  const origJson = res.json.bind(res);
+  res.json = (body) => {
+    try {
+      const jsonStr = JSON.stringify(body);
+      if (jsonStr.length < 1024 || res.headersSent) {
+        return origJson(body);
+      }
+      zlib.gzip(jsonStr, (err, compressed) => {
+        if (err || res.headersSent) {
+          return origJson(body);
+        }
+        res.setHeader('Content-Encoding', 'gzip');
+        res.setHeader('Vary', 'Accept-Encoding');
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        res.setHeader('Content-Length', compressed.length);
+        res.end(compressed);
+      });
+    } catch {
+      return origJson(body);
+    }
+  };
+  next();
+});
+
+// Automatically invalidate RAM GET cache whenever any write succeeds
+app.use('/api', invalidateCacheOnWrite);
 
 app.use(cors(corsOptions));
 app.use('/api', apiRateLimiter);

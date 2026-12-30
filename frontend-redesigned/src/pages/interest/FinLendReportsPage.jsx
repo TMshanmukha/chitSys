@@ -15,6 +15,7 @@ import api from '../../api/client';
 import { useRealtimeSync } from '../../context/RealtimeContext';
 import { formatCurrency, formatDate } from '../../utils/interestUtils';
 import ExportCsvModal from '../../components/ExportCsvModal';
+import Pagination, { usePagination } from '../../components/Pagination';
 
 export default function FinLendReportsPage() {
 
@@ -93,6 +94,8 @@ export default function FinLendReportsPage() {
       return true;
     });
   }, [collectionsData, dateRange, searchQuery]);
+
+  const reportColsPg = usePagination(filteredCollections, 15);
 
   // Aggregate Metrics
   const totalCollectionsAmount = useMemo(() => {
@@ -281,7 +284,7 @@ export default function FinLendReportsPage() {
           </div>
         ) : (
           <div className="divide-y divide-slate-100 dark:divide-white/5">
-            {filteredCollections.map((c) => (
+            {reportColsPg.paginatedItems.map((c) => (
               <div
                 key={c.id}
                 className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-slate-50/50 dark:hover:bg-white/[0.02]"
@@ -316,6 +319,13 @@ export default function FinLendReportsPage() {
           </div>
         )}
       </div>
+      <Pagination
+        currentPage={reportColsPg.currentPage}
+        totalItems={reportColsPg.totalItems}
+        pageSize={reportColsPg.pageSize}
+        onPageChange={reportColsPg.setCurrentPage}
+        onPageSizeChange={reportColsPg.setPageSize}
+      />
 
       {/* Custom File Name Export Modal */}
       <ExportCsvModal

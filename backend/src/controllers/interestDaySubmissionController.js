@@ -2,6 +2,7 @@ import pool from '../config/db.js';
 import { logger } from '../utils/logger.js';
 import { broadcastSync } from '../services/realtimeService.js';
 import { createNotification } from './notificationController.js';
+import { toFriendlyMessage } from '../middleware/errorHandler.js';
 
 let tableEnsured = false;
 export async function ensureInterestDaySubmissionsTable() {
@@ -71,7 +72,7 @@ export async function getInterestAgentDayData(agentId, workDate) {
             l.loan_account_number, l.principal_amount, l.installment_amount
      FROM interest_collections c
      JOIN interest_customers cust ON c.customer_id = cust.id
-     JOIN loans l ON c.loan_id = l.id
+     JOIN interest_loans l ON c.loan_id = l.id
      WHERE c.collected_by_user_id = ?
        AND (c.collection_date = ? OR DATE(c.created_at) = ?)
        AND c.status = 'CONFIRMED'
@@ -96,11 +97,17 @@ export async function getInterestAgentDayData(agentId, workDate) {
 
   // 2. Fetch total assigned active loans for this agent
   const [assignedLoans] = await pool.query(
-    `SELECT DISTINCT iaa.loan_id, iaa.customer_id
-     FROM interest_agent_assignments iaa
-     JOIN loans l ON iaa.loan_id = l.id
-     WHERE iaa.agent_id = ? AND iaa.status = 'ACTIVE' AND l.status = 'ACTIVE'`,
-    [agentId]
+    `SELECT DISTINCT l.id as loan_id, l.customer_id
+     FROM interest_loans l
+     WHERE l.loan_status = 'ACTIVE'
+       AND (
+         l.assigned_agent_id = ?
+         OR EXISTS (
+           SELECT 1 FROM interest_agent_assignments iaa
+           WHERE iaa.loan_id = l.id AND iaa.agent_id = ? AND iaa.status = 'ACTIVE'
+         )
+       )`,
+    [agentId, agentId]
   );
 
   const visitedCustomerIds = new Set(collections.map((c) => c.customer_id));
@@ -169,7 +176,7 @@ export async function previewInterestDayWork(req, res) {
     });
   } catch (error) {
     logger.error('Failed to preview FinLend day work', error);
-    res.status(500).json({ success: false, message: error.message || 'Failed to preview day work' });
+    res.status(500).json({ success: false, message: toFriendlyMessage(error, 'Could not load day closing details. Please try again.') });
   }
 }
 
@@ -288,7 +295,7 @@ export async function submitInterestDayWork(req, res) {
     });
   } catch (error) {
     logger.error('Failed to submit FinLend day work', error);
-    res.status(500).json({ success: false, message: error.message || 'Failed to submit day work' });
+    res.status(500).json({ success: false, message: toFriendlyMessage(error, 'Could not submit day closing. Please try again.') });
   }
 }
 
@@ -339,7 +346,7 @@ export async function getMyInterestDaySubmissions(req, res) {
     res.json({ success: true, data: formatted });
   } catch (error) {
     logger.error('Failed to fetch agent day submissions', error);
-    res.status(500).json({ success: false, message: 'Failed to fetch day submissions' });
+    res.status(500).json({ success: false, message: toFriendlyMessage(error, 'Could not load your day closing history. Please try again.') });
   }
 }
 
@@ -431,7 +438,7 @@ export async function listInterestDaySubmissionsForAdmin(req, res) {
     });
   } catch (error) {
     logger.error('Failed to list FinLend day submissions for admin', error);
-    res.status(500).json({ success: false, message: 'Failed to list day submissions' });
+    res.status(500).json({ success: false, message: toFriendlyMessage(error, 'Could not load day closing submissions. Please try again.') });
   }
 }
 
@@ -488,7 +495,7 @@ export async function approveInterestDaySubmission(req, res) {
     });
   } catch (error) {
     logger.error('Failed to approve FinLend day submission', error);
-    res.status(500).json({ success: false, message: error.message || 'Failed to approve day submission' });
+    res.status(500).json({ success: false, message: toFriendlyMessage(error, 'Could not approve day closing. Please try again.') });
   }
 }
 
@@ -537,7 +544,7 @@ export async function rejectInterestDaySubmission(req, res) {
     res.json({ success: true, message: 'Day submission marked for review/discrepancy.' });
   } catch (error) {
     logger.error('Failed to reject FinLend day submission', error);
-    res.status(500).json({ success: false, message: error.message || 'Failed to reject day submission' });
+    res.status(500).json({ success: false, message: toFriendlyMessage(error, 'Could not reject day closing. Please try again.') });
   }
 }
 
@@ -574,7 +581,7 @@ export async function unlockInterestDaySubmission(req, res) {
     res.json({ success: true, message: 'Day submission unlocked for re-verification.' });
   } catch (error) {
     logger.error('Failed to unlock FinLend day submission', error);
-    res.status(500).json({ success: false, message: error.message || 'Failed to unlock day submission' });
+    res.status(500).json({ success: false, message: toFriendlyMessage(error, 'Could not reopen day closing. Please try again.') });
   }
 }
 

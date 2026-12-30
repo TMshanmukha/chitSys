@@ -116,18 +116,22 @@ export default function AgentDayClosingPage() {
 
       <div className="cards">
         <div className="card">
+          <span className="card-scope today">Daily</span>
           <small>Collection entries</small>
           <div className="metric">{loading ? '...' : totalReceipts}</div>
         </div>
         <div className="card">
+          <span className="card-scope today">Daily</span>
           <small>Cash collected</small>
           <div className="metric">{loading ? '...' : money(cashCollected)}</div>
         </div>
         <div className="card">
+          <span className="card-scope today">Daily</span>
           <small>UPI / Online</small>
           <div className="metric">{loading ? '...' : money(upiCollected)}</div>
         </div>
         <div className="card">
+          <span className="card-scope today">Daily</span>
           <small>Handover status</small>
           <div className="metric" style={{ fontSize: 18 }}>{status}</div>
         </div>

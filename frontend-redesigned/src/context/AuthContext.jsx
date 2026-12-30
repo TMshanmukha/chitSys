@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
-import api from '../api/client';
+import api, { clearApiCache } from '../api/client';
 import { getFriendlyErrorMessage } from '../utils/friendlyError';
 
 const AuthContext = createContext(null);
@@ -32,6 +32,7 @@ export function AuthProvider({ children }) {
     checkAuth();
 
     const handleUnauthorized = () => {
+      clearApiCache();
       setUser(null);
       setAuthError('Your session has expired. Please sign in again.');
     };
@@ -45,6 +46,7 @@ export function AuthProvider({ children }) {
   // Login action
   const login = async ({ role, username, password, business }) => {
     try {
+      clearApiCache();
       setAuthError(null);
       const payloadUsername = role === 'ADMIN' ? (username?.trim() || 'admin') : username?.trim();
       const res = await api.post('/auth/login', { role, username: payloadUsername, password, business });
@@ -79,6 +81,7 @@ export function AuthProvider({ children }) {
       } catch (e) {
         // Ignore storage errors
       }
+      clearApiCache();
       setUser(null);
       setAuthError(null);
     }

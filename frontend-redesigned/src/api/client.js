@@ -1,5 +1,6 @@
 import axios from 'axios';
 import { setServerTime, initServerTimeSync } from '../utils/dateUtils';
+import { getFriendlyErrorMessage } from '../utils/friendlyError';
 
 const PRODUCTION_FALLBACK_API = 'https://chitfund-backend-vb2t.onrender.com/api';
 
@@ -36,7 +37,7 @@ const api = axios.create({
   },
 });
 
-// Request interceptor to attach JWT token if stored (enables bulletproof cross-origin auth)
+// Request interceptor to attach JWT token and auto-invalidate GET cache on mutations
 api.interceptors.request.use((config) => {
   try {
     const token = localStorage.getItem('chit_token');
@@ -45,6 +46,10 @@ api.interceptors.request.use((config) => {
     }
   } catch (e) {
     // Ignore storage errors in restrictive environments
+  }
+  const method = String(config.method || 'get').toLowerCase();
+  if (method !== 'get' && method !== 'head' && method !== 'options') {
+    clearApiCache();
   }
   // Allow browser to set multipart/form-data boundary cleanly for FormData payloads
   if (typeof FormData !== 'undefined' && config.data instanceof FormData && config.headers) {
@@ -57,9 +62,107 @@ api.interceptors.request.use((config) => {
   return config;
 });
 
+// =========================================================================
+// FAST CLIENT-SIDE MEMORY CACHE + IN-FLIGHT GET DEDUPLICATION
+// Cuts tab/page switching latency from ~1-2s down to <1ms while keeping
+// strict per-token isolation and instant invalidation on mutations/sync.
+// =========================================================================
+const DEFAULT_GET_TTL_MS = 25000;
+const MAX_CACHE_ENTRIES = 250;
+const getCache = new Map();
+const inflightGets = new Map();
+let lastUnauthorizedEventAt = 0;
+
+function getTokenScope() {
+  try {
+    const t = localStorage.getItem('chit_token') || '';
+    return t ? t.slice(-16) : 'anon';
+  } catch {
+    return 'anon';
+  }
+}
+
+function stableParamsString(params) {
+  if (!params || typeof params !== 'object') return '';
+  const keys = Object.keys(params).sort();
+  return keys
+    .filter((k) => params[k] !== undefined && params[k] !== null && params[k] !== '')
+    .map((k) => `${k}=${String(params[k])}`)
+    .join('&');
+}
+
+function buildGetCacheKey(url, config = {}) {
+  const qs = stableParamsString(config?.params);
+  return `${getTokenScope()}::${url}${qs ? (url.includes('?') ? '&' : '?') + qs : ''}`;
+}
+
+export function clearApiCache() {
+  getCache.clear();
+}
+
+export function invalidateApiCache(pattern) {
+  if (!pattern) {
+    getCache.clear();
+    return;
+  }
+  const needle = String(pattern).toLowerCase();
+  for (const key of getCache.keys()) {
+    if (key.toLowerCase().includes(needle)) {
+      getCache.delete(key);
+    }
+  }
+}
+
+const rawGet = api.get.bind(api);
+api.get = function cachedGet(url, config = {}) {
+  const cleanUrl = String(url || '');
+  const bypass =
+    Boolean(config?.forceRefresh || config?.noCache) ||
+    cleanUrl.includes('/auth/') ||
+    cleanUrl.includes('fresh=1');
+
+  if (bypass) {
+    return rawGet(url, config);
+  }
+
+  const key = buildGetCacheKey(cleanUrl, config);
+  const ttl = Number(config?.cacheTtlMs || DEFAULT_GET_TTL_MS);
+  const cached = getCache.get(key);
+
+  if (cached && Date.now() - cached.ts < ttl) {
+    return Promise.resolve(cached.response);
+  }
+
+  if (inflightGets.has(key)) {
+    return inflightGets.get(key);
+  }
+
+  const promise = rawGet(url, config)
+    .then((res) => {
+      if (res && res.status === 200) {
+        if (getCache.size >= MAX_CACHE_ENTRIES) {
+          const firstKey = getCache.keys().next().value;
+          if (firstKey) getCache.delete(firstKey);
+        }
+        getCache.set(key, { ts: Date.now(), response: res });
+      }
+      return res;
+    })
+    .finally(() => {
+      inflightGets.delete(key);
+    });
+
+  inflightGets.set(key, promise);
+  return promise;
+};
+
 // Response interceptor with HTML catch and automatic retry for transient network hiccups or proxy cold-starts
 api.interceptors.response.use(
   (response) => {
+    const reqMethod = String(response?.config?.method || 'get').toLowerCase();
+    if (reqMethod !== 'get' && reqMethod !== 'head' && reqMethod !== 'options') {
+      clearApiCache();
+    }
     // Synchronize client clock with authoritative server time header
     const serverTimeHeader = response.headers?.['x-server-time'] || response.headers?.['date'];
     if (serverTimeHeader) {
@@ -84,15 +187,29 @@ api.interceptors.response.use(
   async (error) => {
     const config = error.config;
 
-    // Handle 401 Unauthorized for expired or revoked sessions
+    // Normalize any technical/SQL/network error on the response object globally
+    // so every page & modal shows simple human words even if it reads err.response.data.message or err.message.
+    const rawErrorMessage = String(error?.message || '');
+    try {
+      const cleaned = getFriendlyErrorMessage(error);
+      error.friendlyMessage = cleaned;
+      error.message = cleaned;
+      if (error.response?.data && typeof error.response.data === 'object' && error.response.data.message) {
+        error.response.data.message = getFriendlyErrorMessage(error, cleaned);
+      }
+    } catch (_) {}
+
+    // Handle 401 Unauthorized for expired or revoked sessions (debounced to avoid storm)
     if (error.response?.status === 401) {
+      clearApiCache();
       const url = config?.url || '';
-      // Only trigger session expiration for authenticated app routes (not login/me checks or logout)
       if (!url.includes('/auth/login') && !url.includes('/auth/me') && !url.includes('/auth/logout')) {
         try {
           localStorage.removeItem('chit_token');
         } catch (_) {}
-        if (typeof window !== 'undefined') {
+        const now = Date.now();
+        if (typeof window !== 'undefined' && now - lastUnauthorizedEventAt > 1500) {
+          lastUnauthorizedEventAt = now;
           window.dispatchEvent(new CustomEvent('auth:unauthorized'));
         }
       }
@@ -109,7 +226,7 @@ api.interceptors.response.use(
       !error.response ||
       error.code === 'ERR_NETWORK' ||
       error.code === 'ECONNABORTED' ||
-      error.message?.toLowerCase().includes('network error');
+      rawErrorMessage.toLowerCase().includes('network error');
 
     const isTransientServerStatus =
       error.response &&

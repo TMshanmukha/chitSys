@@ -25,6 +25,7 @@ import { formatCurrency, formatDate, getServerDate, getServerYMD } from '../../u
 import QuickCollectSheet from '../../components/interest-ui/QuickCollectSheet';
 import NewLoanModal from '../../components/interest-ui/NewLoanModal';
 import UserAvatar from '../../components/UserAvatar';
+import Pagination, { usePagination } from '../../components/Pagination';
 
 export default function FinLendHomePage() {
   const { user } = useAuth();
@@ -188,6 +189,8 @@ export default function FinLendHomePage() {
     });
   }, [activeTab, categorizedLoans, searchQuery]);
 
+  const currentListPg = usePagination(currentList, 8);
+
   const handleOpenCollectForLoan = (loan) => {
     setSelectedBorrower(loan);
     setIsCollectOpen(true);
@@ -260,17 +263,17 @@ export default function FinLendHomePage() {
               setSelectedBorrower(null);
               setIsCollectOpen(true);
             }}
-            className="flex items-center justify-between px-4 py-3 rounded-xl bg-white border border-[#ccecd9] hover:border-[#16845b] hover:bg-[#f7fcf9] text-[#18243a] transition-colors cursor-pointer"
+            className="flex items-center justify-between px-4 py-3 rounded-xl bg-white border border-[#e6eaf0] hover:border-[#2463c7] hover:bg-[#f8fbff] text-[#172033] transition-colors cursor-pointer"
           >
             <div className="text-left">
-              <div className="text-sm sm:text-base font-extrabold text-[#18243a] tracking-tight flex items-center gap-1.5">
+              <div className="text-sm sm:text-base font-extrabold text-[#172033] tracking-tight flex items-center gap-1.5">
                 <span>₹ Collect Money</span>
               </div>
-              <p className="text-xs font-semibold text-[#5b667a] mt-0.5">
-                1-tap quick receipt & WhatsApp share
+              <p className="text-xs font-semibold text-[#748096] mt-0.5">
+                1-tap quick receipt &amp; WhatsApp share
               </p>
             </div>
-            <div className="w-9 h-9 rounded-lg bg-[#16845b] text-white flex items-center justify-center shrink-0">
+            <div className="w-9 h-9 rounded-lg bg-[#172033] text-white flex items-center justify-center shrink-0">
               <Coins className="w-4 h-4 stroke-[2.2]" />
             </div>
           </button>
@@ -284,16 +287,16 @@ export default function FinLendHomePage() {
 
       {/* Day Work Submission & Approval Banners */}
       {isAgent ? (
-        <div className="px-4 py-3 rounded-xl bg-[#fffaf0] border border-[#ecd9a7] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="px-4 py-3 rounded-xl bg-white border border-[#e6eaf0] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-lg bg-white border border-[#ecd9a7] text-[#775b18] flex items-center justify-center shrink-0">
+            <div className="w-9 h-9 rounded-lg bg-[#edf3ff] border border-[#cfe0fb] text-[#2463c7] flex items-center justify-center shrink-0">
               <Banknote className="w-4 h-4" />
             </div>
             <div>
-              <div className="text-sm font-bold text-[#18243a]">
-                Daily Work Closing & Cash Handover
+              <div className="text-sm font-bold text-[#172033]">
+                Daily Work Closing &amp; Cash Handover
               </div>
-              <div className="text-xs font-medium text-[#5b667a] mt-0.5">
+              <div className="text-xs font-medium text-[#748096] mt-0.5">
                 Review your collections, submit your shift, and handover physical cash to Admin
               </div>
             </div>
@@ -302,23 +305,23 @@ export default function FinLendHomePage() {
           <button
             type="button"
             onClick={() => navigate('/interest/day-closing')}
-            className="px-3.5 py-2 rounded-lg bg-[#b47616] hover:bg-[#996311] text-white text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer shrink-0"
+            className="px-3.5 py-2 rounded-lg bg-[#2463c7] hover:bg-[#1d54af] text-white text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer shrink-0"
           >
             <span>Submit Day Work</span>
             <ArrowRight className="w-3.5 h-3.5" />
           </button>
         </div>
       ) : (
-        <div className="px-4 py-3 rounded-xl bg-[#effaf5] border border-[#ccecd9] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="px-4 py-3 rounded-xl bg-white border border-[#e6eaf0] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-lg bg-white border border-[#ccecd9] text-[#16845b] flex items-center justify-center shrink-0">
+            <div className="w-9 h-9 rounded-lg bg-[#edf3ff] border border-[#cfe0fb] text-[#2463c7] flex items-center justify-center shrink-0">
               <ShieldCheck className="w-4 h-4" />
             </div>
             <div>
-              <div className="text-sm font-bold text-[#18243a]">
-                Day Closings & Agent Handovers
+              <div className="text-sm font-bold text-[#172033]">
+                Day Closings &amp; Agent Handovers
               </div>
-              <div className="text-xs font-medium text-[#5b667a] mt-0.5">
+              <div className="text-xs font-medium text-[#748096] mt-0.5">
                 Verify field agent shift collections, count physical cash, and approve day closings
               </div>
             </div>
@@ -327,7 +330,7 @@ export default function FinLendHomePage() {
           <button
             type="button"
             onClick={() => navigate('/interest/day-closings')}
-            className="px-3.5 py-2 rounded-lg bg-[#16845b] hover:bg-[#126f4c] text-white text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer shrink-0"
+            className="px-3.5 py-2 rounded-lg bg-[#2463c7] hover:bg-[#1d54af] text-white text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer shrink-0"
           >
             <span>Review Agent Handovers</span>
             <ArrowRight className="w-3.5 h-3.5" />
@@ -387,20 +390,20 @@ export default function FinLendHomePage() {
 
             {/* Collected */}
             <div className="border-x border-[#e6eaf0] px-2">
-              <div className="text-xs font-bold text-[#16845b]">
+              <div className="text-xs font-bold text-[#2463c7]">
                 Collected Today
               </div>
-              <div className="text-base sm:text-xl font-extrabold text-[#16845b] mt-1">
+              <div className="text-base sm:text-xl font-extrabold text-[#2463c7] mt-1">
                 {formatCurrency(collectedToday)}
               </div>
             </div>
 
             {/* Pending */}
             <div>
-              <div className="text-xs font-bold text-[#9a6314]">
+              <div className="text-xs font-bold text-[#748096]">
                 Pending Today
               </div>
-              <div className="text-base sm:text-xl font-extrabold text-[#9a6314] mt-1">
+              <div className="text-base sm:text-xl font-extrabold text-[#172033] mt-1">
                 {formatCurrency(pendingToday)}
               </div>
             </div>
@@ -408,13 +411,13 @@ export default function FinLendHomePage() {
 
           {/* Thin progress bar */}
           <div className="mt-3.5 pt-3 border-t border-[#e6eaf0]">
-            <div className="flex items-center justify-between text-[11px] text-[#5b667a] mb-1.5 font-semibold">
-              <span>Today's Progress</span>
-              <span className="font-bold text-[#18243a]">{progressPercent}%</span>
+            <div className="flex items-center justify-between text-[11px] text-[#748096] mb-1.5 font-semibold">
+              <span>Today&apos;s Progress</span>
+              <span className="font-bold text-[#172033]">{progressPercent}%</span>
             </div>
             <div className="w-full h-2 rounded-full bg-[#edf1f7] overflow-hidden">
               <div
-                className="h-full rounded-full bg-[#16845b]"
+                className="h-full rounded-full bg-[#2463c7]"
                 style={{ width: `${progressPercent}%` }}
               />
             </div>
@@ -450,8 +453,8 @@ export default function FinLendHomePage() {
           </div>
 
           <div className="p-3.5 rounded-xl bg-white border border-[#e6eaf0] text-center">
-            <div className="text-[11px] text-[#5b667a] font-bold">Profit / Interest Earned</div>
-            <div className="text-sm sm:text-lg font-extrabold text-[#16845b] mt-0.5">
+            <div className="text-[11px] text-[#748096] font-bold">Profit / Interest Earned</div>
+            <div className="text-sm sm:text-lg font-extrabold text-[#2463c7] mt-0.5">
               {formatCurrency(loanStats.total_interest_collected)}
             </div>
           </div>
@@ -548,7 +551,7 @@ export default function FinLendHomePage() {
               )}
             </div>
           ) : (
-            currentList.map((loan) => {
+            currentListPg.paginatedItems.map((loan) => {
               const due = Number(loan.current_due_amount || loan.installment_amount || 0);
               const initial = (loan.customer_name || 'B').charAt(0).toUpperCase();
 
@@ -669,6 +672,13 @@ export default function FinLendHomePage() {
             })
           )}
         </div>
+        <Pagination
+          currentPage={currentListPg.currentPage}
+          totalItems={currentListPg.totalItems}
+          pageSize={currentListPg.pageSize}
+          onPageChange={currentListPg.setCurrentPage}
+          onPageSizeChange={currentListPg.setPageSize}
+        />
       </div>
 
       {/* 5. 7-Day Micro Bar Chart */}
@@ -697,9 +707,9 @@ export default function FinLendHomePage() {
                   <div
                     className={`w-full rounded-lg transition-all duration-300 ${
                       isToday
-                        ? 'bg-gradient-to-t from-emerald-600 to-teal-400'
+                        ? 'bg-[#16845f]'
                         : item.amount > 0
-                        ? 'bg-gradient-to-t from-indigo-600 to-indigo-400'
+                        ? 'bg-[#2463c7]'
                         : 'bg-slate-200 dark:bg-slate-700'
                     }`}
                     style={{ height: `${heightPercent}%` }}
@@ -736,7 +746,7 @@ export default function FinLendHomePage() {
             <div className="text-[11px] text-[#748096] font-semibold">
               Interest Earned
             </div>
-            <div className="cm-metric text-base sm:text-xl mt-0.5 text-[#16845b]">
+            <div className="cm-metric text-base sm:text-xl mt-0.5 text-[#2463c7]">
               {formatCurrency(loanStats.total_interest_collected || 0)}
             </div>
           </div>

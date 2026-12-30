@@ -3,6 +3,7 @@ import { useRealtimeSync } from '../context/RealtimeContext';
 import api from '../api/client';
 import { formatDate } from '../utils/dateUtils';
 import { getFriendlyErrorMessage } from '../utils/friendlyError';
+import Pagination, { usePagination } from '../components/Pagination';
 
 const money = (n) => '₹' + Number(n || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 });
 
@@ -12,6 +13,7 @@ export default function ReportsPage() {
   const [auctions, setAuctions] = useState([]);
   const [period, setPeriod] = useState('ALL');
   const [groupId, setGroupId] = useState('ALL');
+  const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -55,19 +57,31 @@ export default function ReportsPage() {
     .reduce((s, a) => s + Number(a.foreman_commission || 0), 0);
 
   const chitRows = useMemo(() => {
-    return groups.map((g) => {
-      const cols = collections.filter((c) => Number(c.group_id) === Number(g.id));
-      const gCollected = cols.reduce((s, c) => s + Number(c.amount || 0), 0);
-      const gPayouts = auctions
-        .filter((a) => Number(a.group_id) === Number(g.id))
-        .reduce((s, a) => s + Number(a.net_payable_amount || 0), 0);
-      return {
-        ...g,
-        collected: gCollected,
-        payouts: gPayouts,
-      };
-    });
-  }, [groups, collections, auctions]);
+    const q = search.trim().toLowerCase();
+    return groups
+      .map((g) => {
+        const cols = collections.filter((c) => Number(c.group_id) === Number(g.id));
+        const gCollected = cols.reduce((s, c) => s + Number(c.amount || 0), 0);
+        const gPayouts = auctions
+          .filter((a) => Number(a.group_id) === Number(g.id))
+          .reduce((s, a) => s + Number(a.net_payable_amount || 0), 0);
+        return {
+          ...g,
+          collected: gCollected,
+          payouts: gPayouts,
+        };
+      })
+      .filter((ch) => {
+        if (!q) return true;
+        return (
+          String(ch.group_name || '').toLowerCase().includes(q) ||
+          String(ch.group_code || '').toLowerCase().includes(q) ||
+          String(ch.status || '').toLowerCase().includes(q)
+        );
+      });
+  }, [groups, collections, auctions, search]);
+
+  const chitRowsPg = usePagination(chitRows, 10, `${search}|${period}|${groupId}`);
 
   const exportCsv = () => {
     const rows = [
@@ -110,6 +124,12 @@ export default function ReportsPage() {
       {error && <div className="note" style={{ borderColor: '#f7d6d8', background: '#fff0f0', color: '#a63e3e' }}>{error}</div>}
 
       <div className="toolbar no-print">
+        <input
+          type="search"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder="Search chit name, code, or status..."
+        />
         <select value={period} onChange={(e) => setPeriod(e.target.value)}>
           <option value="ALL">All Time</option>
           <option value="MONTH">This Month</option>
@@ -125,18 +145,30 @@ export default function ReportsPage() {
 
       <div className="cards">
         <div className="card">
+          <span className={`card-scope ${period === 'TODAY' ? 'today' : ''}`}>
+            {period === 'TODAY' ? 'Today' : period === 'MONTH' ? 'Month' : 'Total'}
+          </span>
           <small>Collections</small>
           <div className="metric positive">{loading ? '...' : money(totalCollected)}</div>
         </div>
         <div className="card">
+          <span className={`card-scope ${period === 'TODAY' ? 'today' : ''}`}>
+            {period === 'TODAY' ? 'Today' : period === 'MONTH' ? 'Month' : 'Total'}
+          </span>
           <small>Auction net payouts</small>
           <div className="metric">{loading ? '...' : money(totalPayouts)}</div>
         </div>
         <div className="card">
+          <span className={`card-scope ${period === 'TODAY' ? 'today' : ''}`}>
+            {period === 'TODAY' ? 'Today' : period === 'MONTH' ? 'Month' : 'Total'}
+          </span>
           <small>Paid payouts</small>
           <div className="metric">{loading ? '...' : money(paidPayouts)}</div>
         </div>
         <div className="card">
+          <span className={`card-scope ${period === 'TODAY' ? 'today' : ''}`}>
+            {period === 'TODAY' ? 'Today' : period === 'MONTH' ? 'Month' : 'Total'}
+          </span>
           <small>Admin commission</small>
           <div className="metric">{loading ? '...' : money(totalCommission)}</div>
         </div>
@@ -160,7 +192,7 @@ export default function ReportsPage() {
             ) : chitRows.length === 0 ? (
               <tr><td colSpan={5} className="empty">No records yet</td></tr>
             ) : (
-              chitRows.map((ch) => (
+              chitRowsPg.paginatedItems.map((ch) => (
                 <tr key={ch.id}>
                   <td><b>{ch.group_name}</b></td>
                   <td>{ch.enrolled_members || 0}</td>
@@ -173,6 +205,13 @@ export default function ReportsPage() {
           </tbody>
         </table>
       </div>
+      <Pagination
+        currentPage={chitRowsPg.currentPage}
+        totalItems={chitRowsPg.totalItems}
+        pageSize={chitRowsPg.pageSize}
+        onPageChange={chitRowsPg.setCurrentPage}
+        onPageSizeChange={chitRowsPg.setPageSize}
+      />
     </div>
   );
 }

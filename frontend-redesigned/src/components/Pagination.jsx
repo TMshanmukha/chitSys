@@ -1,10 +1,51 @@
-import React from 'react';
+import React, { useEffect, useId, useMemo, useState } from 'react';
 import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight } from 'lucide-react';
+
+/**
+ * Reusable Pagination Hook
+ * Slices large lists cleanly, preserves user page choice while valid,
+ * and clamps automatically whenever filters shrink the list.
+ */
+export function usePagination(items = [], defaultPageSize = 10, resetKey = undefined) {
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(defaultPageSize);
+  const totalItems = Array.isArray(items) ? items.length : 0;
+  const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
+
+  useEffect(() => {
+    if (resetKey !== undefined) {
+      setCurrentPage(1);
+    }
+  }, [resetKey]);
+
+  useEffect(() => {
+    if (currentPage > totalPages) {
+      setCurrentPage(totalPages);
+    }
+  }, [currentPage, totalPages]);
+
+  const paginatedItems = useMemo(() => {
+    if (!Array.isArray(items) || !items.length) return [];
+    const safePage = Math.min(Math.max(1, currentPage), totalPages);
+    const start = (safePage - 1) * pageSize;
+    return items.slice(start, start + pageSize);
+  }, [items, currentPage, pageSize, totalPages]);
+
+  return {
+    currentPage: Math.min(Math.max(1, currentPage), totalPages),
+    setCurrentPage,
+    pageSize,
+    setPageSize,
+    totalItems,
+    totalPages,
+    paginatedItems,
+  };
+}
 
 /**
  * Reusable, Accessible Pagination Component
  * Supports page size selector, numbered page buttons with smart ellipsis,
- * and responsive layout for mobile and desktop.
+ * and crisp light styling for both ChitFund Pro and FinLend Pro.
  */
 export default function Pagination({
   currentPage = 1,
@@ -12,59 +53,52 @@ export default function Pagination({
   pageSize = 10,
   onPageChange,
   onPageSizeChange,
-  pageSizeOptions = [5, 10, 20, 50],
+  pageSizeOptions = [10, 20, 50, 100],
   className = '',
+  alwaysShow = false,
 }) {
+  const selectId = useId();
   const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
   const safeCurrentPage = Math.min(Math.max(1, currentPage), totalPages);
 
   const startItem = totalItems === 0 ? 0 : (safeCurrentPage - 1) * pageSize + 1;
   const endItem = Math.min(safeCurrentPage * pageSize, totalItems);
 
-  // Generate page numbers with ellipsis window
   const getPageNumbers = () => {
     const pages = [];
     if (totalPages <= 7) {
       for (let i = 1; i <= totalPages; i++) pages.push(i);
+    } else if (safeCurrentPage <= 4) {
+      pages.push(1, 2, 3, 4, 5, '...', totalPages);
+    } else if (safeCurrentPage >= totalPages - 3) {
+      pages.push(1, '...', totalPages - 4, totalPages - 3, totalPages - 2, totalPages - 1, totalPages);
     } else {
-      if (safeCurrentPage <= 4) {
-        pages.push(1, 2, 3, 4, 5, '...', totalPages);
-      } else if (safeCurrentPage >= totalPages - 3) {
-        pages.push(1, '...', totalPages - 4, totalPages - 3, totalPages - 2, totalPages - 1, totalPages);
-      } else {
-        pages.push(1, '...', safeCurrentPage - 1, safeCurrentPage, safeCurrentPage + 1, '...', totalPages);
-      }
+      pages.push(1, '...', safeCurrentPage - 1, safeCurrentPage, safeCurrentPage + 1, '...', totalPages);
     }
     return pages;
   };
 
   if (totalItems <= 0) return null;
+  if (!alwaysShow && totalPages <= 1 && !onPageSizeChange) return null;
+  if (!alwaysShow && totalItems <= Math.min(...pageSizeOptions, pageSize)) return null;
 
   return (
-    <div
-      className={`flex flex-col sm:flex-row items-center justify-between gap-3 px-4 py-3 bg-slate-50/80 dark:bg-slate-900/60 border-t border-slate-200 dark:border-slate-800 text-xs text-slate-600 dark:text-slate-400 select-none ${className}`}
-    >
-      {/* Left: Entries Info & Optional Page Size Picker */}
-      <div className="flex flex-wrap items-center gap-3 w-full sm:w-auto justify-between sm:justify-start">
-        <p className="font-medium">
-          Showing <span className="font-bold text-slate-900 dark:text-white">{startItem}</span> to{' '}
-          <span className="font-bold text-slate-900 dark:text-white">{endItem}</span> of{' '}
-          <span className="font-bold text-slate-900 dark:text-white">{totalItems}</span> entries
-        </p>
+    <div className={`cm-pagination ${className}`}>
+      <div className="cm-pagination-info">
+        <span>
+          Showing <b>{startItem}</b>–<b>{endItem}</b> of <b>{totalItems}</b>
+        </span>
 
         {onPageSizeChange && (
-          <div className="flex items-center gap-1.5 text-xs">
-            <label htmlFor="pagination-page-size" className="text-slate-400">
-              Per page:
-            </label>
+          <div className="cm-pagination-size">
+            <label htmlFor={selectId}>Rows:</label>
             <select
-              id="pagination-page-size"
+              id={selectId}
               value={pageSize}
               onChange={(e) => {
                 onPageSizeChange(Number(e.target.value));
                 onPageChange(1);
               }}
-              className="py-1 px-2 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500/20"
             >
               {pageSizeOptions.map((opt) => (
                 <option key={opt} value={opt}>
@@ -76,81 +110,64 @@ export default function Pagination({
         )}
       </div>
 
-      {/* Right: Controls (Previous, Numbers, Next) */}
-      <div className="flex items-center gap-1 w-full sm:w-auto justify-center sm:justify-end">
-        {/* First Page */}
+      <div className="cm-pagination-controls">
         <button
           type="button"
+          className="cm-page-btn"
           onClick={() => onPageChange(1)}
           disabled={safeCurrentPage === 1}
           aria-label="First page"
           title="First page"
-          className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700/80 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 disabled:opacity-40 disabled:cursor-not-allowed transition-colors text-slate-600 dark:text-slate-300"
         >
           <ChevronsLeft className="w-3.5 h-3.5" />
         </button>
 
-        {/* Previous Page */}
         <button
           type="button"
+          className="cm-page-btn"
           onClick={() => onPageChange(safeCurrentPage - 1)}
           disabled={safeCurrentPage === 1}
           aria-label="Previous page"
-          className="flex items-center gap-1 py-1.5 px-2.5 rounded-lg border border-slate-200 dark:border-slate-700/80 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 disabled:opacity-40 disabled:cursor-not-allowed transition-colors font-medium text-slate-700 dark:text-slate-300"
         >
           <ChevronLeft className="w-3.5 h-3.5" />
-          <span className="hidden sm:inline">Prev</span>
+          <span>Prev</span>
         </button>
 
-        {/* Numbered Buttons (Desktop/Tablet) */}
-        <div className="hidden sm:flex items-center gap-1">
-          {getPageNumbers().map((page, idx) =>
-            page === '...' ? (
-              <span key={`dots-${idx}`} className="px-2 py-1 text-slate-400">
-                ...
-              </span>
-            ) : (
-              <button
-                key={page}
-                type="button"
-                onClick={() => onPageChange(page)}
-                className={`min-w-[28px] h-7 px-2 rounded-lg text-xs font-bold transition-all ${
-                  safeCurrentPage === page
-                    ? 'bg-blue-600 text-white shadow-xs'
-                    : 'bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700/80 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700'
-                }`}
-              >
-                {page}
-              </button>
-            )
-          )}
-        </div>
+        {getPageNumbers().map((page, idx) =>
+          page === '...' ? (
+            <span key={`dots-${idx}`} className="cm-page-dots">
+              ...
+            </span>
+          ) : (
+            <button
+              key={page}
+              type="button"
+              className={`cm-page-btn ${safeCurrentPage === page ? 'active' : ''}`}
+              onClick={() => onPageChange(page)}
+            >
+              {page}
+            </button>
+          )
+        )}
 
-        {/* Mobile Page Indicator */}
-        <span className="sm:hidden font-semibold px-2 text-slate-800 dark:text-slate-200">
-          {safeCurrentPage} / {totalPages}
-        </span>
-
-        {/* Next Page */}
         <button
           type="button"
+          className="cm-page-btn"
           onClick={() => onPageChange(safeCurrentPage + 1)}
           disabled={safeCurrentPage === totalPages}
           aria-label="Next page"
-          className="flex items-center gap-1 py-1.5 px-2.5 rounded-lg border border-slate-200 dark:border-slate-700/80 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 disabled:opacity-40 disabled:cursor-not-allowed transition-colors font-medium text-slate-700 dark:text-slate-300"
         >
-          <span className="hidden sm:inline">Next</span>
+          <span>Next</span>
           <ChevronRight className="w-3.5 h-3.5" />
         </button>
 
-        {/* Last Page */}
         <button
           type="button"
+          className="cm-page-btn"
           onClick={() => onPageChange(totalPages)}
           disabled={safeCurrentPage === totalPages}
           aria-label="Last page"
           title="Last page"
-          className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700/80 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 disabled:opacity-40 disabled:cursor-not-allowed transition-colors text-slate-600 dark:text-slate-300"
         >
           <ChevronsRight className="w-3.5 h-3.5" />
         </button>

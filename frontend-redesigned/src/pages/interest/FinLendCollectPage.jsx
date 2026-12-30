@@ -16,6 +16,7 @@ import api from '../../api/client';
 import { useRealtimeSync } from '../../context/RealtimeContext';
 import { formatCurrency, formatDate, formatTime, getServerYMD } from '../../utils/interestUtils';
 import QuickCollectSheet from '../../components/interest-ui/QuickCollectSheet';
+import Pagination, { usePagination } from '../../components/Pagination';
 
 export default function FinLendCollectPage() {
 
@@ -104,6 +105,9 @@ export default function FinLendCollectPage() {
       );
     });
   }, [todayReceipts, searchQuery]);
+
+  const loansPg = usePagination(filteredLoans, 10);
+  const receiptsPg = usePagination(filteredReceipts, 10);
 
   const totalCollectedToday = useMemo(() => {
     return todayReceipts.reduce((sum, r) => sum + Number(r.amount_collected || 0), 0);
@@ -260,7 +264,7 @@ Thank you for your payment!`;
               </p>
             </div>
           ) : (
-            filteredLoans.map((loan) => {
+            loansPg.paginatedItems.map((loan) => {
               const due = Number(loan.current_due_amount || 0);
               const isOverdue = loan.oldest_pending_date && loan.oldest_pending_date < todayStr && due > 0;
               const balanceToClose = Number(loan.principal_outstanding || 0) + Number(loan.interest_outstanding || 0);
@@ -363,6 +367,13 @@ Thank you for your payment!`;
               );
             })
           )}
+          <Pagination
+            currentPage={loansPg.currentPage}
+            totalItems={loansPg.totalItems}
+            pageSize={loansPg.pageSize}
+            onPageChange={loansPg.setCurrentPage}
+            onPageSizeChange={loansPg.setPageSize}
+          />
         </div>
       )}
 
@@ -380,7 +391,7 @@ Thank you for your payment!`;
               </p>
             </div>
           ) : (
-            filteredReceipts.map((r) => (
+            receiptsPg.paginatedItems.map((r) => (
               <div
                 key={r.id}
                 className="rounded-2xl bg-white dark:bg-[#0c1220] border border-slate-200/80 dark:border-white/10 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs"
@@ -420,6 +431,13 @@ Thank you for your payment!`;
               </div>
             ))
           )}
+          <Pagination
+            currentPage={receiptsPg.currentPage}
+            totalItems={receiptsPg.totalItems}
+            pageSize={receiptsPg.pageSize}
+            onPageChange={receiptsPg.setCurrentPage}
+            onPageSizeChange={receiptsPg.setPageSize}
+          />
         </div>
       )}
 

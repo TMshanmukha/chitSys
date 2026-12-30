@@ -4,6 +4,7 @@ import { calculateLoanSchedule, allocatePayment, roundMoney } from '../services/
 import { getTodayIST } from '../utils/dateUtils.js';
 import { broadcastSync } from '../services/realtimeService.js';
 import { normalizeGender, sanitizePhotoUrl } from '../utils/profileUtils.js';
+import { toFriendlyMessage } from '../middleware/errorHandler.js';
 
 /**
  * ============================================================================
@@ -459,7 +460,10 @@ export async function createCustomer(req, res) {
   } catch (error) {
     logger.error('Failed to create customer', error);
     const status = error.statusCode || 500;
-    res.status(status).json({ success: false, message: error.message || 'Failed to register customer' });
+    const message = status >= 500
+      ? toFriendlyMessage(error, 'Could not register borrower. Please try again.')
+      : (error.message || 'Invalid borrower details');
+    res.status(status).json({ success: false, message });
   }
 }
 
@@ -1240,7 +1244,7 @@ export async function recordCollection(req, res) {
       message: error.message,
       stack: error.stack,
     });
-    res.status(500).json({ success: false, message: error.message || 'Failed to record collection' });
+    res.status(500).json({ success: false, message: toFriendlyMessage(error, 'Could not record collection. Please try again.') });
   } finally {
     connection.release();
   }

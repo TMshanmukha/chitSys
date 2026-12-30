@@ -4,6 +4,8 @@ import { formatDate } from '../utils/dateUtils';
 import { getFriendlyErrorMessage } from '../utils/friendlyError';
 import UserAvatar from '../components/UserAvatar';
 import TrendChart from '../components/TrendChart';
+import SearchableSelect from '../components/SearchableSelect';
+import Pagination, { usePagination } from '../components/Pagination';
 
 const money = (n) => '₹' + Number(n || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 });
 
@@ -14,6 +16,7 @@ export default function PassbookPage() {
   const [passbookData, setPassbookData] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [txSearch, setTxSearch] = useState('');
 
   useEffect(() => {
     api.get('/admin/members').then((res) => {
@@ -98,6 +101,55 @@ export default function PassbookPage() {
     return { trendLabels: labels, trendValues: values };
   }, [cols, auctions, dividends]);
 
+  const allLedgerRows = useMemo(() => {
+    return [
+      ...cols.map((c) => ({
+        id: `c-${c.id}`,
+        date: formatDate(c.collection_date || c.created_at),
+        sortDate: String(c.collection_date || c.created_at || ''),
+        type: 'Instalment paid',
+        group: c.group_name,
+        details: `${c.agent_name || 'Administrator'} · ${c.payment_method || 'CASH'}`,
+        amount: c.amount,
+        positive: true,
+      })),
+      ...auctions.map((a) => ({
+        id: `a-${a.id}`,
+        date: formatDate(a.auction_date),
+        sortDate: String(a.auction_date || ''),
+        type: `Prize payout (${a.payout_status})`,
+        group: a.group_name,
+        details: `Period ${a.period_number}${a.payout_reference ? ` · ${a.payout_reference}` : ''}`,
+        amount: a.net_payable_amount,
+        positive: false,
+      })),
+      ...dividends.map((d) => ({
+        id: `d-${d.id}`,
+        date: formatDate(d.credited_date),
+        sortDate: String(d.credited_date || ''),
+        type: 'Dividend received',
+        group: d.group_name,
+        details: `Period ${d.period_number}`,
+        amount: d.dividend_amount,
+        positive: true,
+      })),
+    ].sort((a, b) => b.sortDate.localeCompare(a.sortDate));
+  }, [cols, auctions, dividends]);
+
+  const filteredLedgerRows = useMemo(() => {
+    const q = txSearch.trim().toLowerCase();
+    if (!q) return allLedgerRows;
+    return allLedgerRows.filter(
+      (r) =>
+        String(r.type || '').toLowerCase().includes(q) ||
+        String(r.group || '').toLowerCase().includes(q) ||
+        String(r.details || '').toLowerCase().includes(q) ||
+        String(r.date || '').toLowerCase().includes(q)
+    );
+  }, [allLedgerRows, txSearch]);
+
+  const pbLedgerPg = usePagination(filteredLedgerRows, 10, txSearch);
+
   return (
     <div className="panel">
       <div className="panelhead">
@@ -110,18 +162,19 @@ export default function PassbookPage() {
       {error && <div className="note" style={{ borderColor: '#f7d6d8', background: '#fff0f0', color: '#a63e3e' }}>{error}</div>}
 
       <div className="toolbar no-print">
-        <select
-          id="passMember"
-          value={selectedMemberId}
-          onChange={(e) => loadPassbook(e.target.value, 'ALL')}
-        >
-          <option value="">Select member</option>
-          {members.map((x) => (
-            <option key={x.id} value={x.id}>
-              {x.full_name} · {x.phone}
-            </option>
-          ))}
-        </select>
+        <div style={{ flex: '1 1 280px', minWidth: 240 }}>
+          <SearchableSelect
+            value={selectedMemberId}
+            onChange={(val) => loadPassbook(val, 'ALL')}
+            options={members.map((x) => ({
+              value: String(x.id),
+              label: x.full_name,
+              sublabel: x.phone,
+            }))}
+            placeholder="Type member name or phone to view passbook..."
+            emptyText="No matching member found"
+          />
+        </div>
 
         {passbookData && enrolled.length > 0 && (
           <select
@@ -162,22 +215,27 @@ export default function PassbookPage() {
 
           <div className="cards">
             <div className="card">
+              <span className="card-scope">Total</span>
               <small>Total payable across chits</small>
               <div className="metric">{money(totalPayable)}</div>
             </div>
             <div className="card">
+              <span className="card-scope">Total</span>
               <small>Total instalments paid</small>
               <div className="metric positive">{money(sum.totalPaid)}</div>
             </div>
             <div className="card">
+              <span className="card-scope">Balance</span>
               <small>Total pending across chits</small>
               <div className="metric negative">{money(passbookData.totalPendingSchemeLiability)}</div>
             </div>
             <div className="card">
+              <span className="card-scope">Total</span>
               <small>Total prize received</small>
               <div className="metric">{money(sum.totalPrizeMoneyWon)}</div>
             </div>
             <div className="card">
+              <span className="card-scope">Total</span>
               <small>Total dividends received</small>
               <div className="metric positive">{money(sum.totalDividendsEarned)}</div>
             </div>
@@ -186,7 +244,10 @@ export default function PassbookPage() {
           <TrendChart
             title="Member profit / loss movement"
             labels={trendLabels}
-            series={[{ name: 'Net cash position', values: trendValues, color: '#3268c8' }]}
+            valueMode="latest"
+            badgeText="Net Cash Balance"
+            subtext={`${trendLabels.length} transactions · Prize + Dividends − Paid`}
+            series={[{ name: 'Net cash position', values: trendValues, color: '#2463c7' }]}
           />
 
           <div className="panel">
@@ -289,7 +350,17 @@ export default function PassbookPage() {
           )}
 
           <div className="panel">
-            <h3>All transactions ({cols.length + auctions.length + dividends.length})</h3>
+            <div className="panelhead">
+              <h3>All transactions ({filteredLedgerRows.length})</h3>
+              <div className="cm-panel-search">
+                <input
+                  type="search"
+                  value={txSearch}
+                  onChange={(e) => setTxSearch(e.target.value)}
+                  placeholder="Search chit, type, details..."
+                />
+              </div>
+            </div>
             <div className="tablewrap">
               <table>
                 <thead>
@@ -302,42 +373,29 @@ export default function PassbookPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {cols.length === 0 && auctions.length === 0 && dividends.length === 0 ? (
-                    <tr><td colSpan={5} className="empty">No records yet</td></tr>
+                  {filteredLedgerRows.length === 0 ? (
+                    <tr><td colSpan={5} className="empty">{allLedgerRows.length === 0 ? 'No records yet' : 'No matching transactions found'}</td></tr>
                   ) : (
-                    <>
-                      {cols.map((c) => (
-                        <tr key={`c-${c.id}`}>
-                          <td>{formatDate(c.collection_date || c.created_at)}</td>
-                          <td>Instalment paid</td>
-                          <td>{c.group_name}</td>
-                          <td>{c.agent_name || 'Administrator'} · {c.payment_method || 'CASH'}</td>
-                          <td className="right positive"><b>{money(c.amount)}</b></td>
-                        </tr>
-                      ))}
-                      {auctions.map((a) => (
-                        <tr key={`a-${a.id}`}>
-                          <td>{formatDate(a.auction_date)}</td>
-                          <td>Prize payout ({a.payout_status})</td>
-                          <td>{a.group_name}</td>
-                          <td>Period {a.period_number} {a.payout_reference ? `· ${a.payout_reference}` : ''}</td>
-                          <td className="right"><b>{money(a.net_payable_amount)}</b></td>
-                        </tr>
-                      ))}
-                      {dividends.map((d) => (
-                        <tr key={`d-${d.id}`}>
-                          <td>{formatDate(d.credited_date)}</td>
-                          <td>Dividend received</td>
-                          <td>{d.group_name}</td>
-                          <td>Period {d.period_number}</td>
-                          <td className="right positive"><b>{money(d.dividend_amount)}</b></td>
-                        </tr>
-                      ))}
-                    </>
+                    pbLedgerPg.paginatedItems.map((row) => (
+                      <tr key={row.id}>
+                        <td>{row.date}</td>
+                        <td>{row.type}</td>
+                        <td>{row.group}</td>
+                        <td>{row.details}</td>
+                        <td className={`right ${row.positive ? 'positive' : ''}`}><b>{money(row.amount)}</b></td>
+                      </tr>
+                    ))
                   )}
                 </tbody>
               </table>
             </div>
+            <Pagination
+              currentPage={pbLedgerPg.currentPage}
+              totalItems={pbLedgerPg.totalItems}
+              pageSize={pbLedgerPg.pageSize}
+              onPageChange={pbLedgerPg.setCurrentPage}
+              onPageSizeChange={pbLedgerPg.setPageSize}
+            />
           </div>
         </div>
       )}

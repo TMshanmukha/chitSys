@@ -1,5 +1,89 @@
 import { formatDate } from './dateUtils';
 
+export function buildWhatsAppUrl(phone, text) {
+  const cleanPhone = String(phone || '').replace(/[^0-9]/g, '');
+  if (cleanPhone.length < 10) return '';
+  const phoneWithCountry = cleanPhone.length === 10 ? `91${cleanPhone}` : cleanPhone;
+  return `https://wa.me/${phoneWithCountry}?text=${encodeURIComponent(text || '')}`;
+}
+
+export function buildCollectionReceiptWhatsAppText({
+  memberName,
+  groupName,
+  amount,
+  date,
+  agentName,
+  paymentMethod,
+}) {
+  const amt = Number(amount || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 });
+  const dateLabel = date ? formatDate(date) : 'Today';
+  return `Dear ${memberName || 'Member'},
+
+PAYMENT RECEIPT
+Chit Group: ${groupName || 'Your chit'}
+Amount Received: ₹${amt}
+Payment Mode: ${paymentMethod || 'Cash'}
+Payment Date: ${dateLabel}
+Collected By: ${agentName || 'Admin'}
+
+Thank you.
+Chit Manager`;
+}
+
+export function buildChitEnrolmentWhatsAppText({
+  memberName,
+  groupName,
+  totalValue,
+  installmentAmount,
+  frequency,
+}) {
+  const val = Number(totalValue || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 });
+  const inst = Number(installmentAmount || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 });
+  return `Dear ${memberName || 'Member'},
+
+CHIT ENROLMENT CONFIRMATION
+Chit Group: ${groupName || 'Chit Group'}
+Total Chit Value: ₹${val}
+Instalment Amount: ₹${inst}
+Payment Frequency: ${frequency || 'Regular'}
+
+Thank you.
+Chit Manager`;
+}
+
+export function buildAuctionResultWhatsAppText({
+  memberName,
+  groupName,
+  periodNumber,
+  auctionDate,
+  winner1Name,
+  bid1Amount,
+  prize1Amount,
+  winner2Name,
+  bid2Amount,
+  prize2Amount,
+}) {
+  const fmt = (v) => Number(v || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 });
+  const dateLabel = auctionDate ? formatDate(auctionDate) : '';
+  const pole2Section = winner2Name
+    ? `\n\nPOLE 2\nWinner: ${winner2Name}\nWinning Amount: ₹${fmt(bid2Amount)}\nPrize Amount: ₹${fmt(prize2Amount)}`
+    : '';
+  return `Dear ${memberName || 'Member'},
+
+AUCTION RESULT NOTICE
+Chit Group: ${groupName || 'Your chit'}
+Auction: Period ${periodNumber || 1}
+Date: ${dateLabel}
+
+POLE 1
+Winner: ${winner1Name || '-'}
+Winning Amount: ₹${fmt(bid1Amount)}
+Prize Amount: ₹${fmt(prize1Amount)}${pole2Section}
+
+Thank you.
+Chit Manager`;
+}
+
 /**
  * Clean phone number and open WhatsApp web/app link
  */
@@ -29,25 +113,24 @@ export function sendWhatsAppMessage(phone, text) {
  * 1. Collection Receipt Message for WhatsApp (Admin & Agent)
  */
 export function getReceiptWhatsAppText(receipt) {
-  const receiptNo = receipt.receiptNumber || receipt.receipt_number || 'N/A';
-  const memberName = receipt.memberName || receipt.member_name || 'Subscriber';
-  const groupName = receipt.groupName || receipt.group_name || 'Chit Scheme';
-  const groupCode = receipt.groupCode || receipt.group_code || '';
-  const amount = Number(receipt.amount || 0).toLocaleString('en-IN');
-  const method = receipt.paymentMethod || receipt.payment_method || 'CASH';
-  const agent = receipt.agentName || receipt.agent_name || 'Office Admin';
+  const memberName = receipt.memberName || receipt.member_name || 'Member';
+  const groupName = receipt.groupName || receipt.group_name || 'Chit Group';
+  const amount = Number(receipt.amount || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 });
+  const method = receipt.paymentMethod || receipt.payment_method || 'Cash';
+  const agent = receipt.agentName || receipt.agent_name || 'Admin';
   const dateStr = receipt.date || receipt.collection_date ? formatDate(receipt.date || receipt.collection_date) : 'Today';
 
-  return `*CHITFUND PRO - PAYMENT RECEIPT*
-Receipt #: ${receiptNo}
-Date: ${dateStr}
-Subscriber: ${memberName}
-Chit Scheme: ${groupName} ${groupCode ? `(${groupCode})` : ''}
-Amount Paid: ₹${amount}
+  return `Dear ${memberName},
+
+PAYMENT RECEIPT
+Chit Group: ${groupName}
+Amount Received: ₹${amount}
 Payment Mode: ${method}
+Payment Date: ${dateStr}
 Collected By: ${agent}
 
-Thank you for your payment!`;
+Thank you.
+Chit Manager`;
 }
 
 /**

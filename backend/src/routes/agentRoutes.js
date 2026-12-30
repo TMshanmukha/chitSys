@@ -7,6 +7,7 @@ import { submitAgentDayWork, getMyDaySubmissions,
 import { requireAuth } from '../middleware/authMiddleware.js';
 import { requireBusiness } from '../middleware/businessMiddleware.js';
 import { requireRole } from '../middleware/roleMiddleware.js';
+import { userResponseCache } from '../middleware/responseCache.js';
 import { listLeaves, createLeave, listCoverageHistory } from '../controllers/leaveController.js';
 import {
   requestCollectionEdit,
@@ -21,6 +22,7 @@ const router = Router();
 router.use(requireAuth);
 router.use(requireBusiness('CHITFUND'));
 router.use(requireRole('COLLECTION_AGENT', 'ADMIN', 'SUPER_ADMIN'));
+router.use(userResponseCache(12000));
 
 // Assigned Groups & Members
 router.get('/my-routes', getMyAssignedRoutes);

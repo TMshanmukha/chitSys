@@ -5,107 +5,123 @@
  * clear, polite, understandable messages suitable for Chit Fund Admins and Field Agents.
  */
 
-export function getFriendlyErrorMessage(error, defaultFallback = 'An unexpected issue occurred. Please try again.') {
+export function getFriendlyErrorMessage(error, defaultFallback = 'Something went wrong. Please try again.') {
   if (!error) return defaultFallback;
 
-  // 1. If error is already a string
-  if (typeof error === 'string') {
-    return cleanMessageString(error);
+  // 1. Offline / Network / Server Unreachable
+  if (
+    (typeof navigator !== 'undefined' && navigator.onLine === false) ||
+    error.code === 'ERR_NETWORK' ||
+    error.code === 'ECONNREFUSED' ||
+    error.message?.toLowerCase().includes('network error') ||
+    error.message?.toLowerCase().includes('failed to fetch') ||
+    error.message?.toLowerCase().includes('err_internet_disconnected')
+  ) {
+    return 'Network issue. Please check your internet connection and try again.';
   }
 
-  // 2. Network connectivity / server down
-  if (error.code === 'ERR_NETWORK' || error.message?.toLowerCase().includes('network error') || error.message?.toLowerCase().includes('failed to fetch')) {
-    return 'Unable to reach the server. Please verify your internet connection or check if the server is online.';
-  }
-
-  // 3. Timeout
+  // 2. Timeout
   if (error.code === 'ECONNABORTED' || error.message?.toLowerCase().includes('timeout')) {
-    return 'The connection timed out while waiting for a response. Please check your network and try again.';
+    return 'Connection timed out. Please check your network and try again.';
   }
 
-  // 4. Server returned a structured message in response payload
+  // 3. String error
+  if (typeof error === 'string') {
+    return cleanMessageString(error, defaultFallback);
+  }
+
+  // 4. Structured backend error
   const serverMsg = error.response?.data?.message || error.response?.data?.error;
   if (serverMsg && typeof serverMsg === 'string') {
-    return cleanMessageString(serverMsg);
+    return cleanMessageString(serverMsg, defaultFallback);
   }
 
-  // 5. HTTP Status Code specific friendly messages
+  // 5. HTTP Status fallbacks
   const status = error.response?.status;
-  if (status === 400) {
-    return 'The entered details are incomplete or invalid. Please check the form and try again.';
-  }
-  if (status === 401) {
-    return 'Incorrect username or password, or your session has expired. Please sign in again.';
-  }
-  if (status === 403) {
-    return 'You do not have administrative permission to perform this action.';
-  }
-  if (status === 404) {
-    return 'The requested record or chit fund information was not found.';
-  }
-  if (status === 409) {
-    return 'This record or entry already exists in the system. Please verify details.';
-  }
-  if (status === 429) {
-    return 'Too many attempts in a short period. Please wait a moment before trying again.';
-  }
-  if (status >= 500) {
-    return 'The server encountered a temporary issue. Please refresh or try again shortly.';
-  }
+  if (status === 400) return 'Please check the entered details and try again.';
+  if (status === 401) return 'Session expired or invalid credentials. Please sign in again.';
+  if (status === 403) return 'You do not have permission for this action.';
+  if (status === 404) return 'Requested information could not be found.';
+  if (status === 409) return 'This record already exists. Please check and try again.';
+  if (status === 429) return 'Too many requests. Please wait a moment and try again.';
+  if (status >= 500) return defaultFallback;
 
-  // 6. Generic JS error message fallback
+  // 6. JS error fallback
   if (error.message) {
-    return cleanMessageString(error.message);
+    return cleanMessageString(error.message, defaultFallback);
   }
 
   return defaultFallback;
 }
 
 /**
- * Filter out developer-oriented terms and stack messages
+ * Filter out database, SQL, stack, and technical terms so users only see plain language
  */
-function cleanMessageString(msg) {
-  if (!msg) return 'An unexpected issue occurred. Please try again.';
+function cleanMessageString(msg, defaultFallback = 'Something went wrong. Please try again.') {
+  if (!msg || typeof msg !== 'string') return defaultFallback;
 
   const lower = msg.toLowerCase();
 
-  // MySQL specific errors
+  // Duplicate records
   if (lower.includes('er_dup_entry') || lower.includes('duplicate entry')) {
-    if (lower.includes('username')) return 'This username is already taken. Please enter a different one.';
-    if (lower.includes('phone') || lower.includes('mobile')) return 'This phone number is already registered.';
-    return 'A record with these details already exists in the database.';
+    if (lower.includes('username')) return 'This username is already taken. Please choose another.';
+    if (lower.includes('phone') || lower.includes('mobile')) return 'This mobile number is already registered.';
+    return 'This record already exists. Please check the details.';
   }
 
-  if (lower.includes('econnrefused') || lower.includes('protocol_connection_lost')) {
-    return 'Database connection is temporarily unavailable. Please verify MySQL service status.';
+  // Network / Connectivity
+  if (
+    lower.includes('econnrefused') ||
+    lower.includes('etimedout') ||
+    lower.includes('enotfound') ||
+    lower.includes('protocol_connection_lost') ||
+    lower.includes('network error') ||
+    lower.includes('failed to fetch')
+  ) {
+    return 'Network issue. Please check your internet connection and try again.';
   }
 
+  // Foreign key / missing linked record
   if (lower.includes('foreign key constraint fails') || lower.includes('referenced row')) {
-    return 'The selected group or member does not exist or has been modified. Please refresh the page.';
+    return 'Selected record was updated or removed. Please refresh and try again.';
   }
 
-  if (lower.includes('jwt expired') || lower.includes('tokenexpired')) {
-    return 'Your login session has expired. Please sign in again to continue.';
+  // Auth / Token
+  if (lower.includes('jwt expired') || lower.includes('tokenexpired') || lower.includes('request failed with status code 401')) {
+    return 'Your session has expired. Please sign in again.';
   }
-
   if (lower.includes('jwt malformed') || lower.includes('invalid signature')) {
-    return 'Your session token could not be verified. Please sign in again.';
+    return 'Your session could not be verified. Please sign in again.';
   }
-
-  if (lower.includes('request failed with status code 500')) {
-    return 'A temporary server issue occurred. Please try again in a few moments.';
-  }
-
-  if (lower.includes('request failed with status code 401')) {
-    return 'Invalid username or password. Please verify and try again.';
-  }
-
   if (lower.includes('request failed with status code 403')) {
-    return 'Access denied. You do not have permission for this action.';
+    return 'You do not have permission for this action.';
   }
 
-  if (lower.includes('typeerror') || lower.includes('referenceerror') || lower.includes('syntaxerror')) {
-    return 'The application encountered an unexpected display issue. Please refresh the page.';
+  // Technical DB / Table / Column / Stack / Cloudinary / Axios errors — hide raw text completely
+  if (
+    lower.includes("doesn't exist") ||
+    lower.includes('does not exist') ||
+    lower.includes('er_no_such_table') ||
+    lower.includes('er_bad_field_error') ||
+    lower.includes('unknown column') ||
+    lower.includes('unknown table') ||
+    lower.includes('unknown database') ||
+    lower.includes('sqlstate') ||
+    lower.includes('sql syntax') ||
+    lower.includes('chitfund_db') ||
+    lower.includes('select ') ||
+    lower.includes('insert into') ||
+    lower.includes('cloudinary') ||
+    lower.includes('api_secret') ||
+    lower.includes('axioserror') ||
+    lower.includes('status code 5') ||
+    lower.includes('typeerror') ||
+    lower.includes('referenceerror') ||
+    lower.includes('syntaxerror') ||
+    lower.includes('cannot read properties') ||
+    lower.includes('is not a function')
+  ) {
+    return defaultFallback;
   }
 
   return msg;

@@ -4,6 +4,7 @@ import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import AnimatedFinLendBackground from './AnimatedFinLendBackground';
 import ErrorBoundary from './ErrorBoundary';
+import ConfirmModal from './ConfirmModal';
 import {
   LayoutDashboard,
   Percent,
@@ -65,8 +66,10 @@ export default function InterestAdminLayout() {
   const navigate = useNavigate();
   const location = useLocation();
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
 
-  const handleLogout = async () => {
+  const handleConfirmLogout = async () => {
+    setShowLogoutConfirm(false);
     await logout();
     navigate('/login?business=interest');
   };
@@ -254,7 +257,7 @@ export default function InterestAdminLayout() {
 
             <button
               type="button"
-              onClick={handleLogout}
+              onClick={() => setShowLogoutConfirm(true)}
               className="cm-btn-danger text-xs"
               title="Sign Out"
             >
@@ -270,6 +273,18 @@ export default function InterestAdminLayout() {
           </ErrorBoundary>
         </main>
       </div>
+
+      <ConfirmModal
+        isOpen={showLogoutConfirm}
+        onClose={() => setShowLogoutConfirm(false)}
+        onConfirm={handleConfirmLogout}
+        title="Confirm Sign Out"
+        message="Are you sure you want to end your FinLend Pro administrator session?"
+        confirmLabel="Yes, Sign Out"
+        cancelLabel="Stay Logged In"
+        variant="danger"
+        icon={LogOut}
+      />
     </div>
   );
 }

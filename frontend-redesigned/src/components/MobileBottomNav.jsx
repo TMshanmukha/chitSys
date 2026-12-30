@@ -40,9 +40,9 @@ export default function MobileBottomNav({ onToggleSidebar }) {
     ];
   } else if (isAgent) {
     tabs = [
-      { label: 'Tasks', path: '/agent/tasks', icon: CheckSquare },
+      { label: 'Collect', path: '/agent/tasks', icon: CheckSquare },
       { label: 'History', path: '/agent/history', icon: Clock },
-      { label: 'Routes', path: '/agent/routes', icon: Compass },
+      { label: 'Day Close', path: '/agent/day-closing', icon: Wallet },
       { label: 'Menu', isAction: true, onClick: onToggleSidebar, icon: Menu },
     ];
   } else {
@@ -55,7 +55,7 @@ export default function MobileBottomNav({ onToggleSidebar }) {
   return (
     <nav
       aria-label="Mobile Bottom Navigation"
-      className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-white border-t border-[#e8ebf0] px-2 pt-1 pb-[max(env(safe-area-inset-bottom,0px),8px)]"
+      className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white border-t border-[#e8ebf0] px-2 pt-1 pb-[max(env(safe-area-inset-bottom,0px),8px)]"
     >
       <div className="flex items-center justify-around max-w-lg mx-auto">
         {tabs.map((tab, idx) => {

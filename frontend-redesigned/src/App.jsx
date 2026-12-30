@@ -15,7 +15,6 @@ import AgentDashboard from './pages/AgentDashboard';
 import AuctionsPage from './pages/AuctionsPage';
 import UsersPage from './pages/UsersPage';
 import AuditLogsPage from './pages/AuditLogsPage';
-import AdminCommissionsPage from './pages/AdminCommissionsPage';
 import ChitGroupsPage from './pages/ChitGroupsPage';
 import MembersPage from './pages/MembersPage';
 import CollectionsPage from './pages/CollectionsPage';
@@ -125,9 +124,9 @@ export default function App() {
                   <Route path="collections" element={<CollectionsPage />} />
                   <Route path="payouts" element={<PayoutsPage />} />
                   <Route path="passbook" element={<PassbookPage />} />
-                  <Route path="profile" element={<AdminCommissionsPage />} />
-                  <Route path="commissions" element={<AdminCommissionsPage />} />
-                  <Route path="earnings" element={<AdminCommissionsPage />} />
+                  <Route path="profile" element={<Navigate to="/admin/dashboard" replace />} />
+                  <Route path="commissions" element={<Navigate to="/admin/dashboard" replace />} />
+                  <Route path="earnings" element={<Navigate to="/admin/dashboard" replace />} />
                   <Route path="reports" element={<ReportsPage />} />
                   <Route path="notifications" element={<NotificationsPage />} />
                   <Route path="audit" element={<AuditLogsPage />} />

@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useEffect, useRef, useState, useCallback } from 'react';
 import { io } from 'socket.io-client';
 import { useAuth } from './AuthContext';
+import { invalidateApiCache } from '../api/client';
 
 const RealtimeContext = createContext(null);
 
@@ -29,6 +30,7 @@ export function RealtimeProvider({ children }) {
   const { isAuthenticated, user } = useAuth();
   const [isConnected, setIsConnected] = useState(false);
   const socketRef = useRef(null);
+  const hasConnectedOnceRef = useRef(false);
   
   // Registry of entity listeners: entityName -> Set of callback functions
   const subscribersRef = useRef(new Map());
@@ -71,6 +73,7 @@ export function RealtimeProvider({ children }) {
   // Dispatch event to matching subscribers with 120ms debounce
   const dispatchSync = useCallback((payload) => {
     if (!payload || !payload.entity) return;
+    invalidateApiCache();
     const entity = String(payload.entity).toLowerCase();
     const business = String(payload.business || '').toLowerCase();
 
@@ -140,6 +143,7 @@ export function RealtimeProvider({ children }) {
     }
 
     const token = localStorage.getItem('chit_token') || localStorage.getItem('token');
+    if (!token) return;
     const socketUrl = getSocketUrl();
 
     const socket = io(socketUrl, {
@@ -157,12 +161,12 @@ export function RealtimeProvider({ children }) {
 
     socket.on('connect', () => {
       setIsConnected(true);
-      // If reconnected after initial connection, trigger catch-up
-      if (socket.recovered) {
-        // Socket.IO connection state recovery succeeded
-      } else {
+      // Skip initial connect catch-up (components just loaded); only catch up after an actual reconnect
+      if (hasConnectedOnceRef.current && !socket.recovered) {
+        invalidateApiCache();
         triggerCatchUp();
       }
+      hasConnectedOnceRef.current = true;
     });
 
     socket.on('disconnect', () => {

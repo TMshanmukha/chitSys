@@ -2,6 +2,7 @@ import express from 'express';
 import { requireAuth } from '../middleware/authMiddleware.js';
 import { requireBusiness } from '../middleware/businessMiddleware.js';
 import { sensitiveActionRateLimiter } from '../middleware/rateLimiter.js';
+import { userResponseCache } from '../middleware/responseCache.js';
 import {
   attachInterestProfile,
   requireInterestRole,
@@ -51,6 +52,7 @@ const router = express.Router();
 router.use(requireAuth);
 router.use(requireBusiness('INTEREST'));
 router.use(attachInterestProfile);
+router.use(userResponseCache(15000));
 
 // 2. Financial calculation preview (Shared)
 router.post('/schemes/preview', previewSchemeCalculation);

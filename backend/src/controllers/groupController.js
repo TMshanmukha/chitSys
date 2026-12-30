@@ -947,3 +947,48 @@ export async function toggleGroupStatus(req, res, next) {
     next(error);
   }
 }
+
+export async function deleteGroup(req, res, next) {
+  try {
+    const { id } = req.params;
+    const [groupRows] = await pool.execute('SELECT * FROM chit_groups WHERE id = ? LIMIT 1', [id]);
+    if (groupRows.length === 0) {
+      return res.status(404).json({ success: false, message: 'Chit group not found.' });
+    }
+    const group = groupRows[0];
+
+    const [[collCount]] = await pool.execute('SELECT COUNT(*) as cnt FROM collections WHERE group_id = ?', [id]);
+    const [[aucCount]] = await pool.execute('SELECT COUNT(*) as cnt FROM auctions WHERE group_id = ?', [id]);
+    const [[payCount]] = await pool.execute('SELECT COUNT(*) as cnt FROM payouts WHERE group_id = ?', [id]);
+
+    if (Number(collCount.cnt || 0) > 0 || Number(aucCount.cnt || 0) > 0 || Number(payCount.cnt || 0) > 0) {
+      return res.status(400).json({
+        success: false,
+        message: 'This chit group has recorded collections, auctions, or payouts and cannot be removed. You can Pause it instead.',
+      });
+    }
+
+    await pool.execute('DELETE FROM chit_groups WHERE id = ?', [id]);
+
+    await recordAuditLog({
+      userId: req.user?.id || 1,
+      action: 'DELETE_CHIT_GROUP',
+      resource: 'CHIT_GROUPS',
+      details: { groupId: id, groupCode: group.group_code, groupName: group.group_name },
+    });
+
+    broadcastSync({
+      business: 'chitfund',
+      entity: 'groups',
+      action: 'DELETE',
+      data: { groupId: Number(id) },
+    });
+
+    res.status(200).json({
+      success: true,
+      message: `Chit group '${group.group_name}' removed successfully.`,
+    });
+  } catch (error) {
+    next(error);
+  }
+}
