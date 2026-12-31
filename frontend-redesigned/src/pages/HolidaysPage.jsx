@@ -266,6 +266,7 @@ export default function HolidaysPage() {
             <div className="field">
               <label>Filter by Agent</label>
               <select
+                aria-label="Filter by Agent"
                 value={selectedAgentId}
                 onChange={(e) => {
                   setSelectedAgentId(e.target.value);
@@ -284,7 +285,7 @@ export default function HolidaysPage() {
 
           <div className="field">
             <label>Calendar View</label>
-            <select value={calendarScope} onChange={(e) => setCalendarScope(e.target.value)}>
+            <select aria-label="Calendar View" value={calendarScope} onChange={(e) => setCalendarScope(e.target.value)}>
               <option value="ALL">Holidays + Agent Leaves</option>
               <option value="HOLIDAYS">Holidays &amp; Tuesday Off Only</option>
               <option value="LEAVES">Agent Leaves Only</option>
@@ -297,6 +298,7 @@ export default function HolidaysPage() {
               <button
                 type="button"
                 className="secondary"
+                aria-label="Previous month"
                 onClick={() => {
                   setMonth(new Date(month.getFullYear(), month.getMonth() - 1, 1));
                   setSelectedDate('');
@@ -323,6 +325,7 @@ export default function HolidaysPage() {
               <button
                 type="button"
                 className="secondary"
+                aria-label="Next month"
                 onClick={() => {
                   setMonth(new Date(month.getFullYear(), month.getMonth() + 1, 1));
                   setSelectedDate('');
@@ -354,6 +357,7 @@ export default function HolidaysPage() {
             <button
               type="button"
               className="secondary"
+              aria-label="Previous month"
               onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() - 1, 1))}
               style={{ padding: '8px 10px' }}
             >
@@ -398,6 +402,7 @@ export default function HolidaysPage() {
             <button
               type="button"
               className="secondary"
+              aria-label="Next month"
               onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() + 1, 1))}
               style={{ padding: '8px 10px' }}
             >
@@ -762,6 +767,7 @@ export default function HolidaysPage() {
                   <div className="field">
                     <label>Type *</label>
                     <select
+                      aria-label="Holiday type"
                       value={form.holiday_type}
                       onChange={(e) => setForm({ ...form, holiday_type: e.target.value })}
                     >

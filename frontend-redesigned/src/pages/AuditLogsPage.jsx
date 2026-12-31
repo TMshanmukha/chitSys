@@ -60,7 +60,7 @@ export default function AuditLogsPage() {
           onChange={(e) => setSearchQuery(e.target.value)}
           placeholder="Search user, action, IP..."
         />
-        <select value={activeTab} onChange={(e) => setActiveTab(e.target.value)}>
+        <select aria-label="Filter audit logs by type" value={activeTab} onChange={(e) => setActiveTab(e.target.value)}>
           <option value="LOGINS">Login Events</option>
           <option value="OPERATIONS">Operations</option>
           <option value="ALL">All Logs</option>

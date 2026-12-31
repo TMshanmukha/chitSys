@@ -247,7 +247,7 @@ export default function LeaveManagementPage() {
           <div className="field">
             <label>Field Agent</label>
             {isAdmin ? (
-              <select value={filterAgent} onChange={(e) => setFilterAgent(e.target.value)}>
+              <select aria-label="Filter leave calendar by agent" value={filterAgent} onChange={(e) => setFilterAgent(e.target.value)}>
                 <option value="ALL">All Field Agents</option>
                 {collectionAgents.map((u) => (
                   <option key={u.id} value={u.id}>
@@ -266,6 +266,7 @@ export default function LeaveManagementPage() {
               <button
                 type="button"
                 className="secondary"
+                aria-label="Previous month"
                 onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() - 1, 1))}
                 title="Previous Month"
                 style={{ padding: '9px 11px' }}
@@ -290,6 +291,7 @@ export default function LeaveManagementPage() {
               <button
                 type="button"
                 className="secondary"
+                aria-label="Next month"
                 onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() + 1, 1))}
                 title="Next Month"
                 style={{ padding: '9px 11px' }}
@@ -317,6 +319,7 @@ export default function LeaveManagementPage() {
             <button
               type="button"
               className="secondary"
+              aria-label="Previous month"
               onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() - 1, 1))}
               style={{ padding: '8px 10px' }}
             >
@@ -358,6 +361,7 @@ export default function LeaveManagementPage() {
             <button
               type="button"
               className="secondary"
+              aria-label="Next month"
               onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() + 1, 1))}
               style={{ padding: '8px 10px' }}
             >
@@ -734,7 +738,7 @@ export default function LeaveManagementPage() {
             onChange={(e) => setLeaveSearch(e.target.value)}
             placeholder="Search agent, date, or reason..."
           />
-          <select value={filterStatus} onChange={(e) => setFilterStatus(e.target.value)}>
+          <select aria-label="Filter leave requests by status" value={filterStatus} onChange={(e) => setFilterStatus(e.target.value)}>
             <option value="ALL">All Statuses ({leaves.length})</option>
             <option value="PENDING">Pending</option>
             <option value="APPROVED">Approved</option>

@@ -15,22 +15,22 @@ const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
   FRONTEND_ORIGIN: z.string().default('http://localhost:5173'),
 
-  DB_HOST: z.string().default('gateway01.ap-southeast-1.prod.aws.tidbcloud.com'),
+  DB_HOST: z.string().min(1, 'DB_HOST is required in environment configuration'),
   DB_PORT: z.string().default('4000').transform((val) => parseInt(val, 10)),
   DB_NAME: z.string().default('chitfund_db'),
-  DB_USER: z.string().default('2KCEmq73dsQ6pbZ.root'),
-  DB_PASSWORD: z.string().default('LIqvh0Rojs2HVK61'),
+  DB_USER: z.string().min(1, 'DB_USER is required in environment configuration'),
+  DB_PASSWORD: z.string().default(''),
   DB_CONNECTION_LIMIT: z.string().default('10').transform((val) => parseInt(val, 10)),
   DB_SSL: z.enum(['true', 'false']).default('true'),
   DB_SSL_CA_PATH: z.string().default('./certs/isrgrootx1 (3).pem'),
   AUTO_MIGRATE: z.enum(['true', 'false']).default('true'),
 
-  JWT_SECRET: z.string().min(16).default('c8f8b3c98d6e4a2b10984f728190d65b71234a9e5c1284d728198f6230129abc'),
+  JWT_SECRET: z.string().min(16, 'JWT_SECRET (at least 16 characters) is required'),
   JWT_EXPIRES_IN: z.string().default('7d'),
-  COOKIE_SECRET: z.string().default('98a123f890b45c2198034e782910fedcba1234567890abcdef1234567890abcd'),
+  COOKIE_SECRET: z.string().min(16, 'COOKIE_SECRET (at least 16 characters) is required'),
 
   BOOTSTRAP_ADMIN_USERNAME: z.string().default('admin'),
-  BOOTSTRAP_ADMIN_PASSWORD: z.string().default('admin'),
+  BOOTSTRAP_ADMIN_PASSWORD: z.string().default(''),
   BOOTSTRAP_ADMIN_FULLNAME: z.string().default('Main Administrator'),
   BOOTSTRAP_ADMIN_PHONE: z.string().default('9876543210'),
 

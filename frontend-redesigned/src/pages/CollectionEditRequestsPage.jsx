@@ -105,7 +105,7 @@ export default function CollectionEditRequestsPage() {
             onChange={(e) => setSearchTerm(e.target.value)}
             placeholder="Search agent, member, chit, receipt..."
           />
-          <select value={filterStatus} onChange={(e) => setFilterStatus(e.target.value)}>
+          <select aria-label="Filter edit requests by status" value={filterStatus} onChange={(e) => setFilterStatus(e.target.value)}>
             <option value="ALL">All Statuses</option>
             <option value="PENDING">Pending</option>
             <option value="APPROVED">Approved</option>

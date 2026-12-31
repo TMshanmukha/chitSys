@@ -561,7 +561,7 @@ export default function UsersPage() {
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Search agent name, phone, or username..."
           />
-          <select value={filterMode} onChange={(e) => setFilterMode(e.target.value)}>
+          <select aria-label="Filter agents and users" value={filterMode} onChange={(e) => setFilterMode(e.target.value)}>
             <option value="ACTIVE">Active ({activeCount})</option>
             <option value="COLLECTION_AGENT">Collection Agents ({totalAgentsCount})</option>
             <option value="ADMIN">Administrators ({adminCount})</option>
@@ -715,6 +715,7 @@ export default function UsersPage() {
                 <div className="field">
                   <label>Role *</label>
                   <select
+                    aria-label="Account role"
                     value={createForm.role}
                     onChange={(e) => setCreateForm({ ...createForm, role: e.target.value })}
                   >

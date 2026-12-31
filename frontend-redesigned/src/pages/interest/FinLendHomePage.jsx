@@ -215,9 +215,9 @@ export default function FinLendHomePage() {
       {/* 1. Top Greeting & Refresh */}
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white font-heading tracking-tight">
+          <h2 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white font-heading tracking-tight">
             {greeting}, {user?.full_name?.split(' ')[0] || 'Partner'}
-          </h1>
+          </h2>
           <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-0.5">
             {todayDateFormatted}
           </p>

@@ -153,7 +153,7 @@ export default function AdminDaySubmissionsPage() {
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search agent or date..."
           />
-          <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
+          <select aria-label="Filter day close submissions by status" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
             <option value="ALL">All Statuses</option>
             <option value="PENDING_APPROVAL">Pending Approval</option>
             <option value="APPROVED">Approved</option>

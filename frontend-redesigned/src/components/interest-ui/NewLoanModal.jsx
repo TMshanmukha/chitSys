@@ -656,6 +656,7 @@ export default function NewLoanModal({ isOpen, onClose, onCreated, onSuccess, in
                   </div>
                 ) : (
                   <select
+                    aria-label="Select borrower customer"
                     required
                     value={selectedCustomerId ? String(selectedCustomerId) : ''}
                     onChange={(e) => {
@@ -813,6 +814,7 @@ export default function NewLoanModal({ isOpen, onClose, onCreated, onSuccess, in
                   5. Assign Field Collection Agent *
                 </label>
                 <select
+                  aria-label="Assign Field Collection Agent"
                   required
                   value={assignedAgentId}
                   onChange={(e) => setAssignedAgentId(e.target.value)}

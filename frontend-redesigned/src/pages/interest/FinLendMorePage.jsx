@@ -41,9 +41,9 @@ export default function FinLendMorePage() {
     <div className="space-y-5 sm:space-y-6  font-sans pb-16">
       {/* Top Header */}
       <div>
-        <h1 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white font-heading tracking-tight">
+        <h2 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white font-heading tracking-tight">
           More
-        </h1>
+        </h2>
         <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-0.5">
           Settings, lending schemes, agents & system controls
         </p>

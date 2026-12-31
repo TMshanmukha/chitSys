@@ -302,6 +302,7 @@ export default function MembersPage() {
 
           <div className="actions no-print">
             <select
+              aria-label="Filter member passbook by chit group"
               value={passbookGroupId}
               onChange={(e) => openPassbook(m.id, e.target.value)}
               style={{ maxWidth: 220, border: '1px solid #dce3ed', borderRadius: 8, padding: '8px 10px' }}
@@ -542,6 +543,7 @@ export default function MembersPage() {
             placeholder="Search member name, phone, or KYC..."
           />
           <select
+            aria-label="Filter members by status"
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
           >
@@ -704,6 +706,7 @@ export default function MembersPage() {
                 <div className="field">
                   <label>KYC type</label>
                   <select
+                    aria-label="KYC type"
                     value={form.kyc_type}
                     onChange={(e) => setForm({ ...form, kyc_type: e.target.value })}
                   >
@@ -727,6 +730,7 @@ export default function MembersPage() {
                   <div className="field">
                     <label>Enroll into chit group (optional)</label>
                     <select
+                      aria-label="Enroll into chit group"
                       value={form.enroll_group_id}
                       onChange={(e) => setForm({ ...form, enroll_group_id: e.target.value })}
                     >

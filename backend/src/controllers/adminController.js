@@ -53,7 +53,9 @@ export async function getDashboardOverview(req, res, next) {
   try {
     const { groupId, startDate, endDate, frequency, agentId } = req.query || {};
 
-    // 1. Group Breakdown (Daily Chit vs Monthly Auction vs Monthly Double Chit) - Respects Filters
+    const todayIST = getTodayIST();
+    const [currentYearIST, currentMonthIST] = todayIST.split('-');
+
     const groupCountConds = ["status = 'ACTIVE'"];
     const groupCountParams = [];
     if (groupId) { groupCountConds.push('id = ?'); groupCountParams.push(groupId); }
@@ -62,56 +64,37 @@ export async function getDashboardOverview(req, res, next) {
       groupCountConds.push('id IN (SELECT group_id FROM agent_group_assignments WHERE agent_id = ? AND is_active = 1)');
       groupCountParams.push(agentId);
     }
-    const [groupCountRows] = await pool.query(`
-      SELECT 
-        COUNT(*) as totalGroups,
-        COALESCE(SUM(CASE WHEN frequency = 'DAILY' OR route_category = 'DAILY_ROUTE' OR chit_type = 'DAILY_CHIT' THEN 1 ELSE 0 END), 0) as dailyChitGroups,
-        COALESCE(SUM(CASE WHEN frequency = 'MONTHLY' OR route_category = 'MONTHLY_ROUTE' OR chit_type IN ('AUCTION_CHIT', 'MONTHLY_AUCTION', 'MONTHLY_DOUBLE') THEN 1 ELSE 0 END), 0) as auctionChitGroups,
-        COALESCE(SUM(CASE WHEN chit_type LIKE '%DOUBLE%' THEN 1 ELSE 0 END), 0) as doubleChitGroups,
-        COALESCE(SUM(CASE WHEN route_category = 'DAILY_ROUTE' OR frequency = 'DAILY' THEN 1 ELSE 0 END), 0) as dailyRoutes,
-        COALESCE(SUM(CASE WHEN route_category = 'MONTHLY_ROUTE' OR frequency = 'MONTHLY' THEN 1 ELSE 0 END), 0) as monthlyRoutes
-      FROM chit_groups
-      WHERE ${groupCountConds.join(' AND ')}
-    `, groupCountParams);
-    const groupCounts = groupCountRows[0] || { totalGroups: 0, dailyChitGroups: 0, auctionChitGroups: 0, doubleChitGroups: 0, dailyRoutes: 0, monthlyRoutes: 0 };
 
-    // 2. Members Count - Respects Scheme / Agent / Frequency Filters
-    let totalMembers = 0;
+    let memberQuerySql = 'SELECT COUNT(*) as totalMembers FROM members WHERE is_active = 1';
+    let memberParams = [];
     if (groupId || frequency || agentId) {
       const memberConds = ["m.is_active = 1", "gm.status = 'ACTIVE'"];
-      const memberParams = [];
       if (groupId) { memberConds.push('g.id = ?'); memberParams.push(groupId); }
       if (frequency) { memberConds.push('g.frequency = ?'); memberParams.push(frequency); }
       if (agentId) {
         memberConds.push('g.id IN (SELECT group_id FROM agent_group_assignments WHERE agent_id = ? AND is_active = 1)');
         memberParams.push(agentId);
       }
-      const [memberRows] = await pool.query(`
+      memberQuerySql = `
         SELECT COUNT(DISTINCT m.id) as totalMembers
         FROM members m
         JOIN group_memberships gm ON m.id = gm.member_id
         JOIN chit_groups g ON gm.group_id = g.id
         WHERE ${memberConds.join(' AND ')}
-      `, memberParams);
-      totalMembers = memberRows[0]?.totalMembers || 0;
-    } else {
-      const [[{ totalMembers: allMembers }]] = await pool.execute(
-        'SELECT COUNT(*) as totalMembers FROM members WHERE is_active = 1'
-      );
-      totalMembers = allMembers || 0;
+      `;
     }
 
-    // 3. Agents Count - Respects Scheme & Agent Filters (Strict ChitFund Isolation)
-    let totalAgents = 0;
+    let agentCountSql = `SELECT COUNT(*) as totalAgents FROM users 
+       WHERE role = "COLLECTION_AGENT" AND is_active = 1
+         AND (assigned_business = 'CHITFUND' OR (assigned_business = 'ALL' AND role IN ('SUPER_ADMIN', 'ADMIN')) OR (assigned_business IS NULL AND id NOT IN (SELECT user_id FROM interest_user_profiles)))
+         AND (assigned_business != 'INTEREST' OR assigned_business IS NULL)`;
+    let agentCountParams = [];
     if (agentId) {
-      const [[agentRow]] = await pool.query(
-        `SELECT COUNT(*) as totalAgents FROM users 
+      agentCountSql = `SELECT COUNT(*) as totalAgents FROM users 
          WHERE id = ? AND role = "COLLECTION_AGENT" AND is_active = 1
            AND (assigned_business = 'CHITFUND' OR (assigned_business = 'ALL' AND role IN ('SUPER_ADMIN', 'ADMIN')) OR (assigned_business IS NULL AND id NOT IN (SELECT user_id FROM interest_user_profiles)))
-           AND (assigned_business != 'INTEREST' OR assigned_business IS NULL)`,
-        [agentId]
-      );
-      totalAgents = agentRow?.totalAgents || 0;
+           AND (assigned_business != 'INTEREST' OR assigned_business IS NULL)`;
+      agentCountParams = [agentId];
     } else if (groupId || frequency) {
       const agentConds = [
         "aga.is_active = 1",
@@ -120,30 +103,17 @@ export async function getDashboardOverview(req, res, next) {
         "(u.assigned_business = 'CHITFUND' OR (u.assigned_business = 'ALL' AND u.role IN ('SUPER_ADMIN', 'ADMIN')) OR (u.assigned_business IS NULL AND u.id NOT IN (SELECT user_id FROM interest_user_profiles)))",
         "(u.assigned_business != 'INTEREST' OR u.assigned_business IS NULL)"
       ];
-      const agentParams = [];
-      if (groupId) { agentConds.push('g.id = ?'); agentParams.push(groupId); }
-      if (frequency) { agentConds.push('g.frequency = ?'); agentParams.push(frequency); }
-      const [agentRows] = await pool.query(`
+      if (groupId) { agentConds.push('g.id = ?'); agentCountParams.push(groupId); }
+      if (frequency) { agentConds.push('g.frequency = ?'); agentCountParams.push(frequency); }
+      agentCountSql = `
         SELECT COUNT(DISTINCT aga.agent_id) as totalAgents
         FROM agent_group_assignments aga
         JOIN chit_groups g ON aga.group_id = g.id
         JOIN users u ON aga.agent_id = u.id
         WHERE ${agentConds.join(' AND ')}
-      `, agentParams);
-      totalAgents = agentRows[0]?.totalAgents || 0;
-    } else {
-      const [[{ totalAgents: allAgents }]] = await pool.execute(
-        `SELECT COUNT(*) as totalAgents FROM users 
-         WHERE role = "COLLECTION_AGENT" AND is_active = 1
-           AND (assigned_business = 'CHITFUND' OR (assigned_business = 'ALL' AND role IN ('SUPER_ADMIN', 'ADMIN')) OR (assigned_business IS NULL AND id NOT IN (SELECT user_id FROM interest_user_profiles)))
-           AND (assigned_business != 'INTEREST' OR assigned_business IS NULL)`
-      );
-      totalAgents = allAgents || 0;
+      `;
     }
 
-    // 4. Collections Totals: Split into Day-by-Day (Today) and Month-by-Month (Current Month)
-    const todayIST = getTodayIST();
-    const [currentYearIST, currentMonthIST] = todayIST.split('-');
     const collConds = ["c.verification_status != 'CANCELLED'"];
     const collParams = [];
     if (groupId) { collConds.push('c.group_id = ?'); collParams.push(groupId); }
@@ -153,21 +123,6 @@ export async function getDashboardOverview(req, res, next) {
     if (!startDate && !endDate) { collConds.push('c.collection_date = ?'); collParams.push(todayIST); }
     if (frequency) { collConds.push('g.frequency = ?'); collParams.push(frequency); }
 
-    const [collectionRows] = await pool.query(`
-      SELECT 
-        COALESCE(SUM(CASE WHEN c.payment_method = 'CASH' THEN c.amount ELSE 0 END), 0) as todayCash,
-        COALESCE(SUM(CASE WHEN c.payment_method != 'CASH' THEN c.amount ELSE 0 END), 0) as todayOnline,
-        COALESCE(SUM(c.normal_amount), 0) as todayNormalTotal,
-        COALESCE(SUM(c.advance_amount), 0) as todayAdvanceTotal,
-        COALESCE(SUM(c.amount), 0) as todayTotal,
-        COUNT(c.id) as todayCount
-      FROM collections c
-      JOIN chit_groups g ON c.group_id = g.id
-      WHERE ${collConds.join(' AND ')}
-    `, collParams);
-    const collectionRow = collectionRows[0] || { todayCash: 0, todayOnline: 0, todayNormalTotal: 0, todayAdvanceTotal: 0, todayTotal: 0, todayCount: 0 };
-
-    // 4a. Daily Chit Collections
     const dailyConds = ["c.verification_status != 'CANCELLED'", "g.frequency = 'DAILY'"];
     const dailyParams = [];
     if (groupId) { dailyConds.push('c.group_id = ?'); dailyParams.push(groupId); }
@@ -176,21 +131,6 @@ export async function getDashboardOverview(req, res, next) {
     if (endDate) { dailyConds.push('c.collection_date <= ?'); dailyParams.push(endDate); }
     if (!startDate && !endDate) { dailyConds.push('c.collection_date = ?'); dailyParams.push(todayIST); }
 
-    const [dailyCollectionRows] = await pool.query(`
-      SELECT 
-        COALESCE(SUM(CASE WHEN c.payment_method = 'CASH' THEN c.amount ELSE 0 END), 0) as dailyCash,
-        COALESCE(SUM(CASE WHEN c.payment_method != 'CASH' THEN c.amount ELSE 0 END), 0) as dailyOnline,
-        COALESCE(SUM(c.normal_amount), 0) as dailyNormalTotal,
-        COALESCE(SUM(c.advance_amount), 0) as dailyAdvanceTotal,
-        COALESCE(SUM(c.amount), 0) as dailyTotal,
-        COUNT(c.id) as dailyCount
-      FROM collections c
-      JOIN chit_groups g ON c.group_id = g.id
-      WHERE ${dailyConds.join(' AND ')}
-    `, dailyParams);
-    const dailyCollectionRow = dailyCollectionRows[0] || { dailyCash: 0, dailyOnline: 0, dailyNormalTotal: 0, dailyAdvanceTotal: 0, dailyTotal: 0, dailyCount: 0 };
-
-    // 4b. Monthly Chit Collections
     const monthlyConds = ["c.verification_status != 'CANCELLED'", "g.frequency = 'MONTHLY'"];
     const monthlyParams = [];
     if (groupId) { monthlyConds.push('c.group_id = ?'); monthlyParams.push(groupId); }
@@ -202,133 +142,22 @@ export async function getDashboardOverview(req, res, next) {
       monthlyParams.push(currentYearIST, currentMonthIST);
     }
 
-    const [monthlyCollectionRows] = await pool.query(`
-      SELECT 
-        COALESCE(SUM(CASE WHEN c.payment_method = 'CASH' THEN c.amount ELSE 0 END), 0) as monthlyCash,
-        COALESCE(SUM(CASE WHEN c.payment_method != 'CASH' THEN c.amount ELSE 0 END), 0) as monthlyOnline,
-        COALESCE(SUM(c.amount), 0) as monthlyTotal,
-        COUNT(c.id) as monthlyCount
-      FROM collections c
-      JOIN chit_groups g ON c.group_id = g.id
-      WHERE ${monthlyConds.join(' AND ')}
-    `, monthlyParams);
-    const monthlyCollectionRow = monthlyCollectionRows[0] || { monthlyCash: 0, monthlyOnline: 0, monthlyTotal: 0, monthlyCount: 0 };
-
-    // 5a. Expected Daily Target (Day-by-Day Installments Target)
-    let dailyTargetRow = { expectedDailyTarget: 0 };
-    if (!frequency || frequency === 'DAILY') {
-      const dailyTargetConds = ["g.frequency = 'DAILY'", "g.status = 'ACTIVE'"];
-      const dailyTargetParams = [];
-      if (groupId) { dailyTargetConds.push('g.id = ?'); dailyTargetParams.push(groupId); }
-      if (agentId) {
-        dailyTargetConds.push('g.id IN (SELECT group_id FROM agent_group_assignments WHERE agent_id = ? AND is_active = 1)');
-        dailyTargetParams.push(agentId);
-      }
-      const [dailyTargetRows] = await pool.query(`
-        SELECT COALESCE(SUM(g.installment_amount * (
-          SELECT COUNT(gm.id) FROM group_memberships gm WHERE gm.group_id = g.id AND gm.status = 'ACTIVE'
-        )), 0) as expectedDailyTarget
-        FROM chit_groups g
-        WHERE ${dailyTargetConds.join(' AND ')}
-      `, dailyTargetParams);
-      dailyTargetRow = dailyTargetRows[0] || dailyTargetRow;
+    const dailyTargetConds = ["g.frequency = 'DAILY'", "g.status = 'ACTIVE'"];
+    const dailyTargetParams = [];
+    if (groupId) { dailyTargetConds.push('g.id = ?'); dailyTargetParams.push(groupId); }
+    if (agentId) {
+      dailyTargetConds.push('g.id IN (SELECT group_id FROM agent_group_assignments WHERE agent_id = ? AND is_active = 1)');
+      dailyTargetParams.push(agentId);
     }
 
-    // 5b. Expected Monthly Target (Month-by-Month Installments Target)
-    let monthlyTargetRow = { expectedMonthlyTarget: 0 };
-    if (!frequency || frequency === 'MONTHLY') {
-      const monthlyTargetConds = ["g.frequency = 'MONTHLY'", "g.status = 'ACTIVE'"];
-      const monthlyTargetParams = [];
-      if (groupId) { monthlyTargetConds.push('g.id = ?'); monthlyTargetParams.push(groupId); }
-      if (agentId) {
-        monthlyTargetConds.push('g.id IN (SELECT group_id FROM agent_group_assignments WHERE agent_id = ? AND is_active = 1)');
-        monthlyTargetParams.push(agentId);
-      }
-      const [monthlyTargetRows] = await pool.query(`
-        SELECT COALESCE(SUM(g.installment_amount * (
-          SELECT COUNT(gm.id) FROM group_memberships gm WHERE gm.group_id = g.id AND gm.status = 'ACTIVE'
-        )), 0) as expectedMonthlyTarget
-        FROM chit_groups g
-        WHERE ${monthlyTargetConds.join(' AND ')}
-      `, monthlyTargetParams);
-      monthlyTargetRow = monthlyTargetRows[0] || monthlyTargetRow;
+    const monthlyTargetConds = ["g.frequency = 'MONTHLY'", "g.status = 'ACTIVE'"];
+    const monthlyTargetParams = [];
+    if (groupId) { monthlyTargetConds.push('g.id = ?'); monthlyTargetParams.push(groupId); }
+    if (agentId) {
+      monthlyTargetConds.push('g.id IN (SELECT group_id FROM agent_group_assignments WHERE agent_id = ? AND is_active = 1)');
+      monthlyTargetParams.push(agentId);
     }
 
-    // 6. Auctions & Dividends stats
-    let auctionStats = {
-      totalAuctionsCount: 0,
-      todayAuctionsCount: 0,
-      dailyAuctionsCount: 0,
-      monthlyAuctionsCount: 0,
-      totalDividendsGenerated: 0,
-      totalPrizeMoneyDisbursed: 0
-    };
-    const [aucStatsRows] = await pool.query(`
-      SELECT 
-        COUNT(a.id) as totalAuctionsCount,
-        COUNT(CASE WHEN DATE(a.auction_date) = ? THEN a.id END) as todayAuctionsCount,
-        COUNT(CASE WHEN g.frequency = 'DAILY' THEN a.id END) as dailyAuctionsCount,
-        COUNT(CASE WHEN g.frequency = 'MONTHLY' THEN a.id END) as monthlyAuctionsCount,
-        COALESCE(SUM(a.total_dividend), 0) as totalDividendsGenerated,
-        COALESCE(SUM(a.net_payable_amount), 0) as totalPrizeMoneyDisbursed
-      FROM auctions a
-      LEFT JOIN chit_groups g ON a.group_id = g.id
-    `, [todayIST]);
-    if (aucStatsRows.length > 0) {
-      auctionStats = { ...auctionStats, ...aucStatsRows[0] };
-    }
-
-    // Pending member dues across active chits + active advances
-    const [[pendingDuesRow]] = await pool.query(`
-      SELECT COALESCE(SUM(advance_amount), 0) as totalPendingAdvances
-      FROM admin_member_advances
-      WHERE status = 'PENDING_RECOVERY'
-    `);
-    const [unpaidCycleDuesRows] = await pool.query(`
-      SELECT 
-        gm.group_id, gm.member_id, g.installment_amount,
-        COALESCE(SUM(c.amount), 0) as cycle_paid
-      FROM group_memberships gm
-      JOIN chit_groups g ON gm.group_id = g.id
-      LEFT JOIN collections c ON c.group_id = gm.group_id AND c.member_id = gm.member_id AND c.verification_status != 'CANCELLED'
-        AND (
-          (g.frequency = 'DAILY' AND c.collection_date = '${todayIST}')
-          OR
-          (g.frequency = 'MONTHLY' AND c.collection_date >= DATE_SUB('${todayIST}', INTERVAL 30 DAY))
-        )
-      WHERE g.status = 'ACTIVE' AND gm.status = 'ACTIVE'
-        AND gm.id NOT IN (
-          SELECT ama.id FROM admin_member_advances ama 
-          WHERE ama.group_id = gm.group_id AND ama.member_id = gm.member_id AND ama.status = 'PENDING_RECOVERY'
-        )
-      GROUP BY gm.group_id, gm.member_id, g.installment_amount
-    `);
-    let totalPendingAdvances = parseFloat(pendingDuesRow?.totalPendingAdvances || 0);
-    for (const row of unpaidCycleDuesRows) {
-      const exp = parseFloat(row.installment_amount || 0);
-      const paid = parseFloat(row.cycle_paid || 0);
-      if (paid < exp) {
-        totalPendingAdvances += (exp - paid);
-      }
-    }
-
-    // 7. Recent Collections - Dynamically respects filters
-    const [recentCollections] = await pool.query(`
-      SELECT 
-        c.id, c.receipt_number, c.amount, c.payment_method, c.collection_date, c.collection_time, c.created_at,
-        g.group_name, g.group_code, g.chit_type, g.frequency, g.route_category,
-        m.full_name as member_name,
-        u.full_name as agent_name
-      FROM collections c
-      JOIN chit_groups g ON c.group_id = g.id
-      JOIN members m ON c.member_id = m.id
-      JOIN users u ON c.agent_id = u.id
-      WHERE ${collConds.join(' AND ')}
-      ORDER BY c.created_at DESC
-      LIMIT 50
-    `, collParams);
-
-    // 8. Active Groups Overview - Dynamically respects filters
     const groupListConds = ["g.status = 'ACTIVE'"];
     const groupListParams = [];
     if (groupId) { groupListConds.push('g.id = ?'); groupListParams.push(groupId); }
@@ -337,23 +166,7 @@ export async function getDashboardOverview(req, res, next) {
       groupListConds.push('g.id IN (SELECT group_id FROM agent_group_assignments WHERE agent_id = ? AND is_active = 1)');
       groupListParams.push(agentId);
     }
-    const [groupsList] = await pool.query(`
-      SELECT 
-        g.id, g.group_code, g.group_name, g.chit_type, g.frequency, g.route_category,
-        g.location_name, g.installment_amount, g.total_pool_amount, g.status,
-        COUNT(DISTINCT gm.id) as enrolled_members,
-        CAST(GROUP_CONCAT(DISTINCT u.full_name SEPARATOR ', ') AS CHAR) as assigned_agents
-      FROM chit_groups g
-      LEFT JOIN group_memberships gm ON g.id = gm.group_id
-      LEFT JOIN agent_group_assignments aga ON g.id = aga.group_id AND aga.is_active = 1
-      LEFT JOIN users u ON aga.agent_id = u.id
-      WHERE ${groupListConds.join(' AND ')}
-      GROUP BY g.id
-      ORDER BY g.created_at DESC
-      LIMIT 50
-    `, groupListParams);
 
-    // 9. Agent Collection Status - Dynamically respects filters & date range (Strict ChitFund Isolation)
     const agentSummaryConds = [
       "u.role = 'COLLECTION_AGENT'",
       "u.is_active = 1",
@@ -374,21 +187,6 @@ export async function getDashboardOverview(req, res, next) {
     if (endDate) agentDateParams.push(endDate);
     if (!startDate && !endDate) agentDateParams.push(todayIST);
 
-    const [agentsSummary] = await pool.query(`
-      SELECT 
-        u.id, u.full_name, u.username, u.phone,
-        COALESCE(SUM(CASE WHEN c.payment_method = 'CASH' THEN c.amount ELSE 0 END), 0) as cashCollected,
-        COALESCE(SUM(CASE WHEN c.payment_method != 'CASH' THEN c.amount ELSE 0 END), 0) as onlineCollected,
-        COALESCE(SUM(c.amount), 0) as totalCollected,
-        COUNT(c.id) as collectionsCount
-      FROM users u
-      LEFT JOIN collections c ON u.id = c.agent_id AND ${agentCollDateCond} AND c.verification_status != 'CANCELLED'
-      WHERE ${agentSummaryConds.join(' AND ')}
-      GROUP BY u.id
-      ORDER BY totalCollected DESC
-    `, [...agentDateParams, ...agentSummaryParams]);
-
-    // 10. Recent Auctions - Dynamically respects filters
     const aucListConds = [];
     const aucListParams = [];
     if (groupId) { aucListConds.push('a.group_id = ?'); aucListParams.push(groupId); }
@@ -399,18 +197,212 @@ export async function getDashboardOverview(req, res, next) {
     if (startDate) { aucListConds.push('a.auction_date >= ?'); aucListParams.push(startDate); }
     if (endDate) { aucListConds.push('a.auction_date <= ?'); aucListParams.push(endDate); }
     const aucListWhere = aucListConds.length ? `WHERE ${aucListConds.join(' AND ')}` : '';
-    const [recentAuctions] = await pool.query(`
-      SELECT 
-        a.id, a.period_number, a.draw_number, a.auction_type, a.bid_discount,
-        a.total_dividend, a.dividend_per_member, a.net_payable_amount, a.auction_date, a.payout_status,
-        g.group_name, g.group_code, g.chit_type,
-        m.full_name as winner_name
-      FROM auctions a
-      JOIN chit_groups g ON a.group_id = g.id
-      JOIN members m ON a.winning_member_id = m.id
-      ${aucListWhere}
-      ORDER BY a.auction_date DESC, a.period_number DESC LIMIT 20
-    `, aucListParams);
+
+    // Execute all independent dashboard queries concurrently
+    const [
+      [groupCountRows],
+      [memberRows],
+      [agentRows],
+      [collectionRows],
+      [dailyCollectionRows],
+      [monthlyCollectionRows],
+      [dailyTargetRows],
+      [monthlyTargetRows],
+      [aucStatsRows],
+      [[pendingDuesRow]],
+      [unpaidCycleDuesRows],
+      [recentCollections],
+      [groupsList],
+      [agentsSummary],
+      [recentAuctions],
+      [filterGroupsRows],
+      [filterAgentsRows],
+    ] = await Promise.all([
+      pool.query(`
+        SELECT 
+          COUNT(*) as totalGroups,
+          COALESCE(SUM(CASE WHEN frequency = 'DAILY' OR route_category = 'DAILY_ROUTE' OR chit_type = 'DAILY_CHIT' THEN 1 ELSE 0 END), 0) as dailyChitGroups,
+          COALESCE(SUM(CASE WHEN frequency = 'MONTHLY' OR route_category = 'MONTHLY_ROUTE' OR chit_type IN ('AUCTION_CHIT', 'MONTHLY_AUCTION', 'MONTHLY_DOUBLE') THEN 1 ELSE 0 END), 0) as auctionChitGroups,
+          COALESCE(SUM(CASE WHEN chit_type LIKE '%DOUBLE%' THEN 1 ELSE 0 END), 0) as doubleChitGroups,
+          COALESCE(SUM(CASE WHEN route_category = 'DAILY_ROUTE' OR frequency = 'DAILY' THEN 1 ELSE 0 END), 0) as dailyRoutes,
+          COALESCE(SUM(CASE WHEN route_category = 'MONTHLY_ROUTE' OR frequency = 'MONTHLY' THEN 1 ELSE 0 END), 0) as monthlyRoutes
+        FROM chit_groups
+        WHERE ${groupCountConds.join(' AND ')}
+      `, groupCountParams),
+      pool.query(memberQuerySql, memberParams),
+      pool.query(agentCountSql, agentCountParams),
+      pool.query(`
+        SELECT 
+          COALESCE(SUM(CASE WHEN c.payment_method = 'CASH' THEN c.amount ELSE 0 END), 0) as todayCash,
+          COALESCE(SUM(CASE WHEN c.payment_method != 'CASH' THEN c.amount ELSE 0 END), 0) as todayOnline,
+          COALESCE(SUM(c.normal_amount), 0) as todayNormalTotal,
+          COALESCE(SUM(c.advance_amount), 0) as todayAdvanceTotal,
+          COALESCE(SUM(c.amount), 0) as todayTotal,
+          COUNT(c.id) as todayCount
+        FROM collections c
+        JOIN chit_groups g ON c.group_id = g.id
+        WHERE ${collConds.join(' AND ')}
+      `, collParams),
+      pool.query(`
+        SELECT 
+          COALESCE(SUM(CASE WHEN c.payment_method = 'CASH' THEN c.amount ELSE 0 END), 0) as dailyCash,
+          COALESCE(SUM(CASE WHEN c.payment_method != 'CASH' THEN c.amount ELSE 0 END), 0) as dailyOnline,
+          COALESCE(SUM(c.normal_amount), 0) as dailyNormalTotal,
+          COALESCE(SUM(c.advance_amount), 0) as dailyAdvanceTotal,
+          COALESCE(SUM(c.amount), 0) as dailyTotal,
+          COUNT(c.id) as dailyCount
+        FROM collections c
+        JOIN chit_groups g ON c.group_id = g.id
+        WHERE ${dailyConds.join(' AND ')}
+      `, dailyParams),
+      pool.query(`
+        SELECT 
+          COALESCE(SUM(CASE WHEN c.payment_method = 'CASH' THEN c.amount ELSE 0 END), 0) as monthlyCash,
+          COALESCE(SUM(CASE WHEN c.payment_method != 'CASH' THEN c.amount ELSE 0 END), 0) as monthlyOnline,
+          COALESCE(SUM(c.amount), 0) as monthlyTotal,
+          COUNT(c.id) as monthlyCount
+        FROM collections c
+        JOIN chit_groups g ON c.group_id = g.id
+        WHERE ${monthlyConds.join(' AND ')}
+      `, monthlyParams),
+      (!frequency || frequency === 'DAILY')
+        ? pool.query(`
+            SELECT COALESCE(SUM(g.installment_amount * (
+              SELECT COUNT(gm.id) FROM group_memberships gm WHERE gm.group_id = g.id AND gm.status = 'ACTIVE'
+            )), 0) as expectedDailyTarget
+            FROM chit_groups g
+            WHERE ${dailyTargetConds.join(' AND ')}
+          `, dailyTargetParams)
+        : Promise.resolve([[{ expectedDailyTarget: 0 }]]),
+      (!frequency || frequency === 'MONTHLY')
+        ? pool.query(`
+            SELECT COALESCE(SUM(g.installment_amount * (
+              SELECT COUNT(gm.id) FROM group_memberships gm WHERE gm.group_id = g.id AND gm.status = 'ACTIVE'
+            )), 0) as expectedMonthlyTarget
+            FROM chit_groups g
+            WHERE ${monthlyTargetConds.join(' AND ')}
+          `, monthlyTargetParams)
+        : Promise.resolve([[{ expectedMonthlyTarget: 0 }]]),
+      pool.query(`
+        SELECT 
+          COUNT(a.id) as totalAuctionsCount,
+          COUNT(CASE WHEN DATE(a.auction_date) = ? THEN a.id END) as todayAuctionsCount,
+          COUNT(CASE WHEN g.frequency = 'DAILY' THEN a.id END) as dailyAuctionsCount,
+          COUNT(CASE WHEN g.frequency = 'MONTHLY' THEN a.id END) as monthlyAuctionsCount,
+          COALESCE(SUM(a.total_dividend), 0) as totalDividendsGenerated,
+          COALESCE(SUM(a.net_payable_amount), 0) as totalPrizeMoneyDisbursed
+        FROM auctions a
+        LEFT JOIN chit_groups g ON a.group_id = g.id
+      `, [todayIST]),
+      pool.query(`
+        SELECT COALESCE(SUM(advance_amount), 0) as totalPendingAdvances
+        FROM admin_member_advances
+        WHERE status = 'PENDING_RECOVERY'
+      `),
+      pool.query(`
+        SELECT 
+          gm.group_id, gm.member_id, g.installment_amount,
+          COALESCE(SUM(c.amount), 0) as cycle_paid
+        FROM group_memberships gm
+        JOIN chit_groups g ON gm.group_id = g.id
+        LEFT JOIN collections c ON c.group_id = gm.group_id AND c.member_id = gm.member_id AND c.verification_status != 'CANCELLED'
+          AND (
+            (g.frequency = 'DAILY' AND c.collection_date = '${todayIST}')
+            OR
+            (g.frequency = 'MONTHLY' AND c.collection_date >= DATE_SUB('${todayIST}', INTERVAL 30 DAY))
+          )
+        WHERE g.status = 'ACTIVE' AND gm.status = 'ACTIVE'
+          AND gm.id NOT IN (
+            SELECT ama.id FROM admin_member_advances ama 
+            WHERE ama.group_id = gm.group_id AND ama.member_id = gm.member_id AND ama.status = 'PENDING_RECOVERY'
+          )
+        GROUP BY gm.group_id, gm.member_id, g.installment_amount
+      `),
+      pool.query(`
+        SELECT 
+          c.id, c.receipt_number, c.amount, c.payment_method, c.collection_date, c.collection_time, c.created_at,
+          g.group_name, g.group_code, g.chit_type, g.frequency, g.route_category,
+          m.full_name as member_name,
+          u.full_name as agent_name
+        FROM collections c
+        JOIN chit_groups g ON c.group_id = g.id
+        JOIN members m ON c.member_id = m.id
+        JOIN users u ON c.agent_id = u.id
+        WHERE ${collConds.join(' AND ')}
+        ORDER BY c.created_at DESC
+        LIMIT 50
+      `, collParams),
+      pool.query(`
+        SELECT 
+          g.id, g.group_code, g.group_name, g.chit_type, g.frequency, g.route_category,
+          g.location_name, g.installment_amount, g.total_pool_amount, g.status,
+          COUNT(DISTINCT gm.id) as enrolled_members,
+          CAST(GROUP_CONCAT(DISTINCT u.full_name SEPARATOR ', ') AS CHAR) as assigned_agents
+        FROM chit_groups g
+        LEFT JOIN group_memberships gm ON g.id = gm.group_id
+        LEFT JOIN agent_group_assignments aga ON g.id = aga.group_id AND aga.is_active = 1
+        LEFT JOIN users u ON aga.agent_id = u.id
+        WHERE ${groupListConds.join(' AND ')}
+        GROUP BY g.id
+        ORDER BY g.created_at DESC
+        LIMIT 50
+      `, groupListParams),
+      pool.query(`
+        SELECT 
+          u.id, u.full_name, u.username, u.phone,
+          COALESCE(SUM(CASE WHEN c.payment_method = 'CASH' THEN c.amount ELSE 0 END), 0) as cashCollected,
+          COALESCE(SUM(CASE WHEN c.payment_method != 'CASH' THEN c.amount ELSE 0 END), 0) as onlineCollected,
+          COALESCE(SUM(c.amount), 0) as totalCollected,
+          COUNT(c.id) as collectionsCount
+        FROM users u
+        LEFT JOIN collections c ON u.id = c.agent_id AND ${agentCollDateCond} AND c.verification_status != 'CANCELLED'
+        WHERE ${agentSummaryConds.join(' AND ')}
+        GROUP BY u.id
+        ORDER BY totalCollected DESC
+      `, [...agentDateParams, ...agentSummaryParams]),
+      pool.query(`
+        SELECT 
+          a.id, a.period_number, a.draw_number, a.auction_type, a.bid_discount,
+          a.total_dividend, a.dividend_per_member, a.net_payable_amount, a.auction_date, a.payout_status,
+          g.group_name, g.group_code, g.chit_type,
+          m.full_name as winner_name
+        FROM auctions a
+        JOIN chit_groups g ON a.group_id = g.id
+        JOIN members m ON a.winning_member_id = m.id
+        ${aucListWhere}
+        ORDER BY a.auction_date DESC, a.period_number DESC LIMIT 20
+      `, aucListParams),
+      pool.query('SELECT id, group_name, group_code, frequency, chit_type FROM chit_groups ORDER BY group_name ASC'),
+      pool.query("SELECT id, full_name, username FROM users WHERE role = 'COLLECTION_AGENT' AND is_active = 1 AND (assigned_business = 'CHITFUND' OR (assigned_business = 'ALL' AND role IN ('SUPER_ADMIN', 'ADMIN')) OR (assigned_business IS NULL AND id NOT IN (SELECT user_id FROM interest_user_profiles))) AND (assigned_business != 'INTEREST' OR assigned_business IS NULL) ORDER BY full_name ASC"),
+    ]);
+
+    const groupCounts = groupCountRows[0] || { totalGroups: 0, dailyChitGroups: 0, auctionChitGroups: 0, doubleChitGroups: 0, dailyRoutes: 0, monthlyRoutes: 0 };
+    const totalMembers = memberRows[0]?.totalMembers || 0;
+    const totalAgents = agentRows[0]?.totalAgents || 0;
+    const collectionRow = collectionRows[0] || { todayCash: 0, todayOnline: 0, todayNormalTotal: 0, todayAdvanceTotal: 0, todayTotal: 0, todayCount: 0 };
+    const dailyCollectionRow = dailyCollectionRows[0] || { dailyCash: 0, dailyOnline: 0, dailyNormalTotal: 0, dailyAdvanceTotal: 0, dailyTotal: 0, dailyCount: 0 };
+    const monthlyCollectionRow = monthlyCollectionRows[0] || { monthlyCash: 0, monthlyOnline: 0, monthlyTotal: 0, monthlyCount: 0 };
+    const dailyTargetRow = dailyTargetRows[0] || { expectedDailyTarget: 0 };
+    const monthlyTargetRow = monthlyTargetRows[0] || { expectedMonthlyTarget: 0 };
+    let auctionStats = {
+      totalAuctionsCount: 0,
+      todayAuctionsCount: 0,
+      dailyAuctionsCount: 0,
+      monthlyAuctionsCount: 0,
+      totalDividendsGenerated: 0,
+      totalPrizeMoneyDisbursed: 0
+    };
+    if (aucStatsRows.length > 0) {
+      auctionStats = { ...auctionStats, ...aucStatsRows[0] };
+    }
+    let totalPendingAdvances = parseFloat(pendingDuesRow?.totalPendingAdvances || 0);
+    for (const row of unpaidCycleDuesRows) {
+      const exp = parseFloat(row.installment_amount || 0);
+      const paid = parseFloat(row.cycle_paid || 0);
+      if (paid < exp) {
+        totalPendingAdvances += (exp - paid);
+      }
+    }
 
     res.status(200).json({
       success: true,
@@ -469,8 +461,8 @@ export async function getDashboardOverview(req, res, next) {
         agentsSummary,
         recentAuctions,
         availableFilters: {
-          groups: (await pool.query('SELECT id, group_name, group_code, frequency, chit_type FROM chit_groups ORDER BY group_name ASC'))[0] || [],
-          agents: (await pool.query("SELECT id, full_name, username FROM users WHERE role = 'COLLECTION_AGENT' AND is_active = 1 AND (assigned_business = 'CHITFUND' OR (assigned_business = 'ALL' AND role IN ('SUPER_ADMIN', 'ADMIN')) OR (assigned_business IS NULL AND id NOT IN (SELECT user_id FROM interest_user_profiles))) AND (assigned_business != 'INTEREST' OR assigned_business IS NULL) ORDER BY full_name ASC"))[0] || [],
+          groups: filterGroupsRows || [],
+          agents: filterAgentsRows || [],
         },
       },
     });
@@ -487,7 +479,6 @@ export async function getReportsAnalytics(req, res, next) {
   try {
     const { groupId, period } = req.query; // period: 'TODAY' | 'MONTH' | 'ALL'
 
-    // 1. Collections Query
     let colWhere = "c.verification_status != 'CANCELLED'";
     const colParams = [];
     if (groupId && groupId !== 'ALL') {
@@ -504,29 +495,6 @@ export async function getReportsAnalytics(req, res, next) {
       colParams.push(reportMonthIST, reportYearIST);
     }
 
-    const [collections] = await pool.query(`
-      SELECT 
-        c.id, c.receipt_number, c.group_id, c.member_id, c.agent_id, c.amount,
-        c.payment_method, c.payment_reference, c.collection_date, c.collection_time, c.notes,
-        g.group_name, g.group_code, g.chit_type, g.route_category, g.installment_amount,
-        m.full_name as member_name, m.phone as member_phone, m.member_code,
-        u.full_name as agent_name,
-        gm.ticket_number
-      FROM collections c
-      JOIN chit_groups g ON c.group_id = g.id
-      JOIN members m ON c.member_id = m.id
-      LEFT JOIN users u ON c.agent_id = u.id
-      LEFT JOIN group_memberships gm ON gm.group_id = g.id AND gm.member_id = m.id
-      WHERE ${colWhere}
-      ORDER BY c.collection_date DESC, c.collection_time DESC, c.id DESC
-    `, colParams);
-
-    const totalCollected = collections.reduce((s, c) => s + parseFloat(c.amount || 0), 0);
-    const cashCollected = collections.filter((c) => c.payment_method === 'CASH').reduce((s, c) => s + parseFloat(c.amount || 0), 0);
-    const digitalCollected = collections.filter((c) => c.payment_method !== 'CASH' && c.payment_method !== 'CHEQUE').reduce((s, c) => s + parseFloat(c.amount || 0), 0);
-    const chequeCollected = collections.filter((c) => c.payment_method === 'CHEQUE').reduce((s, c) => s + parseFloat(c.amount || 0), 0);
-
-    // 2. Defaulters / Pending Dues Query
     let defWhere = "g.status = 'ACTIVE' AND gm.status = 'ACTIVE'";
     const defParams = [];
     if (groupId && groupId !== 'ALL') {
@@ -534,79 +502,209 @@ export async function getReportsAnalytics(req, res, next) {
       defParams.push(groupId);
     }
 
-    const [enrolledMembers] = await pool.query(`
-      SELECT 
-        gm.id as membership_id, gm.group_id, gm.member_id, gm.ticket_number, gm.joined_date,
-        g.group_name, g.group_code, g.chit_type, g.frequency, g.route_category, g.installment_amount, g.total_pool_amount,
-        m.full_name, m.phone, m.alternate_phone, m.address, m.member_code,
-        (
-          SELECT COALESCE(SUM(c2.amount), 0)
-          FROM collections c2
-          WHERE c2.group_id = gm.group_id AND c2.member_id = gm.member_id 
-          AND c2.verification_status != 'CANCELLED'
-          AND (
-            (g.frequency = 'DAILY' AND c2.collection_date = '${reportTodayIST}')
-            OR
-            (g.frequency = 'MONTHLY' AND c2.collection_date >= DATE_SUB('${reportTodayIST}', INTERVAL 30 DAY))
-          )
-        ) as cycle_paid,
-        (
-          SELECT ama.id
-          FROM admin_member_advances ama
-          WHERE ama.group_id = gm.group_id AND ama.member_id = gm.member_id
-            AND ama.status = 'PENDING_RECOVERY'
-          ORDER BY ama.id DESC LIMIT 1
-        ) as active_advance_id,
-        (
-          SELECT COALESCE(SUM(ama.advance_amount), 0)
-          FROM admin_member_advances ama
-          WHERE ama.group_id = gm.group_id AND ama.member_id = gm.member_id
-            AND ama.status = 'PENDING_RECOVERY'
-        ) as active_advance_amount,
-        (
-          SELECT ama.advance_date
-          FROM admin_member_advances ama
-          WHERE ama.group_id = gm.group_id AND ama.member_id = gm.member_id
-            AND ama.status = 'PENDING_RECOVERY'
-          ORDER BY ama.id DESC LIMIT 1
-        ) as active_advance_date,
-        (
-          SELECT ama.notes
-          FROM admin_member_advances ama
-          WHERE ama.group_id = gm.group_id AND ama.member_id = gm.member_id
-            AND ama.status = 'PENDING_RECOVERY'
-          ORDER BY ama.id DESC LIMIT 1
-        ) as active_advance_notes,
-        (
-          SELECT c3.receipt_number
-          FROM collections c3
-          WHERE c3.group_id = gm.group_id AND c3.member_id = gm.member_id 
-          AND c3.verification_status != 'CANCELLED'
-          AND (
-            (g.frequency = 'DAILY' AND c3.collection_date = '${reportTodayIST}')
-            OR
-            (g.frequency = 'MONTHLY' AND c3.collection_date >= DATE_SUB('${reportTodayIST}', INTERVAL 30 DAY))
-          )
-          ORDER BY c3.id DESC
-          LIMIT 1
-        ) as cycle_receipt,
-        (
-          SELECT atl.notes
-          FROM agent_tracking_logs atl
-          WHERE atl.group_id = gm.group_id AND atl.member_id = gm.member_id 
-          AND (
-            (g.frequency = 'DAILY' AND atl.tracking_date = '${reportTodayIST}')
-            OR
-            (g.frequency = 'MONTHLY' AND atl.tracking_date >= DATE_SUB('${reportTodayIST}', INTERVAL 30 DAY))
-          )
-          ORDER BY atl.id DESC LIMIT 1
-        ) as agent_notes
-      FROM group_memberships gm
-      JOIN chit_groups g ON gm.group_id = g.id
-      JOIN members m ON gm.member_id = m.id
-      WHERE ${defWhere}
-      ORDER BY g.group_code ASC, gm.ticket_number ASC
-    `, defParams);
+    let aucWhere = "1=1";
+    const aucParams = [];
+    if (groupId && groupId !== 'ALL') {
+      aucWhere += " AND a.group_id = ?";
+      aucParams.push(groupId);
+    }
+
+    let memWhere = "gm.status = 'ACTIVE' AND g.status = 'ACTIVE' AND m.is_active = 1";
+    const memParams = [];
+    if (groupId && groupId !== 'ALL') {
+      memWhere += " AND gm.group_id = ?";
+      memParams.push(groupId);
+    }
+
+    // Run all 5 report queries concurrently
+    const [
+      [collections],
+      [enrolledMembers],
+      [auctions],
+      [memberSummariesRaw],
+      [groupsList],
+    ] = await Promise.all([
+      pool.query(`
+        SELECT 
+          c.id, c.receipt_number, c.group_id, c.member_id, c.agent_id, c.amount,
+          c.payment_method, c.payment_reference, c.collection_date, c.collection_time, c.notes,
+          g.group_name, g.group_code, g.chit_type, g.route_category, g.installment_amount,
+          m.full_name as member_name, m.phone as member_phone, m.member_code,
+          u.full_name as agent_name,
+          gm.ticket_number
+        FROM collections c
+        JOIN chit_groups g ON c.group_id = g.id
+        JOIN members m ON c.member_id = m.id
+        LEFT JOIN users u ON c.agent_id = u.id
+        LEFT JOIN group_memberships gm ON gm.group_id = g.id AND gm.member_id = m.id
+        WHERE ${colWhere}
+        ORDER BY c.collection_date DESC, c.collection_time DESC, c.id DESC
+      `, colParams),
+      pool.query(`
+        SELECT 
+          gm.id as membership_id, gm.group_id, gm.member_id, gm.ticket_number, gm.joined_date,
+          g.group_name, g.group_code, g.chit_type, g.frequency, g.route_category, g.installment_amount, g.total_pool_amount,
+          m.full_name, m.phone, m.alternate_phone, m.address, m.member_code,
+          (
+            SELECT COALESCE(SUM(c2.amount), 0)
+            FROM collections c2
+            WHERE c2.group_id = gm.group_id AND c2.member_id = gm.member_id 
+            AND c2.verification_status != 'CANCELLED'
+            AND (
+              (g.frequency = 'DAILY' AND c2.collection_date = '${reportTodayIST}')
+              OR
+              (g.frequency = 'MONTHLY' AND c2.collection_date >= DATE_SUB('${reportTodayIST}', INTERVAL 30 DAY))
+            )
+          ) as cycle_paid,
+          (
+            SELECT ama.id
+            FROM admin_member_advances ama
+            WHERE ama.group_id = gm.group_id AND ama.member_id = gm.member_id
+              AND ama.status = 'PENDING_RECOVERY'
+            ORDER BY ama.id DESC LIMIT 1
+          ) as active_advance_id,
+          (
+            SELECT COALESCE(SUM(ama.advance_amount), 0)
+            FROM admin_member_advances ama
+            WHERE ama.group_id = gm.group_id AND ama.member_id = gm.member_id
+              AND ama.status = 'PENDING_RECOVERY'
+          ) as active_advance_amount,
+          (
+            SELECT ama.advance_date
+            FROM admin_member_advances ama
+            WHERE ama.group_id = gm.group_id AND ama.member_id = gm.member_id
+              AND ama.status = 'PENDING_RECOVERY'
+            ORDER BY ama.id DESC LIMIT 1
+          ) as active_advance_date,
+          (
+            SELECT ama.notes
+            FROM admin_member_advances ama
+            WHERE ama.group_id = gm.group_id AND ama.member_id = gm.member_id
+              AND ama.status = 'PENDING_RECOVERY'
+            ORDER BY ama.id DESC LIMIT 1
+          ) as active_advance_notes,
+          (
+            SELECT c3.receipt_number
+            FROM collections c3
+            WHERE c3.group_id = gm.group_id AND c3.member_id = gm.member_id 
+            AND c3.verification_status != 'CANCELLED'
+            AND (
+              (g.frequency = 'DAILY' AND c3.collection_date = '${reportTodayIST}')
+              OR
+              (g.frequency = 'MONTHLY' AND c3.collection_date >= DATE_SUB('${reportTodayIST}', INTERVAL 30 DAY))
+            )
+            ORDER BY c3.id DESC
+            LIMIT 1
+          ) as cycle_receipt,
+          (
+            SELECT atl.notes
+            FROM agent_tracking_logs atl
+            WHERE atl.group_id = gm.group_id AND atl.member_id = gm.member_id 
+            AND (
+              (g.frequency = 'DAILY' AND atl.tracking_date = '${reportTodayIST}')
+              OR
+              (g.frequency = 'MONTHLY' AND atl.tracking_date >= DATE_SUB('${reportTodayIST}', INTERVAL 30 DAY))
+            )
+            ORDER BY atl.id DESC LIMIT 1
+          ) as agent_notes
+        FROM group_memberships gm
+        JOIN chit_groups g ON gm.group_id = g.id
+        JOIN members m ON gm.member_id = m.id
+        WHERE ${defWhere}
+        ORDER BY g.group_code ASC, gm.ticket_number ASC
+      `, defParams),
+      pool.query(`
+        SELECT 
+          a.id, a.group_id, a.period_number, a.draw_number, a.auction_type,
+          a.winning_member_id, a.winning_ticket_number, a.bid_discount,
+          a.foreman_commission, a.total_dividend, a.dividend_per_member,
+          a.net_payable_amount, a.next_installment_payable, a.auction_date,
+          a.payout_status, a.payout_reference,
+          g.group_name, g.group_code, g.chit_type, g.total_pool_amount,
+          m.full_name as winner_name, m.phone as winner_phone, m.member_code as winner_code
+        FROM auctions a
+        JOIN chit_groups g ON a.group_id = g.id
+        JOIN members m ON a.winning_member_id = m.id
+        WHERE ${aucWhere}
+        ORDER BY a.auction_date DESC, a.period_number DESC
+      `, aucParams),
+      pool.query(`
+        SELECT 
+          gm.id as membership_id,
+          gm.group_id,
+          gm.member_id as id,
+          gm.member_id,
+          gm.ticket_number,
+          gm.joined_date,
+          gm.status as membership_status,
+          gm.is_prized,
+          gm.prized_period,
+          g.group_name,
+          g.group_code,
+          g.chit_type,
+          g.frequency,
+          g.route_category,
+          g.installment_amount,
+          g.total_pool_amount,
+          g.duration_periods,
+          m.full_name,
+          m.full_name as member_name,
+          m.phone,
+          m.phone as member_phone,
+          m.member_code,
+          m.address,
+          COALESCE((
+            SELECT SUM(c.amount) FROM collections c 
+            WHERE c.group_id = gm.group_id AND c.member_id = gm.member_id AND c.verification_status != 'CANCELLED'
+          ), 0) as total_contributed,
+          COALESCE((
+            SELECT SUM(c.amount) FROM collections c 
+            WHERE c.group_id = gm.group_id AND c.member_id = gm.member_id AND c.verification_status != 'CANCELLED'
+          ), 0) as total_paid_in_chit,
+          COALESCE((
+            SELECT COUNT(c.id) FROM collections c 
+            WHERE c.group_id = gm.group_id AND c.member_id = gm.member_id AND c.verification_status != 'CANCELLED'
+          ), 0) as receipts_count,
+          COALESCE((
+            SELECT a.net_payable_amount FROM auctions a 
+            WHERE a.group_id = gm.group_id AND a.winning_member_id = gm.member_id 
+            LIMIT 1
+          ), 0) as total_prize_won,
+          COALESCE((
+            SELECT a.net_payable_amount FROM auctions a 
+            WHERE a.group_id = gm.group_id AND a.winning_member_id = gm.member_id 
+            LIMIT 1
+          ), 0) as prize_won_in_chit,
+          COALESCE((
+            SELECT SUM(md.dividend_amount) FROM member_dividends md 
+            WHERE md.group_id = gm.group_id AND md.member_id = gm.member_id
+          ), 0) as total_dividends_earned,
+          COALESCE((
+            SELECT SUM(md.dividend_amount) FROM member_dividends md 
+            WHERE md.group_id = gm.group_id AND md.member_id = gm.member_id
+          ), 0) as dividends_credited_in_chit,
+          (
+            SELECT MAX(c.collection_date) FROM collections c 
+            WHERE c.group_id = gm.group_id AND c.member_id = gm.member_id AND c.verification_status != 'CANCELLED'
+          ) as last_payment_date
+        FROM group_memberships gm
+        JOIN chit_groups g ON gm.group_id = g.id
+        JOIN members m ON gm.member_id = m.id
+        WHERE ${memWhere}
+        ORDER BY g.group_name ASC, gm.ticket_number ASC
+      `, memParams),
+      pool.query(`
+        SELECT id, group_code, group_name, chit_type, frequency, route_category, installment_amount, total_pool_amount
+        FROM chit_groups
+        WHERE status = 'ACTIVE'
+        ORDER BY group_name ASC
+      `),
+    ]);
+
+    const totalCollected = collections.reduce((s, c) => s + parseFloat(c.amount || 0), 0);
+    const cashCollected = collections.filter((c) => c.payment_method === 'CASH').reduce((s, c) => s + parseFloat(c.amount || 0), 0);
+    const digitalCollected = collections.filter((c) => c.payment_method !== 'CASH' && c.payment_method !== 'CHEQUE').reduce((s, c) => s + parseFloat(c.amount || 0), 0);
+    const chequeCollected = collections.filter((c) => c.payment_method === 'CHEQUE').reduce((s, c) => s + parseFloat(c.amount || 0), 0);
 
     const defaulters = enrolledMembers
       .filter((m) => Boolean(m.active_advance_id) || parseFloat(m.cycle_paid || 0) < parseFloat(m.installment_amount || 0))
@@ -657,112 +755,9 @@ export async function getReportsAnalytics(req, res, next) {
     const monthlyDefaulterAmount = monthlyDefaulters.reduce((s, d) => s + d.dueAmount, 0);
     const totalDefaulterAmount = defaulters.reduce((s, d) => s + d.dueAmount, 0);
 
-    // 3. Auctions & Lift History Query
-    let aucWhere = "1=1";
-    const aucParams = [];
-    if (groupId && groupId !== 'ALL') {
-      aucWhere += " AND a.group_id = ?";
-      aucParams.push(groupId);
-    }
-    const [auctions] = await pool.query(`
-      SELECT 
-        a.id, a.group_id, a.period_number, a.draw_number, a.auction_type,
-        a.winning_member_id, a.winning_ticket_number, a.bid_discount,
-        a.foreman_commission, a.total_dividend, a.dividend_per_member,
-        a.net_payable_amount, a.next_installment_payable, a.auction_date,
-        a.payout_status, a.payout_reference,
-        g.group_name, g.group_code, g.chit_type, g.total_pool_amount,
-        m.full_name as winner_name, m.phone as winner_phone, m.member_code as winner_code
-      FROM auctions a
-      JOIN chit_groups g ON a.group_id = g.id
-      JOIN members m ON a.winning_member_id = m.id
-      WHERE ${aucWhere}
-      ORDER BY a.auction_date DESC, a.period_number DESC
-    `, aucParams);
-
     const totalForemanCommission = auctions.reduce((s, a) => s + parseFloat(a.foreman_commission || 0), 0);
     const totalDividendsDistributed = auctions.reduce((s, a) => s + parseFloat(a.total_dividend || 0), 0);
     const totalPrizeDisbursed = auctions.reduce((s, a) => s + parseFloat(a.net_payable_amount || 0), 0);
-
-    // 4. Per-Chit Member Accounts & Financial Standing Ledger
-    // Strictly isolates payments, prize lifts, and dividends to the respective chit scheme.
-    let memWhere = "gm.status = 'ACTIVE' AND g.status = 'ACTIVE' AND m.is_active = 1";
-    const memParams = [];
-    if (groupId && groupId !== 'ALL') {
-      memWhere += " AND gm.group_id = ?";
-      memParams.push(groupId);
-    }
-
-    const [memberSummariesRaw] = await pool.query(`
-      SELECT 
-        gm.id as membership_id,
-        gm.group_id,
-        gm.member_id as id,
-        gm.member_id,
-        gm.ticket_number,
-        gm.joined_date,
-        gm.status as membership_status,
-        gm.is_prized,
-        gm.prized_period,
-        g.group_name,
-        g.group_code,
-        g.chit_type,
-        g.frequency,
-        g.route_category,
-        g.installment_amount,
-        g.total_pool_amount,
-        g.duration_periods,
-        m.full_name,
-        m.full_name as member_name,
-        m.phone,
-        m.phone as member_phone,
-        m.member_code,
-        m.address,
-        -- Total amount paid strictly in this respective chit
-        COALESCE((
-          SELECT SUM(c.amount) FROM collections c 
-          WHERE c.group_id = gm.group_id AND c.member_id = gm.member_id AND c.verification_status != 'CANCELLED'
-        ), 0) as total_contributed,
-        COALESCE((
-          SELECT SUM(c.amount) FROM collections c 
-          WHERE c.group_id = gm.group_id AND c.member_id = gm.member_id AND c.verification_status != 'CANCELLED'
-        ), 0) as total_paid_in_chit,
-        -- Receipts count strictly in this respective chit
-        COALESCE((
-          SELECT COUNT(c.id) FROM collections c 
-          WHERE c.group_id = gm.group_id AND c.member_id = gm.member_id AND c.verification_status != 'CANCELLED'
-        ), 0) as receipts_count,
-        -- Prize money won strictly in this respective chit
-        COALESCE((
-          SELECT a.net_payable_amount FROM auctions a 
-          WHERE a.group_id = gm.group_id AND a.winning_member_id = gm.member_id 
-          LIMIT 1
-        ), 0) as total_prize_won,
-        COALESCE((
-          SELECT a.net_payable_amount FROM auctions a 
-          WHERE a.group_id = gm.group_id AND a.winning_member_id = gm.member_id 
-          LIMIT 1
-        ), 0) as prize_won_in_chit,
-        -- Dividends credited strictly in this respective chit
-        COALESCE((
-          SELECT SUM(md.dividend_amount) FROM member_dividends md 
-          WHERE md.group_id = gm.group_id AND md.member_id = gm.member_id
-        ), 0) as total_dividends_earned,
-        COALESCE((
-          SELECT SUM(md.dividend_amount) FROM member_dividends md 
-          WHERE md.group_id = gm.group_id AND md.member_id = gm.member_id
-        ), 0) as dividends_credited_in_chit,
-        -- Last payment date in this respective chit
-        (
-          SELECT MAX(c.collection_date) FROM collections c 
-          WHERE c.group_id = gm.group_id AND c.member_id = gm.member_id AND c.verification_status != 'CANCELLED'
-        ) as last_payment_date
-      FROM group_memberships gm
-      JOIN chit_groups g ON gm.group_id = g.id
-      JOIN members m ON gm.member_id = m.id
-      WHERE ${memWhere}
-      ORDER BY g.group_name ASC, gm.ticket_number ASC
-    `, memParams);
 
     const memberSummaries = memberSummariesRaw.map((row) => {
       const paid = parseFloat(row.total_paid_in_chit || 0);
@@ -785,14 +780,6 @@ export async function getReportsAnalytics(req, res, next) {
         netPosition: netPosition,
       };
     });
-
-    // 5. Active Groups List for Filter Dropdown
-    const [groupsList] = await pool.query(`
-      SELECT id, group_code, group_name, chit_type, frequency, route_category, installment_amount, total_pool_amount
-      FROM chit_groups
-      WHERE status = 'ACTIVE'
-      ORDER BY group_name ASC
-    `);
 
     const totalExpected = totalCollected + totalDefaulterAmount;
     const collectionEfficiency = totalExpected > 0 ? Math.min(100, Math.round((totalCollected / totalExpected) * 100)) : 100;
@@ -841,18 +828,186 @@ export async function getAdminCommissionsAndProfile(req, res, next) {
     const userId = req.user?.id || req.user?.userId;
     const { startDate, endDate, agentId, groupId, frequency, paymentMethod } = req.query;
 
-    // 1. Ensure personal profile exists for this admin
-    const [userRows] = await pool.query(
-      'SELECT id, full_name, username, role, phone, created_at, last_login_at FROM users WHERE id = ?',
-      [userId]
-    );
+    const auctionConditions = [];
+    const auctionParams = [];
+    if (groupId) { auctionConditions.push('a.group_id = ?'); auctionParams.push(groupId); }
+    if (startDate) { auctionConditions.push('a.auction_date >= ?'); auctionParams.push(startDate); }
+    if (endDate) { auctionConditions.push('a.auction_date <= ?'); auctionParams.push(endDate); }
+    const auctionWhereClause = auctionConditions.length ? `WHERE ${auctionConditions.join(' AND ')}` : '';
+
+    const collectionConditions = ["c.verification_status != 'CANCELLED'"];
+    const collectionParams = [];
+    if (startDate) { collectionConditions.push('c.collection_date >= ?'); collectionParams.push(startDate); }
+    if (endDate) { collectionConditions.push('c.collection_date <= ?'); collectionParams.push(endDate); }
+    if (agentId) { collectionConditions.push('c.agent_id = ?'); collectionParams.push(agentId); }
+    if (groupId) { collectionConditions.push('c.group_id = ?'); collectionParams.push(groupId); }
+    if (frequency) { collectionConditions.push('g.frequency = ?'); collectionParams.push(frequency); }
+    if (paymentMethod) { collectionConditions.push('c.payment_method = ?'); collectionParams.push(paymentMethod); }
+    const filteredCollectionWhere = collectionConditions.join(' AND ');
+
+    const duesTodayIST = getTodayIST();
+    let membershipWhere = "g.status = 'ACTIVE' AND gm.status = 'ACTIVE'";
+    const membershipParams = [];
+    if (groupId) {
+      membershipWhere += " AND g.id = ?";
+      membershipParams.push(groupId);
+    }
+    let recWhere = "ama.status = 'RECOVERED'";
+    const recParams = [];
+    if (groupId) {
+      recWhere += " AND ama.group_id = ?";
+      recParams.push(groupId);
+    }
+
+    const [
+      [userRows],
+      [profileRows],
+      [commRows],
+      [collAggRows],
+      [wdrAggRows],
+      [groupsCountRow],
+      [membersCountRow],
+      [agentsCountRow],
+      [payoutsRow],
+      [auctionLedger],
+      [paymentsLedger],
+      [filterAgents],
+      [filterGroups],
+      [withdrawalsHistory],
+      [membershipRows],
+      [recoveredRows],
+    ] = await Promise.all([
+      pool.query(
+        'SELECT id, full_name, username, role, phone, created_at, last_login_at FROM users WHERE id = ?',
+        [userId]
+      ),
+      pool.query(
+        'SELECT * FROM admin_personal_profiles WHERE user_id = ? LIMIT 1',
+        [userId]
+      ),
+      pool.query(`
+        SELECT 
+          COALESCE(SUM(foreman_commission), 0) AS total_commission_earned,
+          COALESCE(SUM(bid_discount), 0) AS total_bid_discount,
+          COALESCE(SUM(GREATEST(COALESCE(double_chit_reserve, 0), COALESCE(bid_discount, 0))), 0) AS total_double_chit_reserve,
+          COUNT(*) AS total_auctions_conducted
+        FROM auctions a
+        ${auctionWhereClause}
+      `, auctionParams),
+      pool.query(`
+        SELECT 
+          COALESCE(SUM(amount), 0) AS total_payments_received,
+          COALESCE(SUM(CASE WHEN payment_method = 'CASH' THEN amount ELSE 0 END), 0) AS cash_payments,
+          COALESCE(SUM(CASE WHEN payment_method IN ('UPI', 'BANK_TRANSFER') THEN amount ELSE 0 END), 0) AS digital_payments,
+          COALESCE(SUM(CASE WHEN payment_method = 'CHEQUE' THEN amount ELSE 0 END), 0) AS cheque_payments,
+          COUNT(*) AS total_transactions_count
+        FROM collections c JOIN chit_groups g ON g.id=c.group_id
+        WHERE ${filteredCollectionWhere}
+      `, collectionParams),
+      pool.query(`
+        SELECT COALESCE(SUM(amount), 0) AS total_commission_withdrawn, COUNT(*) AS total_withdrawals_count
+        FROM admin_commission_withdrawals
+      `),
+      pool.query('SELECT COUNT(*) AS total FROM chit_groups'),
+      pool.query('SELECT COUNT(*) AS total FROM members'),
+      pool.query(
+        "SELECT COUNT(*) AS total FROM users WHERE role = 'COLLECTION_AGENT' AND (assigned_business = 'CHITFUND' OR (assigned_business = 'ALL' AND role IN ('SUPER_ADMIN', 'ADMIN')) OR (assigned_business IS NULL AND id NOT IN (SELECT user_id FROM interest_user_profiles))) AND (assigned_business != 'INTEREST' OR assigned_business IS NULL)"
+      ),
+      pool.query("SELECT COALESCE(SUM(net_payable_amount), 0) AS total_payouts FROM payouts WHERE status = 'DISBURSED'"),
+      pool.query(`
+        SELECT 
+          a.id, a.auction_date, a.period_number, a.draw_number, a.auction_type,
+          g.group_name, g.group_code, g.chit_type, g.total_pool_amount,
+          a.bid_discount, a.foreman_commission, a.net_payable_amount,
+          m.full_name AS winner_name, m.phone AS winner_phone, a.winning_ticket_number,
+          a.payout_status, a.created_at
+        FROM auctions a
+        JOIN chit_groups g ON a.group_id = g.id
+        JOIN members m ON a.winning_member_id = m.id
+        ${auctionWhereClause}
+        ORDER BY a.auction_date DESC, a.id DESC
+        LIMIT 100
+      `, auctionParams),
+      pool.query(`
+        SELECT 
+          c.id, c.receipt_number, c.collection_date, c.collection_time, c.amount,
+          c.payment_method, c.payment_reference, c.notes,
+          g.group_name, g.group_code,
+          m.full_name AS member_name, m.phone AS member_phone,
+          u.full_name AS collected_by
+        FROM collections c
+        JOIN chit_groups g ON c.group_id = g.id
+        JOIN members m ON c.member_id = m.id
+        LEFT JOIN users u ON c.agent_id = u.id
+        WHERE ${filteredCollectionWhere}
+        ORDER BY c.collection_date DESC, c.id DESC
+        LIMIT 500
+      `, collectionParams),
+      pool.query(
+        "SELECT id,full_name FROM users WHERE role='COLLECTION_AGENT' AND is_active=1 AND (assigned_business = 'CHITFUND' OR (assigned_business = 'ALL' AND role IN ('SUPER_ADMIN', 'ADMIN')) OR (assigned_business IS NULL AND id NOT IN (SELECT user_id FROM interest_user_profiles))) AND (assigned_business != 'INTEREST' OR assigned_business IS NULL) ORDER BY full_name"
+      ),
+      pool.query("SELECT id,group_name,group_code,frequency FROM chit_groups ORDER BY group_name"),
+      pool.query(`
+        SELECT 
+          id, withdrawal_number, amount, withdrawal_date, payment_method,
+          reference_number, destination_account, remarks, created_at
+        FROM admin_commission_withdrawals
+        ORDER BY withdrawal_date DESC, id DESC
+        LIMIT 50
+      `),
+      pool.query(`
+        SELECT 
+          gm.id as membership_id, gm.group_id, gm.member_id, gm.ticket_number,
+          g.group_name, g.group_code, g.chit_type, g.frequency, g.installment_amount,
+          m.full_name AS member_name, m.phone AS member_phone, m.member_code,
+          COALESCE(col.cycle_paid, 0) as cycle_paid,
+          ama.id as advance_id,
+          ama.advance_amount,
+          ama.status as advance_status,
+          ama.recovered_amount,
+          ama.advance_date,
+          ama.notes as advance_notes,
+          u.full_name as added_by_name
+        FROM group_memberships gm
+        JOIN chit_groups g ON gm.group_id = g.id
+        JOIN members m ON gm.member_id = m.id
+        LEFT JOIN (
+          SELECT c.member_id, c.group_id, SUM(c.amount) as cycle_paid
+          FROM collections c
+          JOIN chit_groups g2 ON c.group_id = g2.id
+          WHERE c.verification_status != 'CANCELLED'
+            AND (
+              (g2.frequency = 'DAILY' AND c.collection_date = '${duesTodayIST}')
+              OR
+              (g2.frequency = 'MONTHLY' AND c.collection_date >= DATE_SUB('${duesTodayIST}', INTERVAL 30 DAY))
+            )
+          GROUP BY c.member_id, c.group_id
+        ) col ON col.member_id = gm.member_id AND col.group_id = gm.group_id
+        LEFT JOIN admin_member_advances ama ON ama.member_id = gm.member_id AND ama.group_id = gm.group_id AND ama.status = 'PENDING_RECOVERY'
+        LEFT JOIN users u ON ama.created_by = u.id
+        WHERE ${membershipWhere}
+        ORDER BY g.group_name ASC, gm.ticket_number ASC
+      `, membershipParams),
+      pool.query(`
+        SELECT 
+          ama.id, ama.group_id, ama.member_id, ama.collection_id, ama.advance_amount,
+          ama.advance_date, ama.cycle_period, ama.status, ama.recovered_amount,
+          ama.recovered_date, ama.notes, ama.created_at,
+          g.group_name, g.group_code, g.chit_type, g.frequency, g.installment_amount,
+          m.full_name AS member_name, m.phone AS member_phone, m.member_code,
+          gm.ticket_number,
+          u.full_name AS added_by_name
+        FROM admin_member_advances ama
+        JOIN chit_groups g ON ama.group_id = g.id
+        JOIN members m ON ama.member_id = m.id
+        LEFT JOIN group_memberships gm ON gm.group_id = ama.group_id AND gm.member_id = ama.member_id
+        LEFT JOIN users u ON ama.created_by = u.id
+        WHERE ${recWhere}
+        ORDER BY ama.recovered_date DESC
+      `, recParams),
+    ]);
+
     const user = userRows[0] || {};
-
-    const [profileRows] = await pool.query(
-      'SELECT * FROM admin_personal_profiles WHERE user_id = ? LIMIT 1',
-      [userId]
-    );
-
     let profile = profileRows[0];
     if (!profile) {
       await pool.query(
@@ -868,191 +1023,25 @@ export async function getAdminCommissionsAndProfile(req, res, next) {
       profile = newProfile[0];
     }
 
-    // 2. Aggregate Foreman Commissions from Auctions (with filtering by groupId and date range)
-    const auctionConditions = [];
-    const auctionParams = [];
-    if (groupId) { auctionConditions.push('a.group_id = ?'); auctionParams.push(groupId); }
-    if (startDate) { auctionConditions.push('a.auction_date >= ?'); auctionParams.push(startDate); }
-    if (endDate) { auctionConditions.push('a.auction_date <= ?'); auctionParams.push(endDate); }
-    const auctionWhereClause = auctionConditions.length ? `WHERE ${auctionConditions.join(' AND ')}` : '';
-
-    const [commRows] = await pool.query(`
-      SELECT 
-        COALESCE(SUM(foreman_commission), 0) AS total_commission_earned,
-        COALESCE(SUM(bid_discount), 0) AS total_bid_discount,
-        COALESCE(SUM(GREATEST(COALESCE(double_chit_reserve, 0), COALESCE(bid_discount, 0))), 0) AS total_double_chit_reserve,
-        COUNT(*) AS total_auctions_conducted
-      FROM auctions a
-      ${auctionWhereClause}
-    `, auctionParams);
     const totalForemanCommission = parseFloat(commRows[0].total_commission_earned || 0);
     const totalDoubleChitReserve = parseFloat(commRows[0].total_double_chit_reserve || commRows[0].total_bid_discount || 0);
     const totalBidDiscount = parseFloat(commRows[0].total_bid_discount || 0);
     const totalAuctionsConducted = parseInt(commRows[0].total_auctions_conducted || 0, 10);
 
-    // 3. Aggregate Collections & Payments Got
-    const collectionConditions = ["c.verification_status != 'CANCELLED'"];
-    const collectionParams = [];
-    if (startDate) { collectionConditions.push('c.collection_date >= ?'); collectionParams.push(startDate); }
-    if (endDate) { collectionConditions.push('c.collection_date <= ?'); collectionParams.push(endDate); }
-    if (agentId) { collectionConditions.push('c.agent_id = ?'); collectionParams.push(agentId); }
-    if (groupId) { collectionConditions.push('c.group_id = ?'); collectionParams.push(groupId); }
-    if (frequency) { collectionConditions.push('g.frequency = ?'); collectionParams.push(frequency); }
-    if (paymentMethod) { collectionConditions.push('c.payment_method = ?'); collectionParams.push(paymentMethod); }
-    const filteredCollectionWhere = collectionConditions.join(' AND ');
-    const [collAggRows] = await pool.query(`
-      SELECT 
-        COALESCE(SUM(amount), 0) AS total_payments_received,
-        COALESCE(SUM(CASE WHEN payment_method = 'CASH' THEN amount ELSE 0 END), 0) AS cash_payments,
-        COALESCE(SUM(CASE WHEN payment_method IN ('UPI', 'BANK_TRANSFER') THEN amount ELSE 0 END), 0) AS digital_payments,
-        COALESCE(SUM(CASE WHEN payment_method = 'CHEQUE' THEN amount ELSE 0 END), 0) AS cheque_payments,
-        COUNT(*) AS total_transactions_count
-      FROM collections c JOIN chit_groups g ON g.id=c.group_id
-      WHERE ${filteredCollectionWhere}
-    `, collectionParams);
     const totalPaymentsReceived = parseFloat(collAggRows[0].total_payments_received || 0);
     const cashPayments = parseFloat(collAggRows[0].cash_payments || 0);
     const digitalPayments = parseFloat(collAggRows[0].digital_payments || 0);
     const chequePayments = parseFloat(collAggRows[0].cheque_payments || 0);
     const totalTransactionsCount = parseInt(collAggRows[0].total_transactions_count || 0, 10);
 
-    // 4. Aggregate Commission Withdrawals
-    const [wdrAggRows] = await pool.query(`
-      SELECT COALESCE(SUM(amount), 0) AS total_commission_withdrawn, COUNT(*) AS total_withdrawals_count
-      FROM admin_commission_withdrawals
-    `);
     const totalCommissionWithdrawn = parseFloat(wdrAggRows[0].total_commission_withdrawn || 0);
     const totalWithdrawalsCount = parseInt(wdrAggRows[0].total_withdrawals_count || 0, 10);
     const availableCommissionBalance = Math.max(0, totalForemanCommission - totalCommissionWithdrawn);
-
-    // 5. Total Groups, Members, Agents, and Payouts Managed by Admin
-    const [groupsCountRow] = await pool.query('SELECT COUNT(*) AS total FROM chit_groups');
-    const [membersCountRow] = await pool.query('SELECT COUNT(*) AS total FROM members');
-    const [agentsCountRow] = await pool.query(
-      "SELECT COUNT(*) AS total FROM users WHERE role = 'COLLECTION_AGENT' AND (assigned_business = 'CHITFUND' OR (assigned_business = 'ALL' AND role IN ('SUPER_ADMIN', 'ADMIN')) OR (assigned_business IS NULL AND id NOT IN (SELECT user_id FROM interest_user_profiles))) AND (assigned_business != 'INTEREST' OR assigned_business IS NULL)"
-    );
-    const [payoutsRow] = await pool.query("SELECT COALESCE(SUM(net_payable_amount), 0) AS total_payouts FROM payouts WHERE status = 'DISBURSED'");
 
     const totalGroupsCount = parseInt(groupsCountRow[0]?.total || 0, 10);
     const totalMembersCount = parseInt(membersCountRow[0]?.total || 0, 10);
     const totalAgentsCount = parseInt(agentsCountRow[0]?.total || 0, 10);
     const totalPayoutsDisbursed = parseFloat(payoutsRow[0]?.total_payouts || 0);
-
-    // 6. Detailed Auctions Commission Ledger
-    const [auctionLedger] = await pool.query(`
-      SELECT 
-        a.id, a.auction_date, a.period_number, a.draw_number, a.auction_type,
-        g.group_name, g.group_code, g.chit_type, g.total_pool_amount,
-        a.bid_discount, a.foreman_commission, a.net_payable_amount,
-        m.full_name AS winner_name, m.phone AS winner_phone, a.winning_ticket_number,
-        a.payout_status, a.created_at
-      FROM auctions a
-      JOIN chit_groups g ON a.group_id = g.id
-      JOIN members m ON a.winning_member_id = m.id
-      ${auctionWhereClause}
-      ORDER BY a.auction_date DESC, a.id DESC
-      LIMIT 100
-    `, auctionParams);
-
-    // 7. Detailed Payments Got (Collections Ledger)
-    const [paymentsLedger] = await pool.query(`
-      SELECT 
-        c.id, c.receipt_number, c.collection_date, c.collection_time, c.amount,
-        c.payment_method, c.payment_reference, c.notes,
-        g.group_name, g.group_code,
-        m.full_name AS member_name, m.phone AS member_phone,
-        u.full_name AS collected_by
-      FROM collections c
-      JOIN chit_groups g ON c.group_id = g.id
-      JOIN members m ON c.member_id = m.id
-      LEFT JOIN users u ON c.agent_id = u.id
-      WHERE ${filteredCollectionWhere}
-      ORDER BY c.collection_date DESC, c.id DESC
-      LIMIT 500
-    `, collectionParams);
-
-    const [filterAgents] = await pool.query(
-      "SELECT id,full_name FROM users WHERE role='COLLECTION_AGENT' AND is_active=1 AND (assigned_business = 'CHITFUND' OR (assigned_business = 'ALL' AND role IN ('SUPER_ADMIN', 'ADMIN')) OR (assigned_business IS NULL AND id NOT IN (SELECT user_id FROM interest_user_profiles))) AND (assigned_business != 'INTEREST' OR assigned_business IS NULL) ORDER BY full_name"
-    );
-    const [filterGroups] = await pool.query("SELECT id,group_name,group_code,frequency FROM chit_groups ORDER BY group_name");
-
-    // 8. Withdrawals History
-    const [withdrawalsHistory] = await pool.query(`
-      SELECT 
-        id, withdrawal_number, amount, withdrawal_date, payment_method,
-        reference_number, destination_account, remarks, created_at
-      FROM admin_commission_withdrawals
-      ORDER BY withdrawal_date DESC, id DESC
-      LIMIT 50
-    `);
-
-    // 9. Comprehensive Member Dues & Receivables across all active chit schemes + Admin Advances
-    const duesTodayIST = getTodayIST();
-    let membershipWhere = "g.status = 'ACTIVE' AND gm.status = 'ACTIVE'";
-    const membershipParams = [];
-    if (groupId) {
-      membershipWhere += " AND g.id = ?";
-      membershipParams.push(groupId);
-    }
-
-    const [membershipRows] = await pool.query(`
-      SELECT 
-        gm.id as membership_id, gm.group_id, gm.member_id, gm.ticket_number,
-        g.group_name, g.group_code, g.chit_type, g.frequency, g.installment_amount,
-        m.full_name AS member_name, m.phone AS member_phone, m.member_code,
-        COALESCE(col.cycle_paid, 0) as cycle_paid,
-        ama.id as advance_id,
-        ama.advance_amount,
-        ama.status as advance_status,
-        ama.recovered_amount,
-        ama.advance_date,
-        ama.notes as advance_notes,
-        u.full_name as added_by_name
-      FROM group_memberships gm
-      JOIN chit_groups g ON gm.group_id = g.id
-      JOIN members m ON gm.member_id = m.id
-      LEFT JOIN (
-        SELECT c.member_id, c.group_id, SUM(c.amount) as cycle_paid
-        FROM collections c
-        JOIN chit_groups g2 ON c.group_id = g2.id
-        WHERE c.verification_status != 'CANCELLED'
-          AND (
-            (g2.frequency = 'DAILY' AND c.collection_date = '${duesTodayIST}')
-            OR
-            (g2.frequency = 'MONTHLY' AND c.collection_date >= DATE_SUB('${duesTodayIST}', INTERVAL 30 DAY))
-          )
-        GROUP BY c.member_id, c.group_id
-      ) col ON col.member_id = gm.member_id AND col.group_id = gm.group_id
-      LEFT JOIN admin_member_advances ama ON ama.member_id = gm.member_id AND ama.group_id = gm.group_id AND ama.status = 'PENDING_RECOVERY'
-      LEFT JOIN users u ON ama.created_by = u.id
-      WHERE ${membershipWhere}
-      ORDER BY g.group_name ASC, gm.ticket_number ASC
-    `, membershipParams);
-
-    // Also fetch any recovered advances
-    let recWhere = "ama.status = 'RECOVERED'";
-    const recParams = [];
-    if (groupId) {
-      recWhere += " AND ama.group_id = ?";
-      recParams.push(groupId);
-    }
-    const [recoveredRows] = await pool.query(`
-      SELECT 
-        ama.id, ama.group_id, ama.member_id, ama.collection_id, ama.advance_amount,
-        ama.advance_date, ama.cycle_period, ama.status, ama.recovered_amount,
-        ama.recovered_date, ama.notes, ama.created_at,
-        g.group_name, g.group_code, g.chit_type, g.frequency, g.installment_amount,
-        m.full_name AS member_name, m.phone AS member_phone, m.member_code,
-        gm.ticket_number,
-        u.full_name AS added_by_name
-      FROM admin_member_advances ama
-      JOIN chit_groups g ON ama.group_id = g.id
-      JOIN members m ON ama.member_id = m.id
-      LEFT JOIN group_memberships gm ON gm.group_id = ama.group_id AND gm.member_id = ama.member_id
-      LEFT JOIN users u ON ama.created_by = u.id
-      WHERE ${recWhere}
-      ORDER BY ama.recovered_date DESC
-    `, recParams);
 
     const combinedDues = [];
 

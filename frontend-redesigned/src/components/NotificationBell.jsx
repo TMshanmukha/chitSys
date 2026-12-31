@@ -300,6 +300,7 @@ export default function NotificationBell() {
                   <button
                     type="button"
                     onClick={clearAll}
+                    aria-label="Clear all notifications"
                     title="Clear all notifications"
                     className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
                   >

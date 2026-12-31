@@ -1,27 +1,41 @@
 {
-  "$schema": "https://ardregistry.net/schema/v1/ard.json",
-  "version": "1.0.0",
-  "name": "ChitFund Pro & FinLend Pro",
-  "description": "Financial management platform for chit funds, reverse auctions, and micro-lending operations.",
+  "specVersion": "1.0",
+  "host": {
+    "displayName": "ChitFund Pro & FinLend Pro"
+  },
   "entries": [
     {
-      "id": "urn:air:chitsys:platform:auth",
-      "name": "Authentication & Session",
-      "type": "api",
-      "description": "Role-based authentication and session verification for administrators and collection agents."
+      "identifier": "urn:air:chitsys-frontend.vercel.app:app:chitfund",
+      "displayName": "ChitFund Pro Management Workspace",
+      "type": "text/html",
+      "url": "https://chitsys-frontend.vercel.app/login?business=chitfund",
+      "description": "Chit scheme administration, reverse auction bidding, dividend distributions, passbooks, and agent collection tracking.",
+      "representativeQueries": [
+        "manage chit fund groups and auctions",
+        "record chit collection and view member passbook"
+      ]
     },
     {
-      "id": "urn:air:chitsys:platform:chitfund",
-      "name": "ChitFund Management",
-      "type": "service",
-      "description": "Chit scheme administration, auction bidding, dividend calculations, and agent tracking."
+      "identifier": "urn:air:chitsys-frontend.vercel.app:app:finlend",
+      "displayName": "FinLend Pro Lending Workspace",
+      "type": "text/html",
+      "url": "https://chitsys-frontend.vercel.app/login?business=interest",
+      "description": "Micro-finance loan schemes, EMI schedules, borrower passbooks, and daily agent collection reconciliations.",
+      "representativeQueries": [
+        "manage loan schemes and EMI schedules",
+        "record borrower loan repayment in FinLend Pro"
+      ]
     },
     {
-      "id": "urn:air:chitsys:platform:finlend",
-      "name": "FinLend Pro",
-      "type": "service",
-      "description": "Loan schemes, EMI schedules, borrower ledgers, and collection reconciliations."
+      "identifier": "urn:air:chitsys-frontend.vercel.app:docs:llms",
+      "displayName": "ChitSys Platform Overview (llms.txt)",
+      "type": "text/markdown",
+      "url": "https://chitsys-frontend.vercel.app/llms.txt",
+      "description": "Machine-readable markdown overview of ChitFund Pro and FinLend Pro capabilities and workspaces.",
+      "representativeQueries": [
+        "what services does ChitFund Pro and FinLend Pro provide",
+        "find login and documentation for ChitSys"
+      ]
     }
   ]
 }
-

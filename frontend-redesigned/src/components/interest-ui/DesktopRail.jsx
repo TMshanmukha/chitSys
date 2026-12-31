@@ -57,14 +57,14 @@ export default function DesktopRail() {
           <div className="text-[18px] font-extrabold tracking-tight text-[#18243a] leading-none">
             FINLEND <span className="text-[#2463c7]">PRO</span>
           </div>
-          <span className="block text-[11px] font-medium text-[#748096] mt-1">
+          <span className="block text-[11px] font-medium text-[#566378] mt-1">
             Lending &amp; Collections
           </span>
         </Link>
       </div>
 
       {/* Operations Menu */}
-      <nav className="flex-1 px-3 py-2 overflow-y-auto">
+      <nav className="flex-1 px-3 py-2 overflow-y-auto" aria-label="FinLend Operations">
         <div className="cm-navlabel">OPERATIONS</div>
         <div className="cm-nav">
           {navItems.map((item) => {
@@ -79,7 +79,7 @@ export default function DesktopRail() {
                   <>
                     <Icon
                       className={`w-[18px] h-[18px] shrink-0 ${
-                        isActive ? 'text-[#2159b3]' : 'text-[#748096]'
+                        isActive ? 'text-[#2159b3]' : 'text-[#566378]'
                       }`}
                     />
                     <span className="truncate flex-1">{item.label}</span>

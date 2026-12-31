@@ -335,9 +335,9 @@ For repayments or balance settlement, contact your loan manager.`;
           />
           <div>
             <div className="flex items-center gap-2 flex-wrap">
-              <h1 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white font-heading">
+              <h2 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white font-heading">
                 {customer.full_name}
-              </h1>
+              </h2>
             </div>
             <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">
               📱 {customer.phone} {customer.city ? `• 📍 ${customer.city}` : ''}
@@ -1114,6 +1114,7 @@ For repayments or balance settlement, contact your loan manager.`;
                   Status
                 </label>
                 <select
+                  aria-label="Customer status"
                   value={editCustForm.status}
                   onChange={(e) => setEditCustForm({ ...editCustForm, status: e.target.value })}
                   className="w-full px-3.5 py-2.5 rounded-xl text-sm bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-white/10 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"

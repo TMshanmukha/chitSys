@@ -58,10 +58,14 @@ export async function attachInterestProfile(req, res, next) {
       });
     }
 
-    const [[profile]] = await pool.query(
-      `SELECT * FROM interest_user_profiles WHERE user_id = ? LIMIT 1`,
-      [req.user.id]
-    );
+    let profile = req.user.interest_profile || null;
+    if (!profile) {
+      const [[dbProfile]] = await pool.query(
+        `SELECT * FROM interest_user_profiles WHERE user_id = ? LIMIT 1`,
+        [req.user.id]
+      );
+      profile = dbProfile || null;
+    }
 
     if (!profile) {
       // Only auto-provision OWNER profile for SUPER_ADMIN or ADMINs explicitly authorized for INTEREST/ALL

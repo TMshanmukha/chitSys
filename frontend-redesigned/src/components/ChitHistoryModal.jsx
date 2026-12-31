@@ -666,6 +666,7 @@ export default function ChitHistoryModal({ groupId, isOpen, onClose }) {
                   <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5 text-xs">
                     <div className="flex flex-wrap items-center gap-2">
                       <select
+                        aria-label="Filter subscribers by status"
                         value={memberStatusFilter}
                         onChange={(e) => setMemberStatusFilter(e.target.value)}
                         className="px-2.5 py-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-xs font-semibold text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-1 focus:ring-blue-600"
@@ -678,6 +679,7 @@ export default function ChitHistoryModal({ groupId, isOpen, onClose }) {
                       </select>
 
                       <select
+                        aria-label="Sort subscribers"
                         value={memberSort}
                         onChange={(e) => setMemberSort(e.target.value)}
                         className="px-2.5 py-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-xs font-semibold text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-1 focus:ring-blue-600"

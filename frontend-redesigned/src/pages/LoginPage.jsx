@@ -23,6 +23,11 @@ export default function LoginPage() {
     }
   }, [searchParams]);
 
+  // Warm up backend & DB connection while user types credentials
+  useEffect(() => {
+    fetch('/api/health').catch(() => {});
+  }, []);
+
   useEffect(() => {
     if (isAuthenticated) {
       if (business === 'interest') {
@@ -90,7 +95,7 @@ export default function LoginPage() {
   const isInterest = business === 'interest';
 
   return (
-    <div className="cm-ref loginview">
+    <main className="cm-ref loginview">
       <form className="loginbox" id="loginForm" onSubmit={handleSubmit}>
         <div className="brand" style={{ padding: '0 0 18px' }}>
           {isInterest ? (
@@ -104,8 +109,10 @@ export default function LoginPage() {
         <div className="muted">Sign in to continue</div>
 
         <div className="field">
-          <label>Workspace</label>
+          <label htmlFor="loginWorkspace">Workspace</label>
           <select
+            id="loginWorkspace"
+            aria-label="Workspace"
             value={business}
             onChange={(e) => handleSwitchBusiness(e.target.value)}
           >
@@ -115,9 +122,10 @@ export default function LoginPage() {
         </div>
 
         <div className="field">
-          <label>Login as</label>
+          <label htmlFor="loginRole">Login as</label>
           <select
             id="loginRole"
+            aria-label="Login as"
             value={selectedRole}
             onChange={(e) => handleRoleChange(e.target.value)}
           >
@@ -127,7 +135,7 @@ export default function LoginPage() {
         </div>
 
         <div className="field" id="loginUserField">
-          <label>{selectedRole === 'ADMIN' ? 'Admin username' : 'Agent username'}</label>
+          <label htmlFor="loginUser">{selectedRole === 'ADMIN' ? 'Admin username' : 'Agent username'}</label>
           <input
             id="loginUser"
             type="text"
@@ -139,7 +147,7 @@ export default function LoginPage() {
         </div>
 
         <div className="field">
-          <label id="loginPasswordLabel">Password</label>
+          <label id="loginPasswordLabel" htmlFor="loginPassword">Password</label>
           <input
             id="loginPassword"
             type="password"
@@ -151,7 +159,7 @@ export default function LoginPage() {
           />
         </div>
 
-        <div id="loginError" className="negative" style={{ fontSize: 12, minHeight: 18 }}>
+        <div id="loginError" className="negative" role="alert" style={{ fontSize: 12, minHeight: 18 }}>
           {error}
         </div>
 
@@ -159,6 +167,6 @@ export default function LoginPage() {
           {isSubmitting ? 'Signing in...' : 'Sign in'}
         </button>
       </form>
-    </div>
+    </main>
   );
 }

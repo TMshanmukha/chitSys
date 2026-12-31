@@ -114,7 +114,7 @@ export default function NotificationsPage() {
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Search notifications..."
           />
-          <select value={filter} onChange={(e) => setFilter(e.target.value)}>
+          <select aria-label="Filter notifications by status" value={filter} onChange={(e) => setFilter(e.target.value)}>
             <option value="ALL">All ({businessNotifications.length})</option>
             <option value="UNREAD">Unread ({unreadCount})</option>
             <option value="READ">Read ({readCount})</option>

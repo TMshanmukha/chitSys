@@ -203,7 +203,7 @@ api.interceptors.response.use(
     if (error.response?.status === 401) {
       clearApiCache();
       const url = config?.url || '';
-      if (!url.includes('/auth/login') && !url.includes('/auth/me') && !url.includes('/auth/logout')) {
+      if (!url.includes('/auth/login') && !url.includes('/auth/me') && !url.includes('/auth/session') && !url.includes('/auth/logout')) {
         try {
           localStorage.removeItem('chit_token');
         } catch (_) {}

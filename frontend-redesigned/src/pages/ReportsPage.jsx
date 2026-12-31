@@ -130,12 +130,12 @@ export default function ReportsPage() {
           onChange={(e) => setSearch(e.target.value)}
           placeholder="Search chit name, code, or status..."
         />
-        <select value={period} onChange={(e) => setPeriod(e.target.value)}>
+        <select aria-label="Filter reports by period" value={period} onChange={(e) => setPeriod(e.target.value)}>
           <option value="ALL">All Time</option>
           <option value="MONTH">This Month</option>
           <option value="TODAY">Today</option>
         </select>
-        <select value={groupId} onChange={(e) => setGroupId(e.target.value)}>
+        <select aria-label="Filter reports by chit group" value={groupId} onChange={(e) => setGroupId(e.target.value)}>
           <option value="ALL">All Chit Groups</option>
           {groups.map((g) => (
             <option key={g.id} value={g.id}>{g.group_name}</option>

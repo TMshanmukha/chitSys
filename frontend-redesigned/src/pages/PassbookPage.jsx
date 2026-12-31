@@ -178,6 +178,7 @@ export default function PassbookPage() {
 
         {passbookData && enrolled.length > 0 && (
           <select
+            aria-label="Filter passbook by chit group"
             value={selectedGroupId}
             onChange={(e) => loadPassbook(selectedMemberId, e.target.value)}
           >

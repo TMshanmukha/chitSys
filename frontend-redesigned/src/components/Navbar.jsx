@@ -45,6 +45,7 @@ export default function Navbar({ onToggleSidebar, pageTitle }) {
               <input
                 id="pageSearchInput"
                 type="search"
+                aria-label="Search this page"
                 value={searchText}
                 onChange={(e) => {
                   setSearchText(e.target.value);

@@ -139,9 +139,9 @@ Thank you for your payment!`;
       {/* Top Header */}
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white font-heading tracking-tight">
+          <h2 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white font-heading tracking-tight">
             Collect
-          </h1>
+          </h2>
           <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-0.5">
             Collected Today: <strong className="text-emerald-600 dark:text-emerald-400">{formatCurrency(totalCollectedToday)}</strong> ({todayReceipts.length} receipts)
           </p>
@@ -151,6 +151,7 @@ Thank you for your payment!`;
           type="button"
           onClick={() => loadData(true)}
           disabled={refreshing}
+          aria-label="Refresh collections"
           className="p-2.5 rounded-xl bg-white dark:bg-[#0c1220] border border-slate-200/80 dark:border-white/10 text-slate-600 dark:text-slate-300 hover:text-indigo-600 dark:hover:text-indigo-400 shadow-xs transition-colors cursor-pointer"
         >
           <RefreshCw className={`w-4 h-4 ${refreshing ? 'animate-spin text-indigo-500' : ''}`} />

@@ -193,6 +193,7 @@ export default function FinLendAgentsPage() {
             type="button"
             onClick={() => loadAgents(true)}
             disabled={refreshing}
+            aria-label="Refresh agents"
             className="p-2.5 rounded-xl bg-white dark:bg-[#0c1220] border border-slate-200/80 dark:border-white/10 text-slate-600 dark:text-slate-300 hover:text-indigo-600 shadow-xs transition-colors"
           >
             <RefreshCw className={`w-4 h-4 ${refreshing ? 'animate-spin text-indigo-500' : ''}`} />
@@ -210,9 +211,9 @@ export default function FinLendAgentsPage() {
       </div>
 
       <div>
-        <h1 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white font-heading tracking-tight">
+        <h2 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white font-heading tracking-tight">
           Agents & Staff
-        </h1>
+        </h2>
         <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-0.5">
           Manage field collection staff, credentials and assigned business
         </p>
@@ -444,6 +445,7 @@ export default function FinLendAgentsPage() {
               <div>
                 <label className="block text-xs font-bold mb-1">Status</label>
                 <select
+                  aria-label="Agent status"
                   value={editForm.is_active}
                   onChange={(e) => setEditForm({ ...editForm, is_active: Number(e.target.value) })}
                   className="w-full px-3 py-2 rounded-xl text-sm bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-white/10"

@@ -52,16 +52,47 @@ export async function login(req, res, next) {
   }
 }
 
+export async function session(req, res) {
+  if (!req.user) {
+    res.clearCookie('chit_session', { path: '/' });
+    return res.status(200).json({
+      success: true,
+      authenticated: false,
+      user: null,
+    });
+  }
+
+  return res.status(200).json({
+    success: true,
+    authenticated: true,
+    user: {
+      id: req.user.id,
+      full_name: req.user.full_name,
+      username: req.user.username,
+      role: req.user.role,
+      assigned_business: req.user.assigned_business || 'ALL',
+      phone: req.user.phone,
+      photo_url: req.user.photo_url || null,
+      gender: req.user.gender || null,
+      last_login_at: req.user.last_login_at,
+      created_at: req.user.created_at,
+      interest_profile: req.user.interest_profile || null,
+    },
+  });
+}
+
 export async function me(req, res) {
-  // `req.user` is set by requireAuth middleware
-  let interestProfile = null;
-  try {
-    const [[p]] = await pool.query(
-      'SELECT role, permissions, is_active, must_change_password FROM interest_user_profiles WHERE user_id = ?',
-      [req.user.id]
-    );
-    if (p) interestProfile = p;
-  } catch (_) {}
+  // `req.user` (including `interest_profile`) is populated by requireAuth middleware
+  let interestProfile = req.user.interest_profile || null;
+  if (!interestProfile) {
+    try {
+      const [[p]] = await pool.query(
+        'SELECT role, permissions, is_active, must_change_password FROM interest_user_profiles WHERE user_id = ?',
+        [req.user.id]
+      );
+      if (p) interestProfile = p;
+    } catch (_) { }
+  }
 
   res.status(200).json({
     success: true,

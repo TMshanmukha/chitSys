@@ -8,9 +8,11 @@
  *    once the response finishes so stale data is never served after writes.
  */
 
+import { invalidateAuthCache } from './authMiddleware.js';
+
 const cacheStore = new Map();
 const MAX_ENTRIES = 600;
-const DEFAULT_TTL_MS = 15000;
+const DEFAULT_TTL_MS = 20000;
 
 export function clearResponseCache() {
   cacheStore.clear();
@@ -67,6 +69,16 @@ export function invalidateCacheOnWrite(req, res, next) {
     res.on('finish', () => {
       if (res.statusCode < 400) {
         clearResponseCache();
+        const url = String(req.originalUrl || '');
+        if (
+          url.includes('/users') ||
+          url.includes('/agents') ||
+          url.includes('/security') ||
+          url.includes('/profile') ||
+          url.includes('/auth/')
+        ) {
+          invalidateAuthCache();
+        }
       }
     });
   }

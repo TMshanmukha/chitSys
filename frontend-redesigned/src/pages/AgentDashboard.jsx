@@ -480,13 +480,13 @@ export default function AgentDashboard({ defaultTab = 'tasks' }) {
               onChange={(e) => setHistSearch(e.target.value)}
               placeholder="Search member, chit, receipt, or note..."
             />
-            <select value={histGroup} onChange={(e) => setHistGroup(e.target.value)}>
+            <select aria-label="Filter history by chit group" value={histGroup} onChange={(e) => setHistGroup(e.target.value)}>
               <option value="ALL">All Chit Groups</option>
               {(routesData.groups || []).map((g) => (
                 <option key={g.id} value={g.id}>{g.group_name}</option>
               ))}
             </select>
-            <select value={histMode} onChange={(e) => setHistMode(e.target.value)}>
+            <select aria-label="Filter history by payment mode" value={histMode} onChange={(e) => setHistMode(e.target.value)}>
               <option value="ALL">All Payment Modes</option>
               <option value="CASH">Cash</option>
               <option value="UPI">UPI</option>
@@ -602,19 +602,19 @@ export default function AgentDashboard({ defaultTab = 'tasks' }) {
               onChange={(e) => setTaskSearch(e.target.value)}
               placeholder="Search #id, member name, phone..."
             />
-            <select value={taskStatus} onChange={(e) => setTaskStatus(e.target.value)}>
+            <select aria-label="Filter tasks by status" value={taskStatus} onChange={(e) => setTaskStatus(e.target.value)}>
               <option value="ALL">All ({allTasks.length})</option>
               <option value="PENDING">Pending ({pendingCount})</option>
               <option value="COMPLETED">Paid ({completedCount})</option>
               <option value="ADMIN_PAID">Paid to Admin</option>
             </select>
-            <select value={taskGroup} onChange={(e) => setTaskGroup(e.target.value)}>
+            <select aria-label="Filter tasks by chit group" value={taskGroup} onChange={(e) => setTaskGroup(e.target.value)}>
               <option value="ALL">All Chit Groups</option>
               {(routesData.groups || []).map((g) => (
                 <option key={g.id} value={g.id}>{g.group_name}</option>
               ))}
             </select>
-            <select value={taskFreq} onChange={(e) => setTaskFreq(e.target.value)}>
+            <select aria-label="Filter tasks by frequency" value={taskFreq} onChange={(e) => setTaskFreq(e.target.value)}>
               <option value="ALL">All Frequencies</option>
               <option value="DAILY">Daily</option>
               <option value="MONTHLY">Monthly</option>
@@ -793,7 +793,7 @@ export default function AgentDashboard({ defaultTab = 'tasks' }) {
                 <div className="formgrid">
                   <div className="field">
                     <label>Chit group *</label>
-                    <select required value={collectForm.group_id} onChange={(e) => handleGroupChange(e.target.value)}>
+                    <select aria-label="Chit group" required value={collectForm.group_id} onChange={(e) => handleGroupChange(e.target.value)}>
                       <option value="">Select chit group</option>
                       {(routesData.groups || []).map((g) => (
                         <option key={g.id} value={g.id}>{g.group_name}</option>
@@ -831,6 +831,7 @@ export default function AgentDashboard({ defaultTab = 'tasks' }) {
                   <div className="field">
                     <label>Payment mode *</label>
                     <select
+                      aria-label="Payment mode"
                       value={collectForm.payment_method}
                       onChange={(e) => setCollectForm({ ...collectForm, payment_method: e.target.value })}
                     >

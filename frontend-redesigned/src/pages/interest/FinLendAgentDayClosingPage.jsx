@@ -141,9 +141,9 @@ export default function FinLendAgentDayClosingPage({ embedded = false }) {
       </div>
 
       <div>
-        <h1 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white font-heading tracking-tight">
+        <h2 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white font-heading tracking-tight">
           Day Closing & Cash Handover
-        </h1>
+        </h2>
         <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-0.5">
           Submit today's collected money for Admin physical cash counting and shift closure
         </p>

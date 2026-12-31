@@ -175,7 +175,7 @@ export default function PayoutsPage() {
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search winner, chit, or reference..."
           />
-          <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
+          <select aria-label="Filter payouts by status" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
             <option value="ALL">All Statuses</option>
             <option value="PENDING">Pending</option>
             <option value="APPROVED">Approved</option>
@@ -254,6 +254,7 @@ export default function PayoutsPage() {
                   <div className="field full">
                     <label>Auction result *</label>
                     <select
+                      aria-label="Auction result"
                       required
                       value={createForm.auction_id}
                       onChange={(e) => {
@@ -307,6 +308,7 @@ export default function PayoutsPage() {
                   <div className="field">
                     <label>Payment status *</label>
                     <select
+                      aria-label="Payment status"
                       value={createForm.status}
                       onChange={(e) => setCreateForm({ ...createForm, status: e.target.value })}
                     >

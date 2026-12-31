@@ -4,6 +4,14 @@ import './index.css'
 import './chit-reference.css'
 import App from './App.jsx'
 
+// Enable Inter font stylesheet asynchronously after initial paint (prevents render-blocking)
+if (typeof document !== 'undefined') {
+  const interSheet = document.getElementById('inter-font-css');
+  if (interSheet) {
+    interSheet.media = 'all';
+  }
+}
+
 // Globally disable mouse wheel, trackpad, and keyboard stepper functions on all number inputs across the entire application
 if (typeof window !== 'undefined') {
   // 1. Prevent mouse wheel & trackpad scroll from altering number input values

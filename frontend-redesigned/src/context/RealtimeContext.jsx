@@ -1,5 +1,4 @@
 import React, { createContext, useContext, useEffect, useRef, useState, useCallback } from 'react';
-import { io } from 'socket.io-client';
 import { useAuth } from './AuthContext';
 import { invalidateApiCache } from '../api/client';
 
@@ -146,67 +145,77 @@ export function RealtimeProvider({ children }) {
     if (!token) return;
     const socketUrl = getSocketUrl();
 
-    const socket = io(socketUrl, {
-      withCredentials: true,
-      auth: { token },
-      transports: ['polling', 'websocket'],
-      reconnection: true,
-      reconnectionAttempts: Infinity,
-      reconnectionDelay: 1000,
-      reconnectionDelayMax: 5000,
-      timeout: 10000,
-    });
+    let cancelled = false;
+    let activeSocket = null;
 
-    socketRef.current = socket;
+    import('socket.io-client').then(({ io }) => {
+      if (cancelled) return;
+      const socket = io(socketUrl, {
+        withCredentials: true,
+        auth: { token },
+        transports: ['polling', 'websocket'],
+        reconnection: true,
+        reconnectionAttempts: Infinity,
+        reconnectionDelay: 1000,
+        reconnectionDelayMax: 5000,
+        timeout: 10000,
+      });
 
-    socket.on('connect', () => {
-      setIsConnected(true);
-      // Skip initial connect catch-up (components just loaded); only catch up after an actual reconnect
-      if (hasConnectedOnceRef.current && !socket.recovered) {
-        invalidateApiCache();
-        triggerCatchUp();
-      }
-      hasConnectedOnceRef.current = true;
-    });
+      activeSocket = socket;
+      socketRef.current = socket;
 
-    socket.on('disconnect', () => {
-      setIsConnected(false);
-    });
+      socket.on('connect', () => {
+        setIsConnected(true);
+        // Skip initial connect catch-up (components just loaded); only catch up after an actual reconnect
+        if (hasConnectedOnceRef.current && !socket.recovered) {
+          invalidateApiCache();
+          triggerCatchUp();
+        }
+        hasConnectedOnceRef.current = true;
+      });
 
-    socket.on('connect_error', () => {
-      setIsConnected(false);
-    });
+      socket.on('disconnect', () => {
+        setIsConnected(false);
+      });
 
-    // Listen to generic sync event
-    socket.on('sync:event', (payload) => {
-      dispatchSync(payload);
-    });
+      socket.on('connect_error', () => {
+        setIsConnected(false);
+      });
 
-    // Listen to all specific sync:* events
-    const syncEntities = [
-'collections',
-'groups',
-'members',
-'agents',
-'day_closing',
-'leaves',
-'collection_edits',
-'commissions',
-'tracking',
-'auctions',
-'loans',
-'schemes',
-'customers',
-'users',
-    ];
-    syncEntities.forEach((ent) => {
-      socket.on(`sync:${ent}`, (payload) => {
-        dispatchSync(payload || { entity: ent });
+      // Listen to generic sync event
+      socket.on('sync:event', (payload) => {
+        dispatchSync(payload);
+      });
+
+      // Listen to all specific sync:* events
+      const syncEntities = [
+        'collections',
+        'groups',
+        'members',
+        'agents',
+        'day_closing',
+        'leaves',
+        'collection_edits',
+        'commissions',
+        'tracking',
+        'auctions',
+        'loans',
+        'schemes',
+        'customers',
+        'users',
+      ];
+      syncEntities.forEach((ent) => {
+        socket.on(`sync:${ent}`, (payload) => {
+          dispatchSync(payload || { entity: ent });
+        });
       });
     });
 
     return () => {
-      socket.disconnect();
+      cancelled = true;
+      if (activeSocket) {
+        activeSocket.disconnect();
+      }
       socketRef.current = null;
       setIsConnected(false);
     };

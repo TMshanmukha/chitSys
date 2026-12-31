@@ -273,17 +273,17 @@ export default function CollectionsPage() {
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search member, chit, agent, or note..."
           />
-          <select value={dateScope} onChange={(e) => setDateScope(e.target.value)}>
+          <select aria-label="Filter collections by date" value={dateScope} onChange={(e) => setDateScope(e.target.value)}>
             <option value="ALL">All Dates</option>
             <option value="TODAY">Today Only</option>
           </select>
-          <select value={groupFilter} onChange={(e) => setGroupFilter(e.target.value)}>
+          <select aria-label="Filter collections by chit group" value={groupFilter} onChange={(e) => setGroupFilter(e.target.value)}>
             <option value="ALL">All Chit Groups</option>
             {groups.map((g) => (
               <option key={g.id} value={g.group_name}>{g.group_name}</option>
             ))}
           </select>
-          <select value={modeFilter} onChange={(e) => setModeFilter(e.target.value)}>
+          <select aria-label="Filter collections by payment mode" value={modeFilter} onChange={(e) => setModeFilter(e.target.value)}>
             <option value="ALL">All Payment Modes</option>
             <option value="CASH">Cash</option>
             <option value="UPI">UPI</option>
@@ -366,6 +366,7 @@ export default function CollectionsPage() {
                 <div className="field">
                   <label>Chit group *</label>
                   <select
+                    aria-label="Chit group"
                     required
                     value={form.group_id}
                     onChange={(e) => handleGroupChange(e.target.value)}
@@ -382,6 +383,7 @@ export default function CollectionsPage() {
                 <div className="field">
                   <label>Member *</label>
                   <select
+                    aria-label="Member"
                     required
                     value={form.member_id}
                     onChange={(e) => setForm({ ...form, member_id: e.target.value })}
@@ -414,6 +416,7 @@ export default function CollectionsPage() {
                 <div className="field">
                   <label>Payment mode *</label>
                   <select
+                    aria-label="Payment mode"
                     value={form.payment_method}
                     onChange={(e) => setForm({ ...form, payment_method: e.target.value })}
                   >
@@ -437,6 +440,7 @@ export default function CollectionsPage() {
                 <div className="field">
                   <label>Collected by agent (optional)</label>
                   <select
+                    aria-label="Collected by agent"
                     value={form.agent_id}
                     onChange={(e) => setForm({ ...form, agent_id: e.target.value })}
                   >

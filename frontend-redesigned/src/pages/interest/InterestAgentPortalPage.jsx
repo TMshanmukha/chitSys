@@ -461,7 +461,7 @@ export default function InterestAgentPortalPage() {
                       onChange={(e) => setSearch(e.target.value)}
                       placeholder="Search customer, phone, or loan account..."
                     />
-                    <select value={filter} onChange={(e) => setFilter(e.target.value)}>
+                    <select aria-label="Filter borrower loans by due status" value={filter} onChange={(e) => setFilter(e.target.value)}>
                       <option value="ALL">All ({assignedLoans.length})</option>
                       <option value="PENDING">Due Today</option>
                       <option value="OVERDUE">Overdue</option>
@@ -602,7 +602,7 @@ export default function InterestAgentPortalPage() {
                   </div>
                   <div className="field">
                     <label>Payment mode *</label>
-                    <select value={paymentMethod} onChange={(e) => setPaymentMethod(e.target.value)}>
+                    <select aria-label="Payment mode" value={paymentMethod} onChange={(e) => setPaymentMethod(e.target.value)}>
                       <option value="CASH">Cash</option>
                       <option value="UPI">UPI</option>
                       <option value="BANK_TRANSFER">Bank Transfer</option>

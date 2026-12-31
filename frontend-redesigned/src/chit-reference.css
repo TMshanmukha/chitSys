@@ -259,3 +259,17 @@ html{background:#f5f6f8;scroll-behavior:smooth}body{background:linear-gradient(1
   .cards.dashboard-balance-cards{grid-template-columns:1fr!important}
   .card .metric,.metric{font-size:clamp(15px,4.3vw,20px)}
 }
+
+/* WCAG AA Contrast & Accessibility Tokens Across All Pages */
+:root{--muted:#566378;--green:#11744f;--red:#b42c37;--blue:#2463c7}
+.muted,.top .muted,.card small,.empty,.loginhint,.userchip small,.trend-stat small,.cm-subtitle,.cm-pagination-size,.cm-page-dots{color:#566378!important}
+.navlabel,.cm-navlabel{color:#58657a!important}
+:where(.cm-ref) th,.cm-tablewrap th,table thead th{color:#4d5b71!important}
+.field label,label,#modal:not(.hidden) .dialog .field label{color:#3d4b61!important;font-size:12px!important}
+.positive{color:#11744f!important}
+.negative{color:#b42c37!important}
+:where(.cm-ref button:not([class*="bg-"])){background:#2463c7!important;background-image:none!important;color:#ffffff!important}
+:where(.cm-ref button:not([class*="bg-"])):hover{background:#1d54af!important}
+:where(.cm-ref) button.secondary,button.secondary{background:#eef2f7!important;color:#344156!important}
+:where(.cm-ref) button.secondary:hover,button.secondary:hover{background:#e4eaf2!important;color:#172033!important}
+:where(.cm-ref) button.danger,button.danger{background:#fff0f0!important;color:#a52831!important}

@@ -952,7 +952,7 @@ export default function ChitGroupsPage() {
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search chit name, code, route..."
           />
-          <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
+          <select aria-label="Filter chit groups by status" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
             <option value="ALL">All Statuses</option>
             <option value="ACTIVE">Active</option>
             <option value="INACTIVE">Paused</option>
@@ -1059,6 +1059,7 @@ export default function ChitGroupsPage() {
                   <div className="field">
                     <label>Frequency *</label>
                     <select
+                      aria-label="Frequency"
                       value={form.frequency}
                       onChange={(e) => {
                         const freq = e.target.value;
@@ -1080,6 +1081,7 @@ export default function ChitGroupsPage() {
                   <div className="field">
                     <label>Scheme mechanism *</label>
                     <select
+                      aria-label="Scheme mechanism"
                       value={form.chit_type}
                       onChange={(e) => setForm({ ...form, chit_type: e.target.value })}
                     >
@@ -1168,6 +1170,7 @@ export default function ChitGroupsPage() {
                   <div className="field">
                     <label>Assigned agent (optional)</label>
                     <select
+                      aria-label="Assigned agent"
                       value={form.assigned_agent_id}
                       onChange={(e) => setForm({ ...form, assigned_agent_id: e.target.value })}
                     >

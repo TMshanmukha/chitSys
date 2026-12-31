@@ -9,20 +9,22 @@ export function AuthProvider({ children }) {
   const [loading, setLoading] = useState(true);
   const [authError, setAuthError] = useState(null);
 
-  // Check existing session via HttpOnly cookie
+  // Check existing session cleanly without triggering a browser 401 console error
   const checkAuth = useCallback(async () => {
     try {
       setLoading(true);
       setAuthError(null);
-      const res = await api.get('/auth/me');
-      if (res.data?.success && res.data?.user) {
+      const res = await api.get('/auth/session');
+      if (res.data?.success && res.data?.authenticated && res.data?.user) {
         setUser(res.data.user);
       } else {
+        try {
+          localStorage.removeItem('chit_token');
+        } catch (_) {}
         setUser(null);
       }
     } catch (err) {
       setUser(null);
-      // Not logged in or expired session is normal on initial load
     } finally {
       setLoading(false);
     }

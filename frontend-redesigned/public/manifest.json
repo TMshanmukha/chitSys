@@ -4,8 +4,8 @@
   "description": "Secure Chit Fund & Daily/Monthly Collection Management System",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#0b111f",
-  "theme_color": "#2563eb",
+  "background_color": "#f5f6f8",
+  "theme_color": "#2463c7",
   "icons": [
     {
       "src": "/favicon.svg",
@@ -15,4 +15,3 @@
     }
   ]
 }
-

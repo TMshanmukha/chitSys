@@ -7,10 +7,16 @@ import { getTodayIST } from '../utils/dateUtils.js';
 import { broadcastSync } from '../services/realtimeService.js';
 
 const draw2Schema = z.object({
-  winning_member_id: z.number().int().positive('Winning member for Draw #2 is required'),
-  winning_ticket_number: z.number().int().positive('Winning ticket number for Draw #2 is required'),
+  winning_member_id: z
+    .number({ required_error: 'Winning member for Draw #2 is required', invalid_type_error: 'Winning member for Draw #2 is required' })
+    .int()
+    .positive('Winning member for Draw #2 is required'),
+  winning_ticket_number: z
+    .number({ required_error: 'Winning ticket number for Draw #2 is required', invalid_type_error: 'Winning ticket number for Draw #2 is required' })
+    .int()
+    .positive('Winning ticket number for Draw #2 is required'),
   pool_amount: z.number().min(0).optional().nullable(),
-  bid_discount: z.number().min(0, 'Bid discount for Draw #2 cannot be negative').default(0),
+  bid_discount: z.number({ invalid_type_error: 'Please enter a valid bid amount for Draw #2' }).min(0, 'Bid discount for Draw #2 cannot be negative').default(0),
   custom_commission_percent: z.number().min(0).max(100).optional().nullable(),
   custom_foreman_commission: z.number().min(0).optional().nullable(),
   custom_net_payable: z.number().min(0).optional().nullable(),
@@ -19,14 +25,30 @@ const draw2Schema = z.object({
 }).optional().nullable();
 
 const auctionSchema = z.object({
-  group_id: z.number().int().positive('Chit Group is required'),
-  period_number: z.number().int().positive('Auction period/month number must be positive'),
-  draw_number: z.number().int().min(1).max(2).default(1),
+  group_id: z
+    .number({ required_error: 'Please select a chit group', invalid_type_error: 'Please select a chit group' })
+    .int()
+    .positive('Please select a chit group'),
+  period_number: z
+    .number({ required_error: 'Please enter a valid auction period number', invalid_type_error: 'Please enter a valid auction period number' })
+    .int()
+    .positive('Auction period number must be positive'),
+  draw_number: z.number({ invalid_type_error: 'Draw number must be 1 or 2' }).int().min(1).max(2).default(1),
   auction_type: z.enum(['AUCTION', 'DOUBLE_CHIT_DRAW', 'LOTTERY_DRAW']).default('AUCTION'),
-  winning_member_id: z.number().int().positive('Winning member is required'),
-  winning_ticket_number: z.number().int().positive('Winning ticket number is required'),
-  bid_discount: z.number().min(0, 'Bid discount cannot be negative'),
-  auction_date: z.string().min(8, 'Auction date is required'),
+  winning_member_id: z
+    .number({ required_error: 'Please select a winning member', invalid_type_error: 'Please select a winning member' })
+    .int()
+    .positive('Please select a winning member'),
+  winning_ticket_number: z
+    .number({ required_error: 'Please provide a valid member ticket number', invalid_type_error: 'Please provide a valid member ticket number' })
+    .int()
+    .positive('Winning ticket number must be positive'),
+  bid_discount: z
+    .number({ required_error: 'Please enter a valid bid discount', invalid_type_error: 'Please enter a valid bid discount amount' })
+    .min(0, 'Bid discount cannot be negative'),
+  auction_date: z
+    .string({ required_error: 'Auction date is required', invalid_type_error: 'Auction date is required' })
+    .min(8, 'Auction date is required'),
   pool_source: z.enum(['REGULAR', 'SAVED_RESERVE', 'REGULAR_PLUS_RESERVE']).optional().default('REGULAR'),
   custom_pool_amount: z.number().min(0).optional().nullable(),
   custom_commission_percent: z.number().min(0).max(100).optional().nullable(),

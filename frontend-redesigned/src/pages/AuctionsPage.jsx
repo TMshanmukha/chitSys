@@ -334,6 +334,7 @@ export default function AuctionsPage() {
               <div className="field">
                 <label>Chit group</label>
                 <select
+                  aria-label="Chit group"
                   required
                   value={form.group_id}
                   onChange={(e) => handleGroupChange(e.target.value)}
@@ -670,7 +671,7 @@ export default function AuctionsPage() {
         </div>
 
         <div className="toolbar">
-          <select value={groupFilter} onChange={(e) => setGroupFilter(e.target.value)}>
+          <select aria-label="Filter auctions by chit group" value={groupFilter} onChange={(e) => setGroupFilter(e.target.value)}>
             <option value="ALL">All Chit Groups</option>
             {groups.map((g) => (
               <option key={g.id} value={g.id}>{g.group_name}</option>

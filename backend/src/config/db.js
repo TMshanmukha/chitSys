@@ -21,7 +21,11 @@ if (env.DB_SSL_CA_PATH) {
   }
 }
 
-export const sslConfig = isCloudDb && resolvedCaPath ? { ca: fs.readFileSync(resolvedCaPath), rejectUnauthorized: false, minVersion: 'TLSv1.2' } : undefined;
+export const sslConfig = isCloudDb && resolvedCaPath
+  ? { ca: fs.readFileSync(resolvedCaPath), rejectUnauthorized: true, minVersion: 'TLSv1.2' }
+  : isCloudDb
+    ? { rejectUnauthorized: true, minVersion: 'TLSv1.2' }
+    : undefined;
 
 export const pool = mysql.createPool({
   host: env.DB_HOST,
@@ -31,7 +35,7 @@ export const pool = mysql.createPool({
   database: env.DB_NAME,
   ssl: sslConfig,
   waitForConnections: true,
-  connectionLimit: env.DB_CONNECTION_LIMIT,
+  connectionLimit: Math.max(Number(env.DB_CONNECTION_LIMIT || 10), 25),
   queueLimit: 0,
   enableKeepAlive: true,
   keepAliveInitialDelay: 10000,

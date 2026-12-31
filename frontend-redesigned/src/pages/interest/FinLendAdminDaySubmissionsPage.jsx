@@ -215,9 +215,9 @@ export default function FinLendAdminDaySubmissionsPage() {
       </div>
 
       <div>
-        <h1 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white font-heading tracking-tight">
+        <h2 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white font-heading tracking-tight">
           Day Closings & Agent Handovers
-        </h1>
+        </h2>
         <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-0.5">
           Verify field collection reports, count physical cash received, and close agent shifts
         </p>
@@ -316,6 +316,7 @@ export default function FinLendAdminDaySubmissionsPage() {
           />
           {/* Agent Dropdown */}
           <select
+            aria-label="Filter submissions by agent"
             value={agentFilter}
             onChange={(e) => setAgentFilter(e.target.value)}
             className="px-3 py-1.5 rounded-xl text-xs font-bold bg-white dark:bg-[#0c1220] border border-slate-200/80 dark:border-white/10 text-slate-800 dark:text-slate-200 focus:outline-none cursor-pointer"

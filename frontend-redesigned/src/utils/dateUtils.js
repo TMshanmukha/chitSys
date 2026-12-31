@@ -129,18 +129,20 @@ export function initServerTimeSync(api) {
     }
   };
 
-  // Immediate sync on load
-  fetchServerTime();
-
-  // Re-sync every 5 minutes in background
+  // Defer background time sync slightly so it does not compete with critical initial render
   if (typeof window !== 'undefined') {
+    const initialTimer = setTimeout(() => {
+      if (!serverTimeSynced) fetchServerTime();
+    }, 1500);
     const timer = setInterval(fetchServerTime, 5 * 60 * 1000);
     window.addEventListener('focus', fetchServerTime);
     return () => {
+      clearTimeout(initialTimer);
       clearInterval(timer);
       window.removeEventListener('focus', fetchServerTime);
     };
   }
+  fetchServerTime();
   return () => { };
 }
 

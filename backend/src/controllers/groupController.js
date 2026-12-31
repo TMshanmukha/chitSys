@@ -7,18 +7,35 @@ import { broadcastSync } from '../services/realtimeService.js';
 
 const groupSchema = z.object({
   group_code: z.string().optional(),
-  group_name: z.string().min(3, 'Group name is required'),
+  group_name: z
+    .string({ required_error: 'Group name is required', invalid_type_error: 'Group name is required' })
+    .trim()
+    .min(3, 'Group name must be at least 3 characters'),
   chit_type: z.enum(['DAILY_CHIT', 'AUCTION_CHIT', 'DOUBLE_CHIT']).default('DAILY_CHIT'),
   route_category: z.enum(['DAILY_ROUTE', 'MONTHLY_ROUTE']).default('DAILY_ROUTE'),
   frequency: z.enum(['DAILY', 'MONTHLY']).default('DAILY'),
-  location_name: z.string().min(2, 'Location/Route name is required'),
-  installment_amount: z.number().positive('Installment amount must be positive'),
-  total_pool_amount: z.number().positive('Total pool amount must be positive'),
-  duration_periods: z.number().int().positive('Duration must be positive'),
-  total_members_limit: z.number().int().positive().default(20),
-  foreman_commission_percent: z.number().min(0).max(100).default(5.0),
+  location_name: z
+    .string({ required_error: 'Location or route name is required', invalid_type_error: 'Location or route name is required' })
+    .trim()
+    .min(2, 'Location or route name is required'),
+  installment_amount: z
+    .number({ required_error: 'Installment amount is required', invalid_type_error: 'Installment amount must be a valid positive number' })
+    .finite('Installment amount must be a valid positive number')
+    .positive('Installment amount must be positive'),
+  total_pool_amount: z
+    .number({ required_error: 'Total chit value is required', invalid_type_error: 'Total chit value must be a valid positive number' })
+    .finite('Total chit value must be a valid positive number')
+    .positive('Total pool amount must be positive'),
+  duration_periods: z
+    .number({ required_error: 'Duration is required', invalid_type_error: 'Duration must be a positive whole number' })
+    .int('Duration must be a whole number')
+    .positive('Duration must be positive'),
+  total_members_limit: z.number().int().positive('Total members limit must be positive').default(20),
+  foreman_commission_percent: z.number().min(0, 'Commission cannot be negative').max(100, 'Commission cannot exceed 100%').default(5.0),
   max_bid_percent: z.number().min(0).max(100).default(35.0),
-  start_date: z.string().min(8, 'Start date is required'),
+  start_date: z
+    .string({ required_error: 'Start date is required', invalid_type_error: 'Start date is required' })
+    .min(8, 'Start date is required'),
   end_date: z.string().optional().nullable(),
   assigned_agent_id: z.number().int().optional().nullable(),
   member_ids: z.array(z.number().int()).optional().default([]),

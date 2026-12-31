@@ -93,10 +93,15 @@ export default function Sidebar({ isOpen, onClose }) {
           })}
         </nav>
 
-        <div className="navlabel" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', cursor: 'pointer' }} onClick={() => setShowMore((p) => !p)}>
+        <button
+          type="button"
+          className="navlabel w-full flex justify-between items-center bg-transparent border-0 text-left cursor-pointer"
+          aria-expanded={showMore}
+          onClick={() => setShowMore((p) => !p)}
+        >
           <span>MORE TOOLS</span>
           {showMore ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
-        </div>
+        </button>
 
         {showMore && (
           <nav className="nav">

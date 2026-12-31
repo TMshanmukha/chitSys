@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import pool from '../config/db.js';
 import { logger } from '../utils/logger.js';
 import { calculateLoanSchedule, allocatePayment, roundMoney } from '../services/interestCalculationEngine.js';
@@ -13,54 +14,58 @@ import { toFriendlyMessage } from '../middleware/errorHandler.js';
  */
 export async function getDashboardMetrics(req, res) {
   try {
-    const [[loanStats]] = await pool.query(`
-      SELECT 
-        COUNT(*) as total_loans,
-        SUM(CASE WHEN loan_status = 'ACTIVE' THEN 1 ELSE 0 END) as active_loans,
-        SUM(CASE WHEN loan_status = 'OVERDUE' THEN 1 ELSE 0 END) as overdue_loans,
-        SUM(CASE WHEN loan_status = 'CLOSED' THEN 1 ELSE 0 END) as closed_loans,
-        COALESCE(SUM(principal_amount), 0) as total_principal_disbursed,
-        COALESCE(SUM(principal_outstanding), 0) as total_principal_outstanding,
-        COALESCE(SUM(total_interest_paid), 0) as total_interest_collected,
-        COALESCE(SUM(total_principal_paid), 0) as total_principal_collected
-      FROM interest_loans
-    `);
-
-    const [[customerStats]] = await pool.query(`
-      SELECT COUNT(*) as total_customers,
-             SUM(CASE WHEN status = 'ACTIVE' THEN 1 ELSE 0 END) as active_customers
-      FROM interest_customers
-    `);
-
     const todayStr = getTodayIST();
-    const [[todayColStats]] = await pool.query(`
-      SELECT 
-        COALESCE(SUM(amount_collected), 0) as today_collected,
-        COALESCE(SUM(CASE WHEN payment_method = 'CASH' THEN amount_collected ELSE 0 END), 0) as today_cash,
-        COALESCE(SUM(CASE WHEN payment_method != 'CASH' THEN amount_collected ELSE 0 END), 0) as today_digital,
-        COUNT(*) as today_receipts_count
-      FROM interest_collections
-      WHERE collection_date = ? AND status = 'CONFIRMED'
-    `, [todayStr]);
-
-    const [[overdueStats]] = await pool.query(`
-      SELECT 
-        COALESCE(SUM(total_due - total_paid), 0) as total_overdue_amount,
-        COUNT(DISTINCT loan_id) as overdue_accounts_count
-      FROM interest_loan_schedules
-      WHERE due_date < ? AND status IN ('PENDING', 'PARTIAL', 'OVERDUE')
-    `, [todayStr]);
-
-    const [recentCollections] = await pool.query(`
-      SELECT c.*, cust.full_name as customer_name, cust.phone as customer_phone,
-             l.loan_account_number, u.full_name as agent_name
-      FROM interest_collections c
-      JOIN interest_customers cust ON c.customer_id = cust.id
-      JOIN interest_loans l ON c.loan_id = l.id
-      LEFT JOIN users u ON c.collected_by_user_id = u.id
-      ORDER BY c.id DESC
-      LIMIT 10
-    `);
+    const [
+      [[loanStats]],
+      [[customerStats]],
+      [[todayColStats]],
+      [[overdueStats]],
+      [recentCollections],
+    ] = await Promise.all([
+      pool.query(`
+        SELECT 
+          COUNT(*) as total_loans,
+          SUM(CASE WHEN loan_status = 'ACTIVE' THEN 1 ELSE 0 END) as active_loans,
+          SUM(CASE WHEN loan_status = 'OVERDUE' THEN 1 ELSE 0 END) as overdue_loans,
+          SUM(CASE WHEN loan_status = 'CLOSED' THEN 1 ELSE 0 END) as closed_loans,
+          COALESCE(SUM(principal_amount), 0) as total_principal_disbursed,
+          COALESCE(SUM(principal_outstanding), 0) as total_principal_outstanding,
+          COALESCE(SUM(total_interest_paid), 0) as total_interest_collected,
+          COALESCE(SUM(total_principal_paid), 0) as total_principal_collected
+        FROM interest_loans
+      `),
+      pool.query(`
+        SELECT COUNT(*) as total_customers,
+               SUM(CASE WHEN status = 'ACTIVE' THEN 1 ELSE 0 END) as active_customers
+        FROM interest_customers
+      `),
+      pool.query(`
+        SELECT 
+          COALESCE(SUM(amount_collected), 0) as today_collected,
+          COALESCE(SUM(CASE WHEN payment_method = 'CASH' THEN amount_collected ELSE 0 END), 0) as today_cash,
+          COALESCE(SUM(CASE WHEN payment_method != 'CASH' THEN amount_collected ELSE 0 END), 0) as today_digital,
+          COUNT(*) as today_receipts_count
+        FROM interest_collections
+        WHERE collection_date = ? AND status = 'CONFIRMED'
+      `, [todayStr]),
+      pool.query(`
+        SELECT 
+          COALESCE(SUM(total_due - total_paid), 0) as total_overdue_amount,
+          COUNT(DISTINCT loan_id) as overdue_accounts_count
+        FROM interest_loan_schedules
+        WHERE due_date < ? AND status IN ('PENDING', 'PARTIAL', 'OVERDUE')
+      `, [todayStr]),
+      pool.query(`
+        SELECT c.*, cust.full_name as customer_name, cust.phone as customer_phone,
+               l.loan_account_number, u.full_name as agent_name
+        FROM interest_collections c
+        JOIN interest_customers cust ON c.customer_id = cust.id
+        JOIN interest_loans l ON c.loan_id = l.id
+        LEFT JOIN users u ON c.collected_by_user_id = u.id
+        ORDER BY c.id DESC
+        LIMIT 10
+      `),
+    ]);
 
     res.json({
       success: true,
@@ -172,34 +177,64 @@ export async function createScheme(req, res) {
   }
 }
 
+const schemePreviewSchema = z.object({
+  principal: z
+    .coerce
+    .number({ invalid_type_error: 'Please enter a valid principal amount.' })
+    .finite('Please enter a valid principal amount.')
+    .positive('Principal amount must be greater than zero.')
+    .max(1000000000, 'Principal amount exceeds maximum limit.'),
+  interest_rate: z
+    .coerce
+    .number({ invalid_type_error: 'Please enter a valid interest rate.' })
+    .finite('Please enter a valid interest rate.')
+    .min(0, 'Interest rate cannot be negative.')
+    .max(1000, 'Interest rate is too high.'),
+  rate_period: z.enum(['ANNUAL', 'MONTHLY', 'WEEKLY', 'DAILY'], {
+    errorMap: () => ({ message: 'Invalid rate period selected.' }),
+  }),
+  calculation_method: z.enum(['FLAT', 'REDUCING_BALANCE', 'INTEREST_ONLY', 'DAILY_BALANCE'], {
+    errorMap: () => ({ message: 'Invalid calculation method selected.' }),
+  }),
+  repayment_frequency: z.enum(['DAILY', 'WEEKLY', 'MONTHLY', 'BULLET'], {
+    errorMap: () => ({ message: 'Invalid repayment frequency selected.' }),
+  }),
+  tenure_periods: z
+    .coerce
+    .number({ invalid_type_error: 'Please enter a valid tenure.' })
+    .int('Tenure must be a whole number.')
+    .min(1, 'Tenure must be at least 1 period.')
+    .max(3650, 'Tenure exceeds maximum allowed periods.'),
+  start_date: z.string().optional(),
+  first_due_date: z.string().optional(),
+});
+
 export async function previewSchemeCalculation(req, res) {
   try {
-    const {
-      principal = 50000,
-      interest_rate = 18,
-      rate_period = 'MONTHLY',
-      calculation_method = 'FLAT',
-      repayment_frequency = 'MONTHLY',
-      tenure_periods = 12,
-      start_date,
-      first_due_date,
-    } = req.body;
-
-    const preview = calculateLoanSchedule({
-      principal: parseFloat(principal),
-      interest_rate: parseFloat(interest_rate),
-      rate_period,
-      calculation_method,
-      repayment_frequency,
-      tenure_periods: parseInt(tenure_periods, 10),
-      start_date,
-      first_due_date,
+    const body = req.body || {};
+    const parsed = schemePreviewSchema.safeParse({
+      principal: body.principal !== undefined ? body.principal : (body.principal_amount !== undefined ? body.principal_amount : 50000),
+      interest_rate: body.interest_rate !== undefined ? body.interest_rate : 18,
+      rate_period: String(body.rate_period || 'MONTHLY').toUpperCase(),
+      calculation_method: String(body.calculation_method || 'FLAT').toUpperCase(),
+      repayment_frequency: String(body.repayment_frequency || 'MONTHLY').toUpperCase(),
+      tenure_periods: body.tenure_periods !== undefined ? body.tenure_periods : 12,
+      start_date: body.start_date,
+      first_due_date: body.first_due_date,
     });
 
+    if (!parsed.success) {
+      return res.status(400).json({
+        success: false,
+        message: parsed.error.errors[0]?.message || 'Please enter valid loan calculation details.',
+      });
+    }
+
+    const preview = calculateLoanSchedule(parsed.data);
     res.json({ success: true, data: preview });
   } catch (error) {
     logger.error('Failed to preview calculation', error);
-    res.status(500).json({ success: false, message: 'Calculation preview failed' });
+    res.status(500).json({ success: false, message: toFriendlyMessage(error, 'Calculation preview failed. Please try again.') });
   }
 }
 

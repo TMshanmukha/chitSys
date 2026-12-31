@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { Suspense, lazy } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider } from './context/AuthContext';
 import { RealtimeProvider } from './context/RealtimeContext';
@@ -6,45 +6,43 @@ import { ThemeProvider } from './context/ThemeContext';
 import { NotificationProvider } from './context/NotificationContext';
 import ProtectedRoute from './components/ProtectedRoute';
 import LoginPage from './pages/LoginPage';
-import BusinessSelectorPage from './pages/BusinessSelectorPage';
 
-// ChitFund Pro Components & Pages
-import AdminLayout from './components/AdminLayout';
-import AdminDashboard from './pages/AdminDashboard';
-import AgentDashboard from './pages/AgentDashboard';
-import AuctionsPage from './pages/AuctionsPage';
-import UsersPage from './pages/UsersPage';
-import AuditLogsPage from './pages/AuditLogsPage';
-import ChitGroupsPage from './pages/ChitGroupsPage';
-import MembersPage from './pages/MembersPage';
-import CollectionsPage from './pages/CollectionsPage';
-import PayoutsPage from './pages/PayoutsPage';
-import PassbookPage from './pages/PassbookPage';
-import ReportsPage from './pages/ReportsPage';
-import SettingsPage from './pages/SettingsPage';
-import NotificationsPage from './pages/NotificationsPage';
-import NotFound from './pages/NotFound';
-import LeaveManagementPage from './pages/LeaveManagementPage';
-import AgentDayClosingPage from './pages/AgentDayClosingPage';
-import AdminDaySubmissionsPage from './pages/AdminDaySubmissionsPage';
-import CollectionEditRequestsPage from './pages/CollectionEditRequestsPage';
-import HolidaysPage from './pages/HolidaysPage';
-import AgentLayout from './components/AgentLayout';
+// Code-split layouts & secondary routes so /login and first paint load with minimal JS
+const AdminLayout = lazy(() => import('./components/AdminLayout'));
+const AgentLayout = lazy(() => import('./components/AgentLayout'));
+const InterestAppLayout = lazy(() => import('./components/interest-ui/InterestAppLayout'));
+const BusinessSelectorPage = lazy(() => import('./pages/BusinessSelectorPage'));
+const AdminDashboard = lazy(() => import('./pages/AdminDashboard'));
+const AgentDashboard = lazy(() => import('./pages/AgentDashboard'));
+const AuctionsPage = lazy(() => import('./pages/AuctionsPage'));
+const UsersPage = lazy(() => import('./pages/UsersPage'));
+const AuditLogsPage = lazy(() => import('./pages/AuditLogsPage'));
+const ChitGroupsPage = lazy(() => import('./pages/ChitGroupsPage'));
+const MembersPage = lazy(() => import('./pages/MembersPage'));
+const CollectionsPage = lazy(() => import('./pages/CollectionsPage'));
+const PayoutsPage = lazy(() => import('./pages/PayoutsPage'));
+const PassbookPage = lazy(() => import('./pages/PassbookPage'));
+const ReportsPage = lazy(() => import('./pages/ReportsPage'));
+const SettingsPage = lazy(() => import('./pages/SettingsPage'));
+const NotificationsPage = lazy(() => import('./pages/NotificationsPage'));
+const NotFound = lazy(() => import('./pages/NotFound'));
+const LeaveManagementPage = lazy(() => import('./pages/LeaveManagementPage'));
+const AgentDayClosingPage = lazy(() => import('./pages/AgentDayClosingPage'));
+const AdminDaySubmissionsPage = lazy(() => import('./pages/AdminDaySubmissionsPage'));
+const CollectionEditRequestsPage = lazy(() => import('./pages/CollectionEditRequestsPage'));
+const HolidaysPage = lazy(() => import('./pages/HolidaysPage'));
 
-// FinLend Pro Components & Pages (VeeCredit-style Simplified UI)
-import InterestAppLayout from './components/interest-ui/InterestAppLayout';
-import FinLendHomePage from './pages/interest/FinLendHomePage';
-import FinLendCollectPage from './pages/interest/FinLendCollectPage';
-import FinLendCustomersPage from './pages/interest/FinLendCustomersPage';
-import FinLendPassbookPage from './pages/interest/FinLendPassbookPage';
-import FinLendReportsPage from './pages/interest/FinLendReportsPage';
-import FinLendMorePage from './pages/interest/FinLendMorePage';
-import FinLendLoanTypesPage from './pages/interest/FinLendLoanTypesPage';
-import FinLendAgentsPage from './pages/interest/FinLendAgentsPage';
-import FinLendUsersPage from './pages/interest/FinLendUsersPage';
-import FinLendAgentDayClosingPage from './pages/interest/FinLendAgentDayClosingPage';
-import FinLendAdminDaySubmissionsPage from './pages/interest/FinLendAdminDaySubmissionsPage';
-import InterestAgentPortalPage from './pages/interest/InterestAgentPortalPage';
+const FinLendHomePage = lazy(() => import('./pages/interest/FinLendHomePage'));
+const FinLendCollectPage = lazy(() => import('./pages/interest/FinLendCollectPage'));
+const FinLendCustomersPage = lazy(() => import('./pages/interest/FinLendCustomersPage'));
+const FinLendPassbookPage = lazy(() => import('./pages/interest/FinLendPassbookPage'));
+const FinLendReportsPage = lazy(() => import('./pages/interest/FinLendReportsPage'));
+const FinLendMorePage = lazy(() => import('./pages/interest/FinLendMorePage'));
+const FinLendLoanTypesPage = lazy(() => import('./pages/interest/FinLendLoanTypesPage'));
+const FinLendUsersPage = lazy(() => import('./pages/interest/FinLendUsersPage'));
+const FinLendAgentDayClosingPage = lazy(() => import('./pages/interest/FinLendAgentDayClosingPage'));
+const FinLendAdminDaySubmissionsPage = lazy(() => import('./pages/interest/FinLendAdminDaySubmissionsPage'));
+const InterestAgentPortalPage = lazy(() => import('./pages/interest/InterestAgentPortalPage'));
 
 import ScrollToTop from './components/ScrollToTop';
 import ErrorBoundary from './components/ErrorBoundary';
@@ -89,6 +87,13 @@ export default function App() {
             <BrowserRouter>
               {/* Automatic smooth window move to top on every page transition */}
               <ScrollToTop />
+              <Suspense
+                fallback={
+                  <main className="min-h-screen flex items-center justify-center bg-[#f5f6f8] text-sm font-medium text-[#566378]">
+                    Loading workspace...
+                  </main>
+                }
+              >
               <Routes>
                 {/* Root opens directly to CHIT MANAGER Login (with Workspace switcher) */}
                 <Route path="/" element={<LoginPage />} />
@@ -225,6 +230,7 @@ export default function App() {
                 {/* 404 Route */}
                 <Route path="*" element={<NotFound />} />
               </Routes>
+              </Suspense>
             </BrowserRouter>
           </ErrorBoundary>
         </NotificationProvider>
