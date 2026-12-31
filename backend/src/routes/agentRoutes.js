@@ -22,7 +22,7 @@ const router = Router();
 router.use(requireAuth);
 router.use(requireBusiness('CHITFUND'));
 router.use(requireRole('COLLECTION_AGENT', 'ADMIN', 'SUPER_ADMIN'));
-router.use(userResponseCache(12000));
+router.use(userResponseCache(45000));
 
 // Assigned Groups & Members
 router.get('/my-routes', getMyAssignedRoutes);

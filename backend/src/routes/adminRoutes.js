@@ -38,7 +38,7 @@ const router = Router();
 router.use(requireAuth);
 router.use(requireBusiness('CHITFUND'));
 router.use(requireRole('SUPER_ADMIN', 'ADMIN'));
-router.use(userResponseCache(15000));
+router.use(userResponseCache(60000));
 
 // Dashboard Overview, Audit & Reports
 router.get('/overview', getDashboardOverview);

@@ -111,6 +111,11 @@ export async function testConnection() {
     await ensureDefaultSchemes();
     await ensureHolidaysTable();
 
+    // Warm 4 pooled TLS connections in background so first dashboard load avoids cold TLS handshakes
+    Promise.allSettled(
+      Array.from({ length: 4 }, () => pool.query('SELECT 1'))
+    ).catch(() => {});
+
     return true;
   } catch (error) {
     logger.error('❌ Failed to connect to MySQL database:', {

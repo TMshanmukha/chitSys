@@ -3,7 +3,20 @@ import api from '../api/client';
 import { useAuth } from './AuthContext';
 import { useRealtime } from './RealtimeContext';
 
-const NotificationContext = createContext(null);
+const NotificationContext =
+  globalThis.__CM_NOTIF_CTX__ || (globalThis.__CM_NOTIF_CTX__ = createContext(null));
+
+const FALLBACK_NOTIFICATION_CONTEXT = {
+  notifications: [],
+  unreadCount: 0,
+  loading: false,
+  markAsRead: async () => {},
+  toggleRead: async () => {},
+  deleteNotification: async () => {},
+  markAllAsRead: async () => {},
+  clearAll: async () => {},
+  refresh: async () => {},
+};
 
 export function NotificationProvider({ children }) {
   const { isAuthenticated, user } = useAuth();
@@ -116,14 +129,16 @@ export function NotificationProvider({ children }) {
     };
   }, [socket, playNotificationPing, fetchNotifications]);
 
-  // Initial fetch on login & fallback polling (adaptive: 20s if socket connected, 6s fallback if offline)
+  // Initial fetch on login & adaptive background polling (60s when socket live, 15s offline; paused when tab hidden)
   useEffect(() => {
     const token = localStorage.getItem('chit_token') || localStorage.getItem('token');
     if (isAuthenticated && token) {
       fetchNotifications(false);
-      const pollDelay = isConnected ? 20000 : 6000;
+      const pollDelay = isConnected ? 60000 : 15000;
       const interval = setInterval(() => {
-        fetchNotifications(true);
+        if (typeof document === 'undefined' || !document.hidden) {
+          fetchNotifications(true);
+        }
       }, pollDelay);
       return () => clearInterval(interval);
     } else {
@@ -215,8 +230,5 @@ export function NotificationProvider({ children }) {
 
 export function useNotifications() {
   const context = useContext(NotificationContext);
-  if (!context) {
-    throw new Error('useNotifications must be used within a NotificationProvider');
-  }
-  return context;
+  return context || FALLBACK_NOTIFICATION_CONTEXT;
 }

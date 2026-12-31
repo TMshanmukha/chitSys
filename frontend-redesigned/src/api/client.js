@@ -67,7 +67,8 @@ api.interceptors.request.use((config) => {
 // Cuts tab/page switching latency from ~1-2s down to <1ms while keeping
 // strict per-token isolation and instant invalidation on mutations/sync.
 // =========================================================================
-const DEFAULT_GET_TTL_MS = 25000;
+const DEFAULT_GET_TTL_MS = 60000;
+const STALE_WHILE_REVALIDATE_MS = 300000;
 const MAX_CACHE_ENTRIES = 250;
 const getCache = new Map();
 const inflightGets = new Map();
@@ -128,8 +129,28 @@ api.get = function cachedGet(url, config = {}) {
   const key = buildGetCacheKey(cleanUrl, config);
   const ttl = Number(config?.cacheTtlMs || DEFAULT_GET_TTL_MS);
   const cached = getCache.get(key);
+  const age = cached ? Date.now() - cached.ts : Infinity;
 
-  if (cached && Date.now() - cached.ts < ttl) {
+  if (cached && age < ttl) {
+    return Promise.resolve(cached.response);
+  }
+
+  // Stale-while-revalidate: serve recent cached data immediately (<1ms) and refresh silently
+  if (cached && age < STALE_WHILE_REVALIDATE_MS) {
+    if (!inflightGets.has(key)) {
+      const bgPromise = rawGet(url, config)
+        .then((res) => {
+          if (res && res.status === 200) {
+            getCache.set(key, { ts: Date.now(), response: res });
+          }
+          return res;
+        })
+        .catch(() => {})
+        .finally(() => {
+          inflightGets.delete(key);
+        });
+      inflightGets.set(key, bgPromise);
+    }
     return Promise.resolve(cached.response);
   }
 

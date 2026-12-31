@@ -13,7 +13,7 @@ const router = express.Router();
 
 // All notification routes require authentication
 router.use(requireAuth);
-router.use(userResponseCache(10000));
+router.use(userResponseCache(30000));
 
 router.get('/', getNotifications);
 router.patch('/mark-all-read', markAllAsRead);

@@ -52,7 +52,7 @@ const router = express.Router();
 router.use(requireAuth);
 router.use(requireBusiness('INTEREST'));
 router.use(attachInterestProfile);
-router.use(userResponseCache(15000));
+router.use(userResponseCache(60000));
 
 // 2. Financial calculation preview (Shared)
 router.post('/schemes/preview', previewSchemeCalculation);

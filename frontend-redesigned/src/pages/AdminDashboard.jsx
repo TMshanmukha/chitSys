@@ -20,24 +20,29 @@ export default function AdminDashboard() {
 
   const fetchDashboard = async () => {
     try {
-      const [ovRes, repRes, grpRes, aucRes] = await Promise.allSettled([
-        api.get('/admin/overview'),
-        api.get('/admin/reports', { params: { period: 'ALL', groupId: 'ALL' } }),
-        api.get('/admin/groups'),
-        api.get('/admin/auctions'),
-      ]);
-      if (ovRes.status === 'fulfilled' && ovRes.value.data?.success) {
-        setData(ovRes.value.data.data);
-      }
-      if (repRes.status === 'fulfilled' && repRes.value.data?.success) {
-        setAllTimeCollected(Number(repRes.value.data.data?.summary?.totalCollected || 0));
-      }
-      if (grpRes.status === 'fulfilled' && grpRes.value.data?.success) {
-        setGroups(Array.isArray(grpRes.value.data.data) ? grpRes.value.data.data : []);
-      }
-      if (aucRes.status === 'fulfilled' && aucRes.value.data?.success) {
-        setAuctions(Array.isArray(aucRes.value.data.data) ? aucRes.value.data.data : []);
-      }
+      const ovP = api.get('/admin/overview').then((res) => {
+        if (res.data?.success) {
+          setData(res.data.data);
+          setLoading(false);
+        }
+      });
+      const repP = api.get('/admin/reports', { params: { period: 'ALL', groupId: 'ALL' } }).then((res) => {
+        if (res.data?.success) {
+          setAllTimeCollected(Number(res.data.data?.summary?.totalCollected || 0));
+        }
+      });
+      const grpP = api.get('/admin/groups').then((res) => {
+        if (res.data?.success) {
+          setGroups(Array.isArray(res.data.data) ? res.data.data : []);
+          setLoading(false);
+        }
+      });
+      const aucP = api.get('/admin/auctions').then((res) => {
+        if (res.data?.success) {
+          setAuctions(Array.isArray(res.data.data) ? res.data.data : []);
+        }
+      });
+      await Promise.allSettled([ovP, repP, grpP, aucP]);
     } catch (err) {
       console.error('Failed to load dashboard overview:', err);
     } finally {

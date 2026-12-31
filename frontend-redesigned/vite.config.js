@@ -11,7 +11,20 @@ export default defineConfig({
   server: {
     host: '0.0.0.0',
     port: 5174,
+    strictPort: true,
     allowedHosts: true,
+    hmr: {
+      clientPort: 5174,
+    },
+    warmup: {
+      clientFiles: [
+        './src/main.jsx',
+        './src/App.jsx',
+        './src/pages/LoginPage.jsx',
+        './src/components/AdminLayout.jsx',
+        './src/pages/AdminDashboard.jsx',
+      ],
+    },
     proxy: {
       '/api': {
         target: process.env.VITE_API_TARGET || 'http://localhost:5001',

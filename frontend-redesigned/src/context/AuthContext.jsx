@@ -2,7 +2,8 @@ import React, { createContext, useContext, useState, useEffect, useCallback } fr
 import api, { clearApiCache } from '../api/client';
 import { getFriendlyErrorMessage } from '../utils/friendlyError';
 
-const AuthContext = createContext(null);
+const AuthContext =
+  globalThis.__CM_AUTH_CTX__ || (globalThis.__CM_AUTH_CTX__ = createContext(null));
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
@@ -61,6 +62,20 @@ export function AuthProvider({ children }) {
           }
         }
         setUser(res.data.user);
+        // Prefetch initial dashboard endpoints in parallel with route transition
+        try {
+          const uRole = res.data.user.role;
+          if (uRole === 'SUPER_ADMIN' || uRole === 'ADMIN') {
+            if (business === 'interest') {
+              api.get('/interest/dashboard').catch(() => {});
+            } else {
+              api.get('/admin/overview').catch(() => {});
+              api.get('/admin/groups').catch(() => {});
+            }
+          } else if (uRole === 'COLLECTION_AGENT' && business !== 'interest') {
+            api.get('/agent/my-routes').catch(() => {});
+          }
+        } catch (_) {}
         return { success: true, user: res.data.user };
       }
       throw new Error(res.data?.message || 'Authentication failed.');

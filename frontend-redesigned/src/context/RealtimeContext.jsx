@@ -2,7 +2,8 @@ import React, { createContext, useContext, useEffect, useRef, useState, useCallb
 import { useAuth } from './AuthContext';
 import { invalidateApiCache } from '../api/client';
 
-const RealtimeContext = createContext(null);
+const RealtimeContext =
+  globalThis.__CM_REALTIME_CTX__ || (globalThis.__CM_REALTIME_CTX__ = createContext(null));
 
 function getSocketUrl() {
   if (import.meta.env.VITE_SOCKET_URL) return import.meta.env.VITE_SOCKET_URL;
