@@ -1,11 +1,20 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import api from '../api/client';
 import { useRealtimeSync } from '../context/RealtimeContext';
 import { getFriendlyErrorMessage } from '../utils/friendlyError';
 import { formatDate, getServerYMD } from '../utils/dateUtils';
 import ConfirmModal from '../components/ConfirmModal';
+import Pagination, { usePagination } from '../components/Pagination';
 
 const money = (n) => '₹' + Number(n || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 });
+
+const formatHandoverStatus = (raw) => {
+  const s = String(raw || '').toUpperCase();
+  if (s === 'APPROVED') return 'Approved';
+  if (s === 'PENDING_APPROVAL') return 'Pending Approval';
+  if (s === 'REJECTED_DISCREPANCY' || s === 'REJECTED') return 'Discrepancy';
+  return raw || 'Not submitted';
+};
 
 export default function AgentDayClosingPage() {
   const [workDate, setWorkDate] = useState(getServerYMD());
@@ -41,6 +50,7 @@ export default function AgentDayClosingPage() {
             totalCollected: s.total_collected,
             totalReceipts: s.total_receipts,
             collectionsList: s.details?.collectionsList || [],
+            chitBreakdown: s.details?.chitBreakdown || [],
           });
           return;
         }
@@ -83,13 +93,42 @@ export default function AgentDayClosingPage() {
   };
 
   const submission = data?.submission;
-  const status = submission?.status || 'Not submitted';
+  const rawStatus = submission?.status || 'Not submitted';
+  const statusLabel = formatHandoverStatus(rawStatus);
   const totalCollected = Number(data?.totalCollected || 0);
   const cashCollected = Number(data?.cashCollected || 0);
   const upiCollected = Number(data?.upiCollected || 0);
   const totalReceipts = Number(data?.totalReceipts || 0);
-  const entries = data?.collectionsList || data?.collections || [];
-  const locked = Boolean(submission && !['REJECTED_DISCREPANCY', 'Mismatch', 'Rejected'].includes(submission.status));
+
+  const entries = useMemo(() => {
+    const direct =
+      (Array.isArray(data?.collectionsList) && data.collectionsList.length > 0 && data.collectionsList) ||
+      (Array.isArray(data?.collections) && data.collections.length > 0 && data.collections) ||
+      (Array.isArray(submission?.details?.collectionsList) && submission.details.collectionsList.length > 0 && submission.details.collectionsList) ||
+      [];
+    if (direct.length > 0) return direct;
+
+    // Fallback: flatten paidMembers from chitBreakdown if a legacy submission lacks collectionsList
+    const breakdown = data?.chitBreakdown || submission?.details?.chitBreakdown || [];
+    const flattened = [];
+    for (const grp of breakdown) {
+      for (const pm of grp.paidMembers || []) {
+        flattened.push({
+          id: `bd-${grp.groupId}-${pm.memberId || flattened.length}`,
+          member_name: pm.memberName || pm.full_name,
+          group_name: grp.groupName || grp.group_name,
+          payment_method: pm.paymentMethod || 'CASH',
+          amount: pm.amount || 0,
+          payment_reference: pm.receiptNumber || '',
+          notes: pm.notes || '',
+        });
+      }
+    }
+    return flattened;
+  }, [data, submission]);
+
+  const entriesPg = usePagination(entries, 10, workDate);
+  const locked = Boolean(submission && !['REJECTED_DISCREPANCY', 'Mismatch', 'Rejected'].includes(rawStatus));
 
   return (
     <div className="panel">
@@ -104,12 +143,15 @@ export default function AgentDayClosingPage() {
       {successMsg && <div className="note" style={{ borderColor: '#cfe9dc', background: '#effaf5', color: '#16845b' }}>{successMsg}</div>}
 
       <div className="toolbar">
-        <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, fontWeight: 700 }}>
+        <label htmlFor="dayCloseDateInput" style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 12, fontWeight: 700, whiteSpace: 'nowrap' }}>
           <span>Collection date</span>
           <input
+            id="dayCloseDateInput"
             type="date"
+            aria-label="Collection date"
             value={workDate}
             onChange={(e) => setWorkDate(e.target.value)}
+            style={{ width: 'auto', minWidth: 160 }}
           />
         </label>
       </div>
@@ -133,7 +175,7 @@ export default function AgentDayClosingPage() {
         <div className="card">
           <span className="card-scope today">Daily</span>
           <small>Handover status</small>
-          <div className="metric" style={{ fontSize: 18 }}>{status}</div>
+          <div className="metric" style={{ fontSize: 18 }}>{statusLabel}</div>
         </div>
       </div>
 
@@ -155,27 +197,35 @@ export default function AgentDayClosingPage() {
             ) : entries.length === 0 ? (
               <tr><td colSpan={5} className="empty">No collection entries for this date</td></tr>
             ) : (
-              entries.map((x) => (
+              entriesPg.paginatedItems.map((x) => (
                 <tr key={x.id}>
                   <td><b>{x.member_name || 'Member'}</b></td>
                   <td>{x.group_name || 'Chit'}</td>
                   <td><span className="pill">{x.payment_method || 'CASH'}</span></td>
                   <td className="positive"><b>{money(x.amount)}</b></td>
-                  <td>{x.notes || x.payment_reference || '—'}</td>
+                  <td>{x.notes || x.payment_reference || x.receipt_number || '—'}</td>
                 </tr>
               ))
             )}
           </tbody>
         </table>
       </div>
+      <Pagination
+        currentPage={entriesPg.currentPage}
+        totalItems={entriesPg.totalItems}
+        pageSize={entriesPg.pageSize}
+        onPageChange={entriesPg.setCurrentPage}
+        onPageSizeChange={entriesPg.setPageSize}
+      />
 
       <div className="note">
         Count the cash collected and hand it to the administrator. The system calculates the total ({money(totalCollected)}) automatically from your saved collection entries.
       </div>
 
       <div className="field" style={{ maxWidth: 500, marginBottom: 12 }}>
-        <label>Handover notes (optional)</label>
+        <label htmlFor="dayCloseNotesInput">Handover notes (optional)</label>
         <input
+          id="dayCloseNotesInput"
           value={agentNotes}
           onChange={(e) => setAgentNotes(e.target.value)}
           placeholder="Optional remark for admin"
@@ -191,14 +241,14 @@ export default function AgentDayClosingPage() {
         {submitting
           ? 'Submitting...'
           : locked
-          ? `Day close (${status})`
+          ? `Day close (${statusLabel})`
           : 'Submit collected amount to admin'}
       </button>
 
       {submission && (
         <p className="muted" style={{ marginTop: 10 }}>
-          Latest submission: {money(submission.total_collected)} · {submission.status}
-          {submission.admin_notes ? ` · ${submission.admin_notes}` : ''}
+          Latest submission: {money(submission.total_collected ?? totalCollected)} · {statusLabel}
+          {submission.admin_notes || submission.adminNotes ? ` · ${submission.admin_notes || submission.adminNotes}` : ''}
         </p>
       )}
 

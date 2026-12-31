@@ -428,6 +428,7 @@ export async function calculateDayWorkData(agentId, workDate) {
     },
     graphsAnalyses,
     chitBreakdown,
+    collectionsList: agentCollections,
     submittedAt: new Date().toISOString(),
   });
 
@@ -445,6 +446,7 @@ export async function calculateDayWorkData(agentId, workDate) {
     adminTotalCollected,
     adminPaidMembersCount,
     chitBreakdown,
+    collectionsList: agentCollections,
     graphsAnalyses,
     payloadJson,
   };
@@ -578,6 +580,7 @@ export async function submitAgentDayWork(req, res, next) {
       totalStopsVisited,
       totalStopsPending,
       chitBreakdown,
+      collectionsList,
       graphsAnalyses,
       payloadJson,
     } = await calculateDayWorkData(agentId, workDate);
@@ -631,6 +634,7 @@ export async function submitAgentDayWork(req, res, next) {
         },
         graphsAnalyses,
         chitBreakdown,
+        collectionsList,
         submittedAt: new Date().toISOString(),
       });
 

@@ -75,6 +75,7 @@ export default function AdminDashboard() {
 
   const totalGroups = Number(data?.totalGroups ?? groups.length ?? 0);
   const totalMembers = Number(data?.totalMembers || 0);
+  const totalAgents = Number(data?.totalAgents || 0);
   const totalCollected = allTimeCollected || Number(data?.totalCollectedAllTime || 0);
   const paidPayouts = auctions
     .filter((a) => a.payout_status === 'DISBURSED' || a.payout_status === 'PAID')
@@ -233,6 +234,11 @@ export default function AdminDashboard() {
           <span className="card-scope">Total</span>
           <small>Members</small>
           <div className="metric">{loading ? '...' : totalMembers}</div>
+        </div>
+        <div className="card">
+          <span className="card-scope">Total</span>
+          <small>Total Agents</small>
+          <div className="metric">{loading ? '...' : totalAgents}</div>
         </div>
         <div className="card">
           <span className="card-scope">Total</span>

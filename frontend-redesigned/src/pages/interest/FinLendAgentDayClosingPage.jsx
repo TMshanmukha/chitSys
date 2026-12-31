@@ -20,14 +20,14 @@ import api from '../../api/client';
 import { useAuth } from '../../context/AuthContext';
 import { useRealtimeSync } from '../../context/RealtimeContext';
 import { formatCurrency, formatDate } from '../../utils/interestUtils';
+import { getServerYMD } from '../../utils/dateUtils';
 import Toast from '../../components/Toast';
 
 export default function FinLendAgentDayClosingPage({ embedded = false }) {
   const { user } = useAuth();
   const navigate = useNavigate();
 
-  const getTodayStr = () => new Date().toISOString().slice(0, 10);
-  const [workDate, setWorkDate] = useState(getTodayStr());
+  const [workDate, setWorkDate] = useState(getServerYMD());
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [data, setData] = useState(null);
@@ -97,7 +97,13 @@ export default function FinLendAgentDayClosingPage({ embedded = false }) {
   const totalReceipts = data ? Number(data.totalReceipts || data.total_receipts || 0) : 0;
   const visitedCount = data ? Number(data.totalBorrowersVisited || data.total_borrowers_visited || 0) : 0;
   const pendingCount = data ? Number(data.totalBorrowersPending || data.total_borrowers_pending || 0) : 0;
-  const collectionsList = data?.collections || data?.submission?.details || [];
+  const collectionsList = Array.isArray(data?.collections)
+    ? data.collections
+    : Array.isArray(data?.submission?.details)
+      ? data.submission.details
+      : Array.isArray(data?.submission?.details?.collections)
+        ? data.submission.details.collections
+        : [];
 
   return (
     <div className="space-y-5 sm:space-y-6  font-sans pb-16">

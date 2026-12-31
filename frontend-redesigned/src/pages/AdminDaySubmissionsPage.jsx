@@ -311,9 +311,33 @@ export default function AdminDaySubmissionsPage() {
             <div className="app-dialog-steps">
               <div className="app-dialog-step"><b>A</b><span>Agent: {detailTarget.agent_name}</span></div>
               <div className="app-dialog-step"><b>D</b><span>Date: {formatDate(detailTarget.work_date)}</span></div>
-              <div className="app-dialog-step"><b>₹</b><span>Cash: {money(detailTarget.cash_collected)} · UPI: {money(detailTarget.upi_collected)}</span></div>
+              <div className="app-dialog-step"><b>₹</b><span>Cash: {money(detailTarget.cash_collected)} · UPI: {money(detailTarget.upi_collected)} ({detailTarget.total_receipts || 0} receipts)</span></div>
               <div className="app-dialog-step"><b>S</b><span>Status: {detailTarget.status} {detailTarget.admin_notes ? `· ${detailTarget.admin_notes}` : ''}</span></div>
             </div>
+            {Array.isArray(detailTarget.details?.collectionsList) && detailTarget.details.collectionsList.length > 0 && (
+              <div className="tablewrap" style={{ maxHeight: 220, overflowY: 'auto', marginTop: 10 }}>
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Member</th>
+                      <th>Chit</th>
+                      <th>Mode</th>
+                      <th>Amount</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {detailTarget.details.collectionsList.map((entry, idx) => (
+                      <tr key={entry.id || idx}>
+                        <td><b>{entry.member_name || 'Member'}</b></td>
+                        <td>{entry.group_name || 'Chit'}</td>
+                        <td><span className="pill">{entry.payment_method || 'CASH'}</span></td>
+                        <td className="positive"><b>{money(entry.amount)}</b></td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
             <div className="app-dialog-actions">
               <button type="button" onClick={() => setDetailTarget(null)}>Close</button>
             </div>
