@@ -1,33 +1,39 @@
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
+import { MessageCircle, Copy, Check, ExternalLink, X } from 'lucide-react';
 import { buildWhatsAppUrl } from '../utils/whatsappUtils';
 
 /**
- * Clean step-by-step WhatsApp confirmation dialog matching `chit_manager_redesigned.html`.
- * Handles single and multi-member sends cleanly without browser popup blocking.
+ * Clean Apple-light WhatsApp message review & launch dialog.
+ * Allows reviewing/editing the message, 1-click copy, or opening WhatsApp cleanly.
  */
 export default function WhatsAppNotifyModal({ isOpen, onClose, recipients = [] }) {
   const [stage, setStage] = useState('CONFIRM'); // 'CONFIRM' | 'REMAINING'
   const [sentIds, setSentIds] = useState(new Set());
+  const [editedMessage, setEditedMessage] = useState('');
+  const [copied, setCopied] = useState(false);
 
   const validRecipients = (recipients || []).filter((r) => Boolean(buildWhatsAppUrl(r.phone, r.message)));
+  const first = validRecipients[0];
 
   useEffect(() => {
     if (isOpen) {
       setStage('CONFIRM');
       setSentIds(new Set());
+      setCopied(false);
+      setEditedMessage(validRecipients[0]?.message || '');
     }
   }, [isOpen, recipients]);
 
   if (!isOpen || validRecipients.length === 0) return null;
 
-  const first = validRecipients[0];
   const remaining = validRecipients.slice(1);
+  const currentMessage = editedMessage || first.message || '';
 
   const handleContinue = () => {
-    const firstUrl = buildWhatsAppUrl(first.phone, first.message);
+    const firstUrl = buildWhatsAppUrl(first.phone, currentMessage);
     if (firstUrl) {
-      window.open(firstUrl, '_blank');
+      window.open(firstUrl, '_blank', 'noopener,noreferrer');
     }
     if (remaining.length === 0) {
       onClose?.();
@@ -40,109 +46,106 @@ export default function WhatsAppNotifyModal({ isOpen, onClose, recipients = [] }
   const handleSendIndividual = (rec) => {
     const url = buildWhatsAppUrl(rec.phone, rec.message);
     if (url) {
-      window.open(url, '_blank');
+      window.open(url, '_blank', 'noopener,noreferrer');
       setSentIds((prev) => new Set([...prev, rec.key || rec.phone]));
+    }
+  };
+
+  const handleCopy = async () => {
+    try {
+      await navigator.clipboard.writeText(currentMessage);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1800);
+    } catch {
+      // Fallback ignored if clipboard permission denied
     }
   };
 
   return createPortal(
     <div className="app-dialog-backdrop" onClick={onClose}>
       <section className="app-dialog" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
-        <div className="app-dialog-mark">{stage === 'CONFIRM' ? '?' : '✓'}</div>
+        <div className="app-dialog-head">
+          <div className="app-dialog-head-left">
+            <div className="app-dialog-mark whatsapp">
+              <MessageCircle size={18} />
+            </div>
+            <div className="app-dialog-title-wrap">
+              <h3>{stage === 'CONFIRM' ? 'WhatsApp Message' : 'WhatsApp Chats Ready'}</h3>
+              <div className="app-dialog-sub">
+                {validRecipients.length === 1
+                  ? `${first.name || 'Member'} · ${first.phone}`
+                  : `${validRecipients.length} recipients ready`}
+              </div>
+            </div>
+          </div>
+          <button type="button" className="app-dialog-close" onClick={onClose} aria-label="Close">
+            <X size={16} />
+          </button>
+        </div>
 
         {stage === 'CONFIRM' ? (
           <>
-            <h3>WhatsApp notification</h3>
-            <div className="app-dialog-message">
-              Would you like to send a WhatsApp message to{' '}
-              {validRecipients.length === 1
-                ? validRecipients[0].name || 'this member'
-                : `${validRecipients.length} members`}
-              ?
+            <div className="app-dialog-wa-preview">
+              <div className="app-dialog-wa-label">
+                <span>Message Preview</span>
+                <button
+                  type="button"
+                  className="secondary"
+                  style={{ minHeight: 26, padding: '3px 9px', fontSize: 11, borderRadius: 8, display: 'inline-flex', alignItems: 'center', gap: 4 }}
+                  onClick={handleCopy}
+                >
+                  {copied ? <><Check size={12} /> Copied</> : <><Copy size={12} /> Copy</>}
+                </button>
+              </div>
+              <textarea
+                rows={8}
+                className="app-dialog-wa-textarea"
+                aria-label="WhatsApp message text"
+                value={editedMessage}
+                onChange={(e) => setEditedMessage(e.target.value)}
+              />
             </div>
 
-            <div className="app-dialog-steps">
-              <div className="app-dialog-step">
-                <b>1</b>
-                <span>Review the prepared message below.</span>
+            {validRecipients.length > 1 && (
+              <div className="app-dialog-message" style={{ marginTop: 10, fontSize: 12 }}>
+                First opens chat for <b>{first.name}</b>; remaining {remaining.length} recipient(s) can be opened right after without browser popup blocking.
               </div>
-              <div className="app-dialog-step">
-                <b>2</b>
-                <span>WhatsApp opens with the message filled in cleanly.</span>
-              </div>
-              <div className="app-dialog-step">
-                <b>3</b>
-                <span>Tap Send inside WhatsApp to deliver it. Select Cancel to skip.</span>
-              </div>
-            </div>
-
-            <div
-              style={{
-                background: '#f8fafc',
-                border: '1px solid #e4eaf2',
-                borderRadius: 11,
-                padding: '10px 12px',
-                fontSize: 12,
-                color: '#334155',
-                whiteSpace: 'pre-line',
-                maxHeight: 135,
-                overflowY: 'auto',
-                lineHeight: 1.5,
-              }}
-            >
-              {first.message}
-            </div>
+            )}
 
             <div className="app-dialog-actions">
               <button type="button" className="cancel" onClick={onClose}>
-                ✕ Cancel
+                Cancel
               </button>
-              <button type="button" onClick={handleContinue}>
-                Continue
+              <button
+                type="button"
+                className="whatsapp-btn"
+                style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}
+                onClick={handleContinue}
+              >
+                <ExternalLink size={14} />
+                Open WhatsApp
               </button>
             </div>
           </>
         ) : (
           <>
-            <h3>WhatsApp chats ready</h3>
             <div className="app-dialog-message">
-              The first WhatsApp chat opened for <b>{first.name}</b>. Open each remaining member below to send their message without pop-up blocking.
+              Chat opened for <b>{first.name}</b>. Open each remaining recipient below:
             </div>
 
-            <div
-              style={{
-                marginTop: 12,
-                display: 'grid',
-                gap: 8,
-                maxHeight: 220,
-                overflowY: 'auto',
-              }}
-            >
+            <div className="app-dialog-recipient-list">
               {remaining.map((rec, idx) => {
                 const k = rec.key || rec.phone || idx;
                 const opened = sentIds.has(k);
                 return (
-                  <div
-                    key={k}
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      gap: 10,
-                      padding: '8px 10px',
-                      borderRadius: 10,
-                      border: '1px solid #e4eaf2',
-                      background: '#fafbfc',
-                      fontSize: 12,
-                    }}
-                  >
-                    <div>
-                      <b style={{ color: '#172033' }}>{rec.name}</b>
-                      <div style={{ fontSize: 11, color: '#748096' }}>{rec.phone}</div>
+                  <div key={k} className="app-dialog-recipient-row">
+                    <div style={{ minWidth: 0 }}>
+                      <b style={{ color: '#172033', display: 'block' }}>{rec.name}</b>
+                      <div style={{ fontSize: 11, color: '#566378' }}>{rec.phone}</div>
                     </div>
                     <button
                       type="button"
-                      className={opened ? 'secondary' : ''}
+                      className={opened ? 'secondary' : 'whatsapp-btn'}
                       style={{ padding: '6px 12px', minHeight: 32, fontSize: 12 }}
                       onClick={() => handleSendIndividual(rec)}
                     >

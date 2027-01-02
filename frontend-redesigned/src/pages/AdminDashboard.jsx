@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useRealtimeSync } from '../context/RealtimeContext';
 import api from '../api/client';
-import { formatDate } from '../utils/dateUtils';
+import { formatDate, getServerYMD } from '../utils/dateUtils';
 import Pagination, { usePagination } from '../components/Pagination';
 
 const money = (n) => '₹' + Number(n || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 });
@@ -15,6 +15,7 @@ export default function AdminDashboard() {
   const [allTimeCollected, setAllTimeCollected] = useState(0);
   const [loading, setLoading] = useState(true);
   const [showCarryDetails, setShowCarryDetails] = useState(false);
+  const [showAllTimeTotals, setShowAllTimeTotals] = useState(false);
   const [recentSearch, setRecentSearch] = useState('');
   const [carrySearch, setCarrySearch] = useState('');
 
@@ -23,7 +24,6 @@ export default function AdminDashboard() {
       const ovP = api.get('/admin/overview').then((res) => {
         if (res.data?.success) {
           setData(res.data.data);
-          setLoading(false);
         }
       });
       const repP = api.get('/admin/reports', { params: { period: 'ALL', groupId: 'ALL' } }).then((res) => {
@@ -34,7 +34,6 @@ export default function AdminDashboard() {
       const grpP = api.get('/admin/groups').then((res) => {
         if (res.data?.success) {
           setGroups(Array.isArray(res.data.data) ? res.data.data : []);
-          setLoading(false);
         }
       });
       const aucP = api.get('/admin/auctions').then((res) => {
@@ -58,34 +57,78 @@ export default function AdminDashboard() {
     fetchDashboard();
   });
 
-  const chitBalanceTotal = useMemo(
-    () => groups.reduce((s, g) => s + Number(g.total_pool_amount || 0), 0),
-    [groups]
-  );
-
   const carryRows = useMemo(() => {
     return groups
       .map((ch) => {
+        if (ch.current_carry_balance !== undefined && ch.current_carry_balance !== null) {
+          return { ch, carry: Number(ch.current_carry_balance) };
+        }
         const chAucs = auctions.filter((a) => Number(a.group_id) === Number(ch.id));
-        const carry = chAucs.reduce(
-          (s, a) => s + Number(a.double_chit_reserve || 0),
+        if (chAucs.length === 0) {
+          return { ch, carry: Number(ch.reserved_amount || 0) };
+        }
+        const draw1Periods = new Set(
+          chAucs.filter((a) => Number(a.draw_number || 1) === 1).map((a) => a.period_number)
+        ).size;
+        const poolTotal = draw1Periods * Number(ch.total_pool_amount || 0);
+        const allocatedTotal = chAucs.reduce(
+          (s, a) =>
+            s +
+            Number(a.net_payable_amount || 0) +
+            Number(a.foreman_commission || 0) +
+            Number(a.total_dividend || 0),
           0
-        ) || Number(ch.reserved_amount || 0);
-        return { ch, carry };
+        );
+        const computedCarry = Math.max(0, Math.round((poolTotal - allocatedTotal) * 100) / 100);
+        return { ch, carry: Number(ch.reserved_amount ?? computedCarry) };
       })
       .sort((a, b) => b.carry - a.carry);
   }, [groups, auctions]);
 
-  const carryBalanceTotal = carryRows.reduce((s, r) => s + r.carry, 0);
+  const carryBalanceTotal =
+    groups.length > 0
+      ? carryRows.reduce((s, r) => s + r.carry, 0)
+      : Number(data?.totalCarryBalance || 0);
 
   const totalGroups = Number(data?.totalGroups ?? groups.length ?? 0);
   const totalMembers = Number(data?.totalMembers || 0);
   const totalAgents = Number(data?.totalAgents || 0);
+  const todayYmd = getServerYMD();
+  const todayCollections = Number(data?.todayTotal || 0);
+  const todayPayouts = Number(
+    data?.todayPayoutsPaid ??
+      auctions
+        .filter(
+          (a) =>
+            (a.payout_status === 'DISBURSED' || a.payout_status === 'PAID') &&
+            String(a.auction_date || '').slice(0, 10) === todayYmd
+        )
+        .reduce((s, a) => s + Number(a.net_payable_amount || 0), 0)
+  );
+  const todayCommission = Number(
+    data?.todayCommissionEarned ??
+      auctions
+        .filter((a) => String(a.auction_date || '').slice(0, 10) === todayYmd)
+        .reduce((s, a) => s + Number(a.foreman_commission || 0), 0)
+  );
   const totalCollected = allTimeCollected || Number(data?.totalCollectedAllTime || 0);
-  const paidPayouts = auctions
-    .filter((a) => a.payout_status === 'DISBURSED' || a.payout_status === 'PAID')
-    .reduce((s, a) => s + Number(a.net_payable_amount || 0), 0);
-  const earnedCommission = auctions.reduce((s, a) => s + Number(a.foreman_commission || 0), 0);
+  const paidPayouts = Number(
+    data?.totalPayoutsPaid ??
+      auctions
+        .filter((a) => a.payout_status === 'DISBURSED' || a.payout_status === 'PAID')
+        .reduce((s, a) => s + Number(a.net_payable_amount || 0), 0)
+  );
+  const totalAuctionOutflow = useMemo(
+    () =>
+      auctions.reduce((s, a) => s + Number(a.net_payable_amount || 0), 0) ||
+      Number(data?.totalPrizeMoneyDisbursed || 0),
+    [auctions, data]
+  );
+  const liveAmountInHand = Math.round((totalCollected - totalAuctionOutflow) * 100) / 100;
+  const earnedCommission = Number(
+    data?.totalCommissionEarned ??
+      auctions.reduce((s, a) => s + Number(a.foreman_commission || 0), 0)
+  );
 
   const recentActivity = useMemo(() => {
     const cols = (Array.isArray(data?.recentCollections) ? data.recentCollections : []).map((x) => ({
@@ -208,10 +251,12 @@ export default function AdminDashboard() {
     <>
       <div className="cards dashboard-balance-cards">
         <div className="card balance-highlight">
-          <span className="card-scope">Total</span>
-          <small>◈ Total Chit Balance</small>
-          <div className="metric">{loading ? '...' : money(chitBalanceTotal)}</div>
-          <span className="muted">Combined value of all chit groups</span>
+          <span className="card-scope today">Live</span>
+          <small>◈ Live Amount in Hand</small>
+          <div className={`metric ${liveAmountInHand < 0 ? 'negative' : ''}`}>{loading ? '...' : money(liveAmountInHand)}</div>
+          <span className="muted">
+            Collected {money(totalCollected)} − Auctions {money(totalAuctionOutflow)}
+          </span>
         </div>
 
         <button
@@ -246,21 +291,54 @@ export default function AdminDashboard() {
           <div className="metric">{loading ? '...' : totalAgents}</div>
         </div>
         <div className="card">
-          <span className="card-scope">Total</span>
-          <small>Total Collections</small>
-          <div className="metric">{loading ? '...' : money(totalCollected)}</div>
+          <span className="card-scope today">Today</span>
+          <small>Today Collections</small>
+          <div className="metric">{loading ? '...' : money(todayCollections)}</div>
         </div>
         <div className="card">
-          <span className="card-scope">Total</span>
-          <small>Total Payouts Paid</small>
-          <div className="metric">{loading ? '...' : money(paidPayouts)}</div>
+          <span className="card-scope today">Today</span>
+          <small>Today Payouts Paid</small>
+          <div className="metric">{loading ? '...' : money(todayPayouts)}</div>
         </div>
         <div className="card">
-          <span className="card-scope">Total</span>
+          <span className="card-scope today">Today</span>
           <small>Admin Commission Earned</small>
-          <div className="metric">{loading ? '...' : money(earnedCommission)}</div>
+          <div className="metric">{loading ? '...' : money(todayCommission)}</div>
         </div>
       </div>
+
+      <div style={{ display: 'flex', justifyContent: 'flex-end', margin: '-6px 0 12px' }}>
+        <button
+          type="button"
+          id="toggleAllTimeTotalsBtn"
+          className="secondary"
+          style={{ fontSize: 12, padding: '6px 12px', minHeight: 32 }}
+          aria-expanded={showAllTimeTotals}
+          onClick={() => setShowAllTimeTotals((prev) => !prev)}
+        >
+          {showAllTimeTotals ? 'Hide all-time totals ▴' : 'Show all-time totals ▾'}
+        </button>
+      </div>
+
+      {showAllTimeTotals && (
+        <div className="cards" id="allTimeTotalsCards" style={{ marginTop: 0 }}>
+          <div className="card">
+            <span className="card-scope">Total</span>
+            <small>Total Collections</small>
+            <div className="metric">{loading ? '...' : money(totalCollected)}</div>
+          </div>
+          <div className="card">
+            <span className="card-scope">Total</span>
+            <small>Total Payouts Paid</small>
+            <div className="metric">{loading ? '...' : money(paidPayouts)}</div>
+          </div>
+          <div className="card">
+            <span className="card-scope">Total</span>
+            <small>Admin Commission Earned</small>
+            <div className="metric">{loading ? '...' : money(earnedCommission)}</div>
+          </div>
+        </div>
+      )}
 
       <section className="action-hub">
         <div className="action-hub-head">

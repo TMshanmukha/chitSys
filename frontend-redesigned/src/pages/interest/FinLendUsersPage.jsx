@@ -378,7 +378,7 @@ export default function FinLendUsersPage() {
     }
   };
 
-  const finUsersPg = usePagination(filteredUsers, 10);
+  const finUsersPg = usePagination(filteredUsers, 10, searchQuery);
 
   return (
     <div className="space-y-5 sm:space-y-6  font-sans pb-16">

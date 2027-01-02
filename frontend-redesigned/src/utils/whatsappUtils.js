@@ -137,34 +137,33 @@ Chit Manager`;
  * 2. Member Chart Installment Reminder Message for WhatsApp
  */
 export function getChartReminderWhatsAppText(member, group, totalPeriods, periodLabel = 'Periods') {
-  const groupName = group?.group_name || 'Chit Scheme';
-  const groupCode = group?.group_code || '';
-  const memberName = member.full_name || 'Subscriber';
-  const ticket = member.ticket_number || 'N/A';
+  const groupName = group?.group_name || 'Chit Group';
+  const memberName = member.full_name || 'Member';
+  const ticket = member.ticket_number || '-';
   const installment = Number(group?.installment_amount || 0).toLocaleString('en-IN');
   const totalPaid = Number(member.totalPaid || 0).toLocaleString('en-IN');
   const amountRemaining = Number(member.amountRemaining || 0).toLocaleString('en-IN');
   const periodsPaid = member.daysPaid ?? 0;
   const periodsPending = member.daysLeft ?? 0;
 
-  return `*CHITFUND PRO - INSTALLMENT PAYMENT REMINDER*
-Chit Scheme: ${groupName} ${groupCode ? `(${groupCode})` : ''}
-Subscriber: ${memberName}
-Ticket #: ${ticket}
-Installment Due: ₹${installment}
-Total Paid: ₹${totalPaid} (${periodsPaid} / ${totalPeriods} ${periodLabel})
-Pending Amount: ₹${amountRemaining} (${periodsPending} ${periodLabel} pending)
+  return `Dear ${memberName},
 
-Please clear your pending chit installment at the earliest.
-Thank you for banking with us!`;
+INSTALMENT REMINDER
+Chit Group: ${groupName} (#${ticket})
+Instalment Due: ₹${installment}
+Total Paid: ₹${totalPaid} (${periodsPaid}/${totalPeriods} ${periodLabel})
+Pending Amount: ₹${amountRemaining} (${periodsPending} ${periodLabel} left)
+
+Please clear your pending chit instalment soon.
+Thank you.
+Chit Manager`;
 }
 
 /**
  * 3. Member Passbook & Statement Message for WhatsApp
  */
 export function getPassbookWhatsAppText(member, passbookData, specificGroup = null) {
-  const memberName = member?.full_name || 'Subscriber';
-  const memberCode = member?.member_code || '';
+  const memberName = member?.full_name || 'Member';
   const phone = member?.phone || '';
   const summary = passbookData?.summary || {};
   const totalPaid = Number(summary.totalPaid || 0).toLocaleString('en-IN');
@@ -172,38 +171,39 @@ export function getPassbookWhatsAppText(member, passbookData, specificGroup = nu
   const prizeWon = Number(summary.totalPrizeMoneyWon || 0).toLocaleString('en-IN');
   const netPosition = Number(summary.netPosition || 0).toLocaleString('en-IN');
   const groupsCount = passbookData?.enrolledGroups?.length || (specificGroup ? 1 : 0);
-  const receiptsCount = passbookData?.collections?.length || 0;
 
   const groupInfo = specificGroup
-    ? `Chit Scheme: ${specificGroup.group_name} (${specificGroup.group_code || ''})\n`
-    : `Active Enrolled Schemes: ${groupsCount}\n`;
+    ? `Chit Group: ${specificGroup.group_name}\n`
+    : `Enrolled Chits: ${groupsCount}\n`;
 
-  return `*CHITFUND PRO - SUBSCRIBER STATEMENT / PASSBOOK*
-Subscriber: ${memberName} ${memberCode ? `(${memberCode})` : ''}
+  return `Dear ${memberName},
+
+PASSBOOK SUMMARY
 Phone: ${phone}
-${groupInfo}Total Amount Contributed: ₹${totalPaid}
+${groupInfo}Total Paid: ₹${totalPaid}
 Dividends Earned: ₹${dividends}
-Prize Money Lifted: ₹${prizeWon}
-Net Account Balance: ₹${netPosition}
-Verified Receipts Issued: ${receiptsCount}
+Prize Received: ₹${prizeWon}
+Net Balance: ₹${netPosition}
 
-Official account passbook record issued by ChitFund Pro. For statement inquiries, please contact management.`;
+Thank you.
+Chit Manager`;
 }
 
 /**
  * 4. Payment Reminder / Bill Notification for WhatsApp while collecting
  */
-export function getPaymentReminderWhatsAppText({ memberName, groupName, groupCode, ticketNumber, amount, date }) {
+export function getPaymentReminderWhatsAppText({ memberName, groupName, ticketNumber, amount, date }) {
   const dateStr = date ? formatDate(date) : 'Today';
-  return `*CHITFUND PRO - INSTALLMENT PAYMENT DUE*
-Subscriber: ${memberName || 'Valued Member'}
-Ticket #: ${ticketNumber || 'N/A'}
-Chit Scheme: ${groupName || 'Chit Scheme'} ${groupCode ? `(${groupCode})` : ''}
-Installment Due: ₹${Number(amount || 0).toLocaleString('en-IN')}
+  return `Dear ${memberName || 'Member'},
+
+INSTALMENT DUE
+Chit Group: ${groupName || 'Chit Group'}${ticketNumber ? ` (#${ticketNumber})` : ''}
+Amount Due: ₹${Number(amount || 0).toLocaleString('en-IN')}
 Date: ${dateStr}
 
-Please pay your installment via Physical Cash or Digital UPI at the branch or to your designated field collector.
-Thank you for your trust!`;
+Please pay via Cash or UPI.
+Thank you.
+Chit Manager`;
 }
 
 

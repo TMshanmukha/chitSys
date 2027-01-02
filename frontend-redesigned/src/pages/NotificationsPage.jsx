@@ -45,7 +45,7 @@ export default function NotificationsPage() {
     });
   }, [businessNotifications, filter, searchQuery]);
 
-  const notifsPg = usePagination(filtered, 15);
+  const notifsPg = usePagination(filtered, 15, `${filter}|${searchQuery}`);
 
   const handleOpenNotification = async (n) => {
     if (!n.is_read) {

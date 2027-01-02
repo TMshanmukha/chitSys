@@ -1,6 +1,6 @@
 import { pool, ensureHolidaysTable } from '../config/db.js';
 import { z } from 'zod';
-import { getTodayIST, isTuesday } from '../utils/dateUtils.js';
+import { getTodayIST } from '../utils/dateUtils.js';
 import { broadcastSync } from '../services/realtimeService.js';
 import { recordAuditLog } from '../services/authService.js';
 
@@ -13,22 +13,12 @@ const holidaySchema = z.object({
 });
 
 /**
- * Check if a specific date (YYYY-MM-DD) is a company holiday (Tuesday or declared holiday)
+ * Check if a specific date (YYYY-MM-DD) is a declared company holiday
  */
 export async function isDateHoliday(dateStr, connection = pool) {
   const targetDate = dateStr ? String(dateStr).slice(0, 10) : getTodayIST();
-  
-  // 1. Every Tuesday is an authoritative weekly business holiday
-  if (isTuesday(targetDate)) {
-    return {
-      isHoliday: true,
-      title: 'Tuesday Weekly Off',
-      isTuesday: true,
-      holidayDate: targetDate,
-    };
-  }
 
-  // 2. Check declared company holidays
+  // Check declared company holidays
   try {
     const [rows] = await connection.query(
       'SELECT id, holiday_date, title, holiday_type, description FROM company_holidays WHERE holiday_date = ? LIMIT 1',
@@ -39,7 +29,6 @@ export async function isDateHoliday(dateStr, connection = pool) {
         isHoliday: true,
         title: rows[0].title,
         holiday_type: rows[0].holiday_type,
-        isTuesday: false,
         holidayDate: targetDate,
         id: rows[0].id,
       };
@@ -51,7 +40,6 @@ export async function isDateHoliday(dateStr, connection = pool) {
   return {
     isHoliday: false,
     title: null,
-    isTuesday: false,
     holidayDate: targetDate,
   };
 }

@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { useRealtimeSync } from '../context/RealtimeContext';
 import api from '../api/client';
-import { formatDate, formatDateTime } from '../utils/dateUtils';
+import { formatDate, formatDateTime, getServerYMD, toYMD } from '../utils/dateUtils';
 import ConfirmModal from '../components/ConfirmModal';
 import { getFriendlyErrorMessage } from '../utils/friendlyError';
 import PhotoPickerField from '../components/PhotoPickerField';
@@ -276,24 +276,24 @@ export default function UsersPage() {
       .reduce((s, x) => s + Number(x.total_collected || (Number(x.cash_collected || 0) + Number(x.upi_collected || 0))), 0);
     const cashWithAgent = Math.max(0, sum - approved);
     const progress = sum > 0 ? Math.min(100, Math.round((approved / sum) * 100)) : 0;
-    const todayYmd = new Date().toISOString().slice(0, 10);
+    const todayYmd = getServerYMD();
     const todayTotal = cols
-      .filter((x) => String(x.collection_date || x.created_at || '').slice(0, 10) === todayYmd)
+      .filter((x) => toYMD(x.collection_date || x.created_at) === todayYmd)
       .reduce((s, x) => s + Number(x.amount || 0), 0);
 
     const dailyKeys = [...new Set([
-      ...cols.map((x) => String(x.collection_date || x.created_at || '').slice(0, 10)),
-      ...closes.filter((x) => x.status === 'APPROVED').map((x) => String(x.work_date || '').slice(0, 10)),
+      ...cols.map((x) => toYMD(x.collection_date || x.created_at)),
+      ...closes.filter((x) => x.status === 'APPROVED').map((x) => toYMD(x.work_date)),
     ])].filter(Boolean).sort();
     const dailyCollected = dailyKeys.map((d) =>
-      cols.filter((x) => String(x.collection_date || x.created_at || '').slice(0, 10) === d).reduce((v, x) => v + Number(x.amount || 0), 0)
+      cols.filter((x) => toYMD(x.collection_date || x.created_at) === d).reduce((v, x) => v + Number(x.amount || 0), 0)
     );
     const dailyOutstanding = [];
     let outstandingRun = 0;
     dailyKeys.forEach((d, idx) => {
       outstandingRun += dailyCollected[idx] || 0;
       outstandingRun -= closes
-        .filter((x) => x.status === 'APPROVED' && String(x.work_date || '').slice(0, 10) === d)
+        .filter((x) => x.status === 'APPROVED' && toYMD(x.work_date) === d)
         .reduce((v, x) => v + Number(x.total_collected || (Number(x.cash_collected || 0) + Number(x.upi_collected || 0))), 0);
       dailyOutstanding.push(Math.max(0, outstandingRun));
     });

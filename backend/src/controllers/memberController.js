@@ -341,27 +341,33 @@ export async function getMemberPassbook(req, res, next) {
     const totalAdvancePaid = advCredits.reduce((sum, c) => sum + parseFloat(c.advance_amount || 0), 0);
     const totalAdvanceAdjusted = advAdjustments.reduce((sum, a) => sum + parseFloat(a.amount_adjusted || 0), 0);
 
-    // Enrich enrolledGroups with scheme pending balance, liability, and days left
+    // Enrich enrolledGroups with scheme pending balance, total payable, and days left
     const enrichedEnrolledGroups = await Promise.all(enrolledGroups.map(async (eg) => {
       const groupCols = collections.filter((c) => String(c.group_code) === String(eg.group_code));
       const groupPaid = groupCols.reduce((sum, c) => sum + parseFloat(c.amount || 0), 0);
       const isPrized = eg.is_prized === 1;
-      const totalChitVal = parseFloat(eg.total_pool_amount || (parseFloat(eg.installment_amount) * (eg.duration_periods || 20)));
-      const pendingBalance = isPrized ? Math.max(0, totalChitVal - groupPaid) : 0;
+      const durationPeriods = parseInt(eg.duration_periods || 0, 10);
+      const installmentAmt = parseFloat(eg.installment_amount || 0);
+      const schemeValue = parseFloat(eg.total_pool_amount || 0);
+      const totalPayableInGroup = (durationPeriods > 0 && installmentAmt > 0)
+        ? parseFloat((installmentAmt * durationPeriods).toFixed(2))
+        : schemeValue;
+      const pendingBalance = Math.max(0, parseFloat((totalPayableInGroup - groupPaid).toFixed(2)));
       const accumulatedSavings = !isPrized ? groupPaid : 0;
 
       let sched = { daysCovered: 0, daysRemaining: eg.duration_periods || 50, advanceBalance: 0 };
       try {
         sched = await calculateMemberDaysSchedule(id, eg.group_id, {
           durationPeriods: eg.duration_periods || 50,
-          installmentAmount: parseFloat(eg.installment_amount || 0),
+          installmentAmount: installmentAmt,
         }, pool);
       } catch (_) {}
 
       return {
         ...eg,
         total_paid_in_group: groupPaid,
-        total_chit_value: totalChitVal,
+        total_chit_value: schemeValue > 0 ? schemeValue : totalPayableInGroup,
+        total_payable_in_group: totalPayableInGroup,
         is_prized: isPrized,
         pending_scheme_balance: pendingBalance,
         accumulated_savings: accumulatedSavings,

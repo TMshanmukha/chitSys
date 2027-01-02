@@ -270,7 +270,7 @@ export default function MembersPage() {
     const auctions = passbookData.auctionsWon || [];
     const dividends = passbookData.dividendsLedger || [];
     const sum = passbookData.summary || {};
-    const totalPayable = enrolled.reduce((s, eg) => s + Number(eg.total_chit_value || 0), 0);
+    const totalPayable = enrolled.reduce((s, eg) => s + Number(eg.total_payable_in_group || eg.total_chit_value || 0), 0);
     const net = Number(sum.netPosition || 0);
     const netPct = totalPayable > 0 ? Math.min(100, (Math.abs(net) / totalPayable) * 100) : 0;
     const allTx = [
@@ -406,8 +406,8 @@ export default function MembersPage() {
               </div>
               <div className="cards">
                 <div className="card">
-                  <small>Chit Value</small>
-                  <div className="metric">{money(eg.total_chit_value)}</div>
+                  <small>Total Payable</small>
+                  <div className="metric">{money(eg.total_payable_in_group || eg.total_chit_value)}</div>
                 </div>
                 <div className="card">
                   <small>Paid in this Chit</small>

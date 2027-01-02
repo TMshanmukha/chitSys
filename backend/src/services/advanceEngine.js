@@ -173,7 +173,7 @@ export async function autoAdjustAdvanceForDate(connection, {
 }) {
   await ensureAdvanceTables();
 
-  // If today or target date is a weekly Tuesday off or declared holiday, do not deduct advance
+  // If today or target date is a declared holiday, do not deduct advance
   try {
     const holidayCheck = await isDateHoliday(dateStr, connection);
     if (holidayCheck?.isHoliday) {

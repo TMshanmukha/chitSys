@@ -1,9 +1,9 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { useRealtimeSync } from '../context/RealtimeContext';
 import api from '../api/client';
-import { formatDate, getServerYMD } from '../utils/dateUtils';
+import { formatDate, getServerYMD, toYMD } from '../utils/dateUtils';
 import { getFriendlyErrorMessage } from '../utils/friendlyError';
-import { sendWhatsAppMessage, getReceiptWhatsAppText, buildCollectionReceiptWhatsAppText } from '../utils/whatsappUtils';
+import { getReceiptWhatsAppText, buildCollectionReceiptWhatsAppText } from '../utils/whatsappUtils';
 import WhatsAppNotifyModal from '../components/WhatsAppNotifyModal';
 import Pagination, { usePagination } from '../components/Pagination';
 
@@ -19,7 +19,7 @@ export default function CollectionsPage() {
   const [search, setSearch] = useState('');
   const [groupFilter, setGroupFilter] = useState('ALL');
   const [modeFilter, setModeFilter] = useState('ALL');
-  const [dateScope, setDateScope] = useState('ALL');
+  const [dateFilter, setDateFilter] = useState('');
   const [error, setError] = useState('');
   const [successReceipt, setSuccessReceipt] = useState(null);
   const [waRecipients, setWaRecipients] = useState([]);
@@ -38,10 +38,28 @@ export default function CollectionsPage() {
     notes: '',
   });
 
+  const loadCollectionsOnly = async ({ date = dateFilter, groupId = groupFilter, paymentMethod = modeFilter } = {}) => {
+    try {
+      const params = {};
+      if (date) params.date = date;
+      if (groupId && groupId !== 'ALL') params.groupId = groupId;
+      if (paymentMethod && paymentMethod !== 'ALL') params.paymentMethod = paymentMethod;
+      const cRes = await api.get('/admin/collections', { params });
+      if (cRes.data?.success) setCollections(cRes.data.data || []);
+    } catch (err) {
+      console.error('Failed to filter collections:', err);
+    }
+  };
+
   const loadData = async () => {
     try {
+      const params = {};
+      if (dateFilter) params.date = dateFilter;
+      if (groupFilter !== 'ALL') params.groupId = groupFilter;
+      if (modeFilter !== 'ALL') params.paymentMethod = modeFilter;
+
       const [cRes, gRes, mRes, uRes] = await Promise.all([
-        api.get('/admin/collections'),
+        api.get('/admin/collections', { params }),
         api.get('/admin/groups'),
         api.get('/admin/members'),
         api.get('/admin/users'),
@@ -171,13 +189,13 @@ export default function CollectionsPage() {
   const filteredCollections = useMemo(() => {
     const q = search.trim().toLowerCase();
     return collections.filter((c) => {
-      if (dateScope === 'TODAY' && String(c.collection_date || c.created_at || '').slice(0, 10) !== todayYmd) {
+      if (dateFilter && toYMD(c.collection_date || c.created_at) !== dateFilter) {
         return false;
       }
-      if (groupFilter !== 'ALL' && String(c.group_name) !== groupFilter && String(c.group_id) !== groupFilter) {
+      if (groupFilter !== 'ALL' && String(c.group_id) !== String(groupFilter) && String(c.group_name) !== groupFilter) {
         return false;
       }
-      if (modeFilter !== 'ALL' && String(c.payment_method || '').toUpperCase() !== modeFilter) {
+      if (modeFilter !== 'ALL' && String(c.payment_method || '').trim().toUpperCase() !== modeFilter) {
         return false;
       }
       if (!q) return true;
@@ -189,16 +207,16 @@ export default function CollectionsPage() {
         String(c.receipt_number || '').toLowerCase().includes(q)
       );
     });
-  }, [collections, search, groupFilter, modeFilter, dateScope, todayYmd]);
+  }, [collections, search, groupFilter, modeFilter, dateFilter]);
 
   const cardScopeLabel =
-    dateScope === 'TODAY'
+    dateFilter === todayYmd
       ? 'Today'
-      : search.trim() || groupFilter !== 'ALL' || modeFilter !== 'ALL'
+      : dateFilter || search.trim() || groupFilter !== 'ALL' || modeFilter !== 'ALL'
       ? 'Filtered'
       : 'Total';
 
-  const colsPg = usePagination(filteredCollections, 15);
+  const colsPg = usePagination(filteredCollections, 15, `${dateFilter}|${groupFilter}|${modeFilter}|${search}`);
   const totalFiltered = filteredCollections.reduce((s, c) => s + Number(c.amount || 0), 0);
   const selectableMembers = groupMembers.length > 0 ? groupMembers : allMembers;
 
@@ -216,7 +234,16 @@ export default function CollectionsPage() {
               <button
                 type="button"
                 className="secondary"
-                onClick={() => sendWhatsAppMessage(successReceipt.memberPhone, getReceiptWhatsAppText(successReceipt))}
+                onClick={() =>
+                  setWaRecipients([
+                    {
+                      key: successReceipt.receiptNumber || successReceipt.memberPhone,
+                      name: successReceipt.memberName || 'Member',
+                      phone: successReceipt.memberPhone,
+                      message: getReceiptWhatsAppText(successReceipt),
+                    },
+                  ])
+                }
               >
                 Share WhatsApp receipt
               </button>
@@ -230,27 +257,27 @@ export default function CollectionsPage() {
 
       <div className="cards">
         <div className="card">
-          <span className={`card-scope ${dateScope === 'TODAY' ? 'today' : ''}`}>{cardScopeLabel}</span>
+          <span className={`card-scope ${dateFilter === todayYmd ? 'today' : ''}`}>{cardScopeLabel}</span>
           <small>Collection Entries</small>
           <div className="metric">{filteredCollections.length}</div>
         </div>
         <div className="card">
-          <span className={`card-scope ${dateScope === 'TODAY' ? 'today' : ''}`}>{cardScopeLabel}</span>
+          <span className={`card-scope ${dateFilter === todayYmd ? 'today' : ''}`}>{cardScopeLabel}</span>
           <small>Amount Collected</small>
           <div className="metric positive">{money(totalFiltered)}</div>
         </div>
         <div className="card">
-          <span className={`card-scope ${dateScope === 'TODAY' ? 'today' : ''}`}>{cardScopeLabel}</span>
+          <span className={`card-scope ${dateFilter === todayYmd ? 'today' : ''}`}>{cardScopeLabel}</span>
           <small>Cash Total</small>
           <div className="metric">
-            {money(filteredCollections.filter((c) => c.payment_method === 'CASH').reduce((s, c) => s + Number(c.amount || 0), 0))}
+            {money(filteredCollections.filter((c) => String(c.payment_method || '').trim().toUpperCase() === 'CASH').reduce((s, c) => s + Number(c.amount || 0), 0))}
           </div>
         </div>
         <div className="card">
-          <span className={`card-scope ${dateScope === 'TODAY' ? 'today' : ''}`}>{cardScopeLabel}</span>
-          <small>UPI / Bank Total</small>
+          <span className={`card-scope ${dateFilter === todayYmd ? 'today' : ''}`}>{cardScopeLabel}</span>
+          <small>UPI Total</small>
           <div className="metric">
-            {money(filteredCollections.filter((c) => c.payment_method !== 'CASH').reduce((s, c) => s + Number(c.amount || 0), 0))}
+            {money(filteredCollections.filter((c) => String(c.payment_method || '').trim().toUpperCase() === 'UPI').reduce((s, c) => s + Number(c.amount || 0), 0))}
           </div>
         </div>
       </div>
@@ -269,26 +296,59 @@ export default function CollectionsPage() {
         <div className="toolbar">
           <input
             type="search"
+            aria-label="Search member, chit, agent, or note"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search member, chit, agent, or note..."
           />
-          <select aria-label="Filter collections by date" value={dateScope} onChange={(e) => setDateScope(e.target.value)}>
-            <option value="ALL">All Dates</option>
-            <option value="TODAY">Today Only</option>
-          </select>
-          <select aria-label="Filter collections by chit group" value={groupFilter} onChange={(e) => setGroupFilter(e.target.value)}>
+          <input
+            type="date"
+            aria-label="Filter collections by date"
+            value={dateFilter}
+            onChange={(e) => {
+              const nextDate = e.target.value;
+              setDateFilter(nextDate);
+              loadCollectionsOnly({ date: nextDate, groupId: groupFilter, paymentMethod: modeFilter });
+            }}
+            style={{ maxWidth: 165 }}
+          />
+          <button
+            type="button"
+            className={dateFilter === todayYmd ? '' : 'secondary'}
+            onClick={() => {
+              const nextDate = dateFilter === todayYmd ? '' : todayYmd;
+              setDateFilter(nextDate);
+              loadCollectionsOnly({ date: nextDate, groupId: groupFilter, paymentMethod: modeFilter });
+            }}
+          >
+            {dateFilter === todayYmd ? 'All Days' : 'Today'}
+          </button>
+          <select
+            aria-label="Filter collections by chit group"
+            value={groupFilter}
+            onChange={(e) => {
+              const nextGroup = e.target.value;
+              setGroupFilter(nextGroup);
+              loadCollectionsOnly({ date: dateFilter, groupId: nextGroup, paymentMethod: modeFilter });
+            }}
+          >
             <option value="ALL">All Chit Groups</option>
             {groups.map((g) => (
-              <option key={g.id} value={g.group_name}>{g.group_name}</option>
+              <option key={g.id} value={g.id}>{g.group_name}</option>
             ))}
           </select>
-          <select aria-label="Filter collections by payment mode" value={modeFilter} onChange={(e) => setModeFilter(e.target.value)}>
+          <select
+            aria-label="Filter collections by payment mode"
+            value={modeFilter}
+            onChange={(e) => {
+              const nextMode = e.target.value;
+              setModeFilter(nextMode);
+              loadCollectionsOnly({ date: dateFilter, groupId: groupFilter, paymentMethod: nextMode });
+            }}
+          >
             <option value="ALL">All Payment Modes</option>
             <option value="CASH">Cash</option>
             <option value="UPI">UPI</option>
-            <option value="BANK_TRANSFER">Bank Transfer</option>
-            <option value="CHEQUE">Cheque</option>
           </select>
         </div>
 
@@ -329,7 +389,16 @@ export default function CollectionsPage() {
                         <button
                           type="button"
                           className="secondary"
-                          onClick={() => sendWhatsAppMessage(x.member_phone, getReceiptWhatsAppText(x))}
+                          onClick={() =>
+                            setWaRecipients([
+                              {
+                                key: String(x.id),
+                                name: x.member_name || 'Member',
+                                phone: x.member_phone,
+                                message: getReceiptWhatsAppText(x),
+                              },
+                            ])
+                          }
                         >
                           WhatsApp
                         </button>

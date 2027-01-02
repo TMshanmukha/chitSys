@@ -53,7 +53,7 @@ router.get('/leaves', listLeaves);
 router.post('/leaves', createLeave);
 router.get('/leaves/coverage-history', listCoverageHistory);
 
-// Holidays (Tuesday & Declared Calendar)
+// Holidays (Declared Calendar)
 router.get('/holidays', listHolidays);
 
 export default router;

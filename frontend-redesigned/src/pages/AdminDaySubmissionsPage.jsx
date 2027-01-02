@@ -126,7 +126,7 @@ export default function AdminDaySubmissionsPage() {
     });
   }, [submissions, statusFilter, search]);
 
-  const subsPg = usePagination(filtered, 10);
+  const subsPg = usePagination(filtered, 10, `${statusFilter}|${search}`);
 
   return (
     <>
@@ -304,18 +304,38 @@ export default function AdminDaySubmissionsPage() {
 
       {/* Submission Details Modal */}
       {detailTarget && (
-        <div className="app-dialog-backdrop">
-          <section className="app-dialog" role="dialog" aria-modal="true">
-            <div className="app-dialog-mark">₹</div>
-            <h3>Day Close Details</h3>
-            <div className="app-dialog-steps">
-              <div className="app-dialog-step"><b>A</b><span>Agent: {detailTarget.agent_name}</span></div>
-              <div className="app-dialog-step"><b>D</b><span>Date: {formatDate(detailTarget.work_date)}</span></div>
-              <div className="app-dialog-step"><b>₹</b><span>Cash: {money(detailTarget.cash_collected)} · UPI: {money(detailTarget.upi_collected)} ({detailTarget.total_receipts || 0} receipts)</span></div>
-              <div className="app-dialog-step"><b>S</b><span>Status: {detailTarget.status} {detailTarget.admin_notes ? `· ${detailTarget.admin_notes}` : ''}</span></div>
+        <div className="app-dialog-backdrop" onClick={() => setDetailTarget(null)}>
+          <section className="app-dialog" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
+            <div className="app-dialog-head">
+              <div className="app-dialog-mark">₹</div>
+              <div className="app-dialog-head-copy">
+                <h3>Day Close Details</h3>
+                <div className="app-dialog-sub">{detailTarget.agent_name} · {formatDate(detailTarget.work_date)}</div>
+              </div>
+              <button type="button" className="app-dialog-close" onClick={() => setDetailTarget(null)} aria-label="Close">
+                ✕
+              </button>
+            </div>
+            <div className="app-dialog-kv">
+              <div className="app-dialog-row">
+                <span>Agent</span>
+                <b>{detailTarget.agent_name}</b>
+              </div>
+              <div className="app-dialog-row">
+                <span>Date</span>
+                <b>{formatDate(detailTarget.work_date)}</b>
+              </div>
+              <div className="app-dialog-row">
+                <span>Cash / UPI</span>
+                <b>{money(detailTarget.cash_collected)} · UPI {money(detailTarget.upi_collected)} ({detailTarget.total_receipts || 0} receipts)</b>
+              </div>
+              <div className="app-dialog-row">
+                <span>Status</span>
+                <b>{detailTarget.status}{detailTarget.admin_notes ? ` · ${detailTarget.admin_notes}` : ''}</b>
+              </div>
             </div>
             {Array.isArray(detailTarget.details?.collectionsList) && detailTarget.details.collectionsList.length > 0 && (
-              <div className="tablewrap" style={{ maxHeight: 220, overflowY: 'auto', marginTop: 10 }}>
+              <div className="tablewrap" style={{ maxHeight: 220, overflowY: 'auto', marginTop: 12 }}>
                 <table>
                   <thead>
                     <tr>
@@ -339,7 +359,7 @@ export default function AdminDaySubmissionsPage() {
               </div>
             )}
             <div className="app-dialog-actions">
-              <button type="button" onClick={() => setDetailTarget(null)}>Close</button>
+              <button type="button" className="secondary" onClick={() => setDetailTarget(null)}>Close</button>
             </div>
           </section>
         </div>

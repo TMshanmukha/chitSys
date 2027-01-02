@@ -124,7 +124,7 @@ export default function PayoutsPage() {
     });
   }, [auctions, statusFilter, search]);
 
-  const payoutsPg = usePagination(filtered, 10);
+  const payoutsPg = usePagination(filtered, 10, `${statusFilter}|${search}`);
 
   const totalPaid = auctions.filter((a) => a.payout_status === 'DISBURSED').reduce((s, a) => s + Number(a.net_payable_amount || 0), 0);
   const totalPending = auctions.filter((a) => a.payout_status !== 'DISBURSED').reduce((s, a) => s + Number(a.net_payable_amount || 0), 0);

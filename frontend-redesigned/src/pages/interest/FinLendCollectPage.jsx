@@ -106,8 +106,8 @@ export default function FinLendCollectPage() {
     });
   }, [todayReceipts, searchQuery]);
 
-  const loansPg = usePagination(filteredLoans, 10);
-  const receiptsPg = usePagination(filteredReceipts, 10);
+  const loansPg = usePagination(filteredLoans, 10, `${filterMode}|${searchQuery}`);
+  const receiptsPg = usePagination(filteredReceipts, 10, searchQuery);
 
   const totalCollectedToday = useMemo(() => {
     return todayReceipts.reduce((sum, r) => sum + Number(r.amount_collected || 0), 0);

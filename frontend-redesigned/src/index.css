@@ -607,7 +607,7 @@ table td span.rounded {
 /* ==========================================================================
    CALM MODAL, FORM ALIGNMENT & ZERO-ANIMATION GUARANTEE
    ========================================================================== */
-[role="dialog"] > div,
+[role="dialog"]:not(.app-dialog) > div:not(.app-dialog),
 .modal-content,
 .modal-card {
   background-color: #ffffff !important;

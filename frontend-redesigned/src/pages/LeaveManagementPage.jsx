@@ -393,8 +393,6 @@ export default function LeaveManagementPage() {
               const isJoiningDate = Boolean(joiningDate) && date === joiningDate;
               const isBeforeJoining = Boolean(joiningDate) && date < joiningDate;
 
-              const [y, mStr, dStr] = date.split('-').map(Number);
-              const isTuesday = new Date(y, mStr - 1, dStr).getDay() === 2;
               const declaredHoliday = holidaysList.find((h) => String(h.holiday_date).slice(0, 10) === date);
 
               let borderStyle = isToday ? '1.5px solid #2463c7' : '1px solid #e7ebf2';
@@ -442,28 +440,6 @@ export default function LeaveManagementPage() {
                     }}
                   >
                     Pending
-                  </span>
-                );
-              } else if (isTuesday) {
-                bgStyle = '#f8fbff';
-                borderStyle = isToday ? '1.5px solid #2463c7' : '1px solid #dce7fb';
-                dotColor = '#2463c7';
-                badge = (
-                  <span
-                    style={{
-                      display: 'block',
-                      width: '100%',
-                      textAlign: 'center',
-                      padding: '2px 4px',
-                      borderRadius: 6,
-                      background: '#edf3ff',
-                      color: '#2463c7',
-                      fontSize: 10,
-                      fontWeight: 700,
-                    }}
-                    title="Tuesday Weekly Off"
-                  >
-                    Tue Off
                   </span>
                 );
               } else if (declaredHoliday) {
@@ -553,9 +529,7 @@ export default function LeaveManagementPage() {
                     justifyContent: 'space-between',
                   }}
                   title={
-                    isTuesday
-                      ? `${date}: Tuesday Weekly Off`
-                      : declaredHoliday
+                    declaredHoliday
                       ? `${date}: ${declaredHoliday.title || 'Holiday'}`
                       : items.length > 0
                       ? items.map((x) => `${x.agent_name || 'Agent'}: ${x.status} (${x.reason || 'No reason'})`).join('\n')

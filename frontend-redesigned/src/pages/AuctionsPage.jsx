@@ -81,9 +81,27 @@ export default function AuctionsPage() {
     const nextPeriod = existingForGroup.length
       ? Math.max(...existingForGroup.map((a) => Number(a.period_number || 0))) + 1
       : 1;
-    const latestReserve = existingForGroup.length
-      ? Number(existingForGroup[0]?.double_chit_reserve || 0)
+    const draw1Periods = new Set(
+      existingForGroup.filter((a) => Number(a.draw_number || 1) === 1).map((a) => a.period_number)
+    ).size;
+    const netCarry = existingForGroup.length
+      ? Math.max(
+          0,
+          Math.round(
+            (draw1Periods * Number(grp?.total_pool_amount || 0) -
+              existingForGroup.reduce(
+                (s, a) =>
+                  s +
+                  Number(a.net_payable_amount || 0) +
+                  Number(a.foreman_commission || 0) +
+                  Number(a.total_dividend || 0),
+                0
+              )) *
+              100
+          ) / 100
+        )
       : 0;
+    const latestReserve = Number(grp?.reserved_amount ?? netCarry);
 
     setForm((prev) => ({
       ...prev,

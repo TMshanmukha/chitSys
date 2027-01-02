@@ -105,10 +105,32 @@ export function ymd(d = getServerDate()) {
   if (typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d)) return d;
   const dateObj = new Date(d);
   if (isNaN(dateObj.getTime())) return getServerYMD();
-  const year = dateObj.getFullYear();
-  const month = String(dateObj.getMonth() + 1).padStart(2, '0');
-  const day = String(dateObj.getDate()).padStart(2, '0');
-  return `${year}-${month}-${day}`;
+  try {
+    return dateObj.toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+  } catch {
+    const year = dateObj.getFullYear();
+    const month = String(dateObj.getMonth() + 1).padStart(2, '0');
+    const day = String(dateObj.getDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
+  }
+}
+
+/**
+ * Normalize any date/ISO string or Date into YYYY-MM-DD in Asia/Kolkata IST.
+ * Returns '' if input is empty/invalid.
+ */
+export function toYMD(val) {
+  if (!val) return '';
+  if (typeof val === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(val.trim())) {
+    return val.trim();
+  }
+  const dateObj = new Date(val);
+  if (isNaN(dateObj.getTime())) return '';
+  try {
+    return dateObj.toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+  } catch {
+    return String(val).slice(0, 10);
+  }
 }
 
 /**

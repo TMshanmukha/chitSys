@@ -4,6 +4,7 @@ import { recordAuditLog } from '../services/authService.js';
 import { createNotification } from './notificationController.js';
 import { getTodayIST } from '../utils/dateUtils.js';
 import { broadcastSync } from '../services/realtimeService.js';
+import { computeGroupReserveSummary } from '../utils/auctionReserve.js';
 
 const groupSchema = z.object({
   group_code: z.string().optional(),
@@ -55,7 +56,7 @@ export async function listGroups(req, res, next) {
         COUNT(DISTINCT rs.id) as route_stops_count,
         CAST(GROUP_CONCAT(DISTINCT u.full_name SEPARATOR ', ') AS CHAR) as assigned_agents,
         CAST(GROUP_CONCAT(DISTINCT u.id SEPARATOR ', ') AS CHAR) as assigned_agent_ids,
-        COALESCE((SELECT SUM(GREATEST(COALESCE(a.double_chit_reserve, 0), COALESCE(a.bid_discount, 0))) FROM auctions a WHERE a.group_id = g.id), 0) AS reserved_amount,
+        COALESCE((SELECT SUM(a.double_chit_reserve) FROM auctions a WHERE a.group_id = g.id), 0) AS reserved_amount,
         COALESCE((SELECT SUM(a.bid_discount) FROM auctions a WHERE a.group_id = g.id), 0) AS total_bid_discount,
         COALESCE((SELECT SUM(ama.advance_amount - ama.recovered_amount) FROM admin_member_advances ama WHERE ama.group_id = g.id AND ama.status = 'PENDING_RECOVERY'), 0) AS total_pending_amount
       FROM chit_groups g
@@ -96,27 +97,43 @@ export async function listGroups(req, res, next) {
     // made by one member never offset or hide the unpaid pending dues of another member
     if (rows.length > 0) {
       const groupIds = rows.map((r) => r.id);
-      const [memberColls] = await pool.query(
-        `SELECT 
-           gm.group_id, 
-           gm.member_id, 
-           COALESCE(SUM(c.amount), 0) as paid_today
-         FROM group_memberships gm
-         JOIN chit_groups g ON g.id = gm.group_id
-         LEFT JOIN collections c ON c.group_id = gm.group_id 
-           AND c.member_id = gm.member_id 
-           AND c.verification_status != 'CANCELLED'
-           AND (
-             (g.frequency = 'DAILY' AND c.collection_date = ?)
-             OR (g.frequency = 'MONTHLY' AND c.collection_date >= DATE_SUB(?, INTERVAL 30 DAY))
-           )
-         WHERE gm.group_id IN (?) AND gm.status = 'ACTIVE'
-         GROUP BY gm.group_id, gm.member_id`,
-        [todayIST, todayIST, groupIds]
-      );
+      const [[memberColls], [groupAuctions]] = await Promise.all([
+        pool.query(
+          `SELECT 
+             gm.group_id, 
+             gm.member_id, 
+             COALESCE(SUM(c.amount), 0) as paid_today
+           FROM group_memberships gm
+           JOIN chit_groups g ON g.id = gm.group_id
+           LEFT JOIN collections c ON c.group_id = gm.group_id 
+             AND c.member_id = gm.member_id 
+             AND c.verification_status != 'CANCELLED'
+             AND (
+               (g.frequency = 'DAILY' AND c.collection_date = ?)
+               OR (g.frequency = 'MONTHLY' AND c.collection_date >= DATE_SUB(?, INTERVAL 30 DAY))
+             )
+           WHERE gm.group_id IN (?) AND gm.status = 'ACTIVE'
+           GROUP BY gm.group_id, gm.member_id`,
+          [todayIST, todayIST, groupIds]
+        ),
+        pool.query(
+          `SELECT id, group_id, period_number, draw_number, auction_type,
+                  net_payable_amount, foreman_commission, total_dividend,
+                  double_chit_reserve, opening_carry, available_pool_amount
+           FROM auctions
+           WHERE group_id IN (?)`,
+          [groupIds]
+        ),
+      ]);
 
       const groupMap = new Map(rows.map((r) => [r.id, r]));
       const groupPendingMap = new Map();
+      const groupAuctionsMap = new Map();
+
+      for (const a of groupAuctions) {
+        if (!groupAuctionsMap.has(a.group_id)) groupAuctionsMap.set(a.group_id, []);
+        groupAuctionsMap.get(a.group_id).push(a);
+      }
 
       for (const m of memberColls) {
         const g = groupMap.get(m.group_id);
@@ -132,6 +149,10 @@ export async function listGroups(req, res, next) {
         const memberPending = groupPendingMap.get(row.id) || 0;
         const currentPendingAdminAdvance = parseFloat(row.total_pending_amount || 0);
         row.total_pending_amount = memberPending + currentPendingAdminAdvance;
+        const gAucs = groupAuctionsMap.get(row.id) || [];
+        const reserveSummary = computeGroupReserveSummary(gAucs, row.total_pool_amount);
+        row.reserved_amount = reserveSummary.currentCarryBalance;
+        row.current_carry_balance = reserveSummary.currentCarryBalance;
       }
     }
 
@@ -736,15 +757,25 @@ export async function getGroupDetails(req, res, next) {
 
     let totalDividendsDistributed = 0;
     let totalPrizeDisbursed = 0;
-    let totalDoubleChitReserve = 0;
 
     for (const a of auctions) {
       const divPerMember = parseFloat(a.dividend_per_member) || 0;
       const memCount = group.total_members_limit || 20;
-      totalDividendsDistributed += divPerMember * memCount;
-      totalDoubleChitReserve += parseFloat(a.double_chit_reserve) || 0;
+      const rowDividend = parseFloat(a.total_dividend || 0) || (divPerMember * memCount);
+      totalDividendsDistributed += rowDividend;
       if (a.payout_status === 'DISBURSED') {
         totalPrizeDisbursed += parseFloat(a.net_payable_amount) || 0;
+      }
+    }
+
+    const reserveSummary = computeGroupReserveSummary(auctions, group.total_pool_amount);
+    const totalDoubleChitReserve = reserveSummary.currentCarryBalance;
+    for (const a of auctions) {
+      const meta = reserveSummary.auctionMetaMap.get(Number(a.id));
+      if (meta) {
+        a.opening_carry = meta.opening_carry;
+        a.effective_pool_amount = meta.effective_pool_amount;
+        a.effective_carry_forward = meta.effective_carry_forward;
       }
     }
 

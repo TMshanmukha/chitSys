@@ -39,7 +39,7 @@ export default function AuditLogsPage() {
     );
   }, [logs, searchQuery]);
 
-  const logsPg = usePagination(filteredLogs, 15);
+  const logsPg = usePagination(filteredLogs, 15, `${activeTab}|${searchQuery}`);
 
   return (
     <div className="panel">

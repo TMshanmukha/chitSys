@@ -8,7 +8,8 @@ import { getFriendlyErrorMessage } from '../utils/friendlyError';
 import Pagination, { usePagination } from '../components/Pagination';
 import SearchableSelect from '../components/SearchableSelect';
 import ConfirmModal from '../components/ConfirmModal';
-import { sendWhatsAppMessage, getReceiptWhatsAppText } from '../utils/whatsappUtils';
+import WhatsAppNotifyModal from '../components/WhatsAppNotifyModal';
+import { getReceiptWhatsAppText } from '../utils/whatsappUtils';
 
 const money = (n) => '₹' + Number(n || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 });
 
@@ -40,6 +41,7 @@ export default function AgentDashboard({ defaultTab = 'tasks' }) {
 
   // Filters for My Collections history table
   const [histSearch, setHistSearch] = useState('');
+  const [histDate, setHistDate] = useState('');
   const [histGroup, setHistGroup] = useState('ALL');
   const [histMode, setHistMode] = useState('ALL');
 
@@ -64,6 +66,7 @@ export default function AgentDashboard({ defaultTab = 'tasks' }) {
   const [noteText, setNoteText] = useState('');
   const [savingNote, setSavingNote] = useState(false);
   const [infoTarget, setInfoTarget] = useState(null);
+  const [waRecipients, setWaRecipients] = useState([]);
 
   const [requestEditModal, setRequestEditModal] = useState({
     isOpen: false,
@@ -91,7 +94,7 @@ export default function AgentDashboard({ defaultTab = 'tasks' }) {
     error: '',
   });
 
-  const loadAgentData = async () => {
+  const loadAgentData = async ({ date = histDate, groupId = histGroup, paymentMethod = histMode } = {}) => {
     const token = localStorage.getItem('chit_token') || localStorage.getItem('token');
     if (!token) {
       setLoading(false);
@@ -99,9 +102,14 @@ export default function AgentDashboard({ defaultTab = 'tasks' }) {
       return;
     }
     try {
+      const collectionParams = {};
+      if (date) collectionParams.date = date;
+      if (groupId && groupId !== 'ALL') collectionParams.groupId = groupId;
+      if (paymentMethod && paymentMethod !== 'ALL') collectionParams.paymentMethod = paymentMethod;
+
       const [routesRes, collRes] = await Promise.all([
         api.get('/agent/my-routes'),
-        api.get('/agent/collections'),
+        api.get('/agent/collections', { params: collectionParams }),
       ]);
       if (routesRes.data?.success && routesRes.data.data) {
         setRoutesData({
@@ -202,8 +210,22 @@ export default function AgentDashboard({ defaultTab = 'tasks' }) {
   const filteredHistory = useMemo(() => {
     const q = histSearch.trim().toLowerCase();
     return recentCollections.filter((c) => {
+      if (histDate) {
+        const rawDate = String(c.collection_date || c.created_at || '');
+        let normalizedDate = '';
+        if (/^\d{4}-\d{2}-\d{2}$/.test(rawDate)) {
+          normalizedDate = rawDate;
+        } else if (rawDate) {
+          try {
+            normalizedDate = new Date(rawDate).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+          } catch {
+            normalizedDate = rawDate.slice(0, 10);
+          }
+        }
+        if (normalizedDate && normalizedDate !== histDate) return false;
+      }
       if (histGroup !== 'ALL' && String(c.group_id) !== String(histGroup)) return false;
-      if (histMode !== 'ALL' && String(c.payment_method || '').toUpperCase() !== histMode) return false;
+      if (histMode !== 'ALL' && String(c.payment_method || '').trim().toUpperCase() !== histMode) return false;
       if (!q) return true;
       return (
         String(c.member_name || '').toLowerCase().includes(q) ||
@@ -212,9 +234,9 @@ export default function AgentDashboard({ defaultTab = 'tasks' }) {
         String(c.notes || '').toLowerCase().includes(q)
       );
     });
-  }, [recentCollections, histGroup, histMode, histSearch]);
+  }, [recentCollections, histDate, histGroup, histMode, histSearch]);
 
-  const histPg = usePagination(filteredHistory, 15, `${histGroup}|${histMode}|${histSearch}`);
+  const histPg = usePagination(filteredHistory, 15, `${histDate}|${histGroup}|${histMode}|${histSearch}`);
 
   // Summary Metrics
   const todayCash = Number(routesData.summary?.todayCash || 0);
@@ -476,22 +498,60 @@ export default function AgentDashboard({ defaultTab = 'tasks' }) {
           <div className="toolbar">
             <input
               type="search"
+              aria-label="Search member, chit, receipt, or note"
               value={histSearch}
               onChange={(e) => setHistSearch(e.target.value)}
               placeholder="Search member, chit, receipt, or note..."
             />
-            <select aria-label="Filter history by chit group" value={histGroup} onChange={(e) => setHistGroup(e.target.value)}>
+            <input
+              type="date"
+              aria-label="Filter history by date"
+              value={histDate}
+              onChange={(e) => {
+                const nextDate = e.target.value;
+                setHistDate(nextDate);
+                loadAgentData({ date: nextDate, groupId: histGroup, paymentMethod: histMode });
+              }}
+              style={{ maxWidth: 165 }}
+            />
+            <button
+              type="button"
+              className={histDate === getServerYMD() ? '' : 'secondary'}
+              onClick={() => {
+                const todayYmd = getServerYMD();
+                const nextDate = histDate === todayYmd ? '' : todayYmd;
+                setHistDate(nextDate);
+                loadAgentData({ date: nextDate, groupId: histGroup, paymentMethod: histMode });
+              }}
+            >
+              {histDate === getServerYMD() ? 'All Days' : 'Today'}
+            </button>
+            <select
+              aria-label="Filter history by chit group"
+              value={histGroup}
+              onChange={(e) => {
+                const nextGroup = e.target.value;
+                setHistGroup(nextGroup);
+                loadAgentData({ date: histDate, groupId: nextGroup, paymentMethod: histMode });
+              }}
+            >
               <option value="ALL">All Chit Groups</option>
               {(routesData.groups || []).map((g) => (
                 <option key={g.id} value={g.id}>{g.group_name}</option>
               ))}
             </select>
-            <select aria-label="Filter history by payment mode" value={histMode} onChange={(e) => setHistMode(e.target.value)}>
+            <select
+              aria-label="Filter history by payment mode"
+              value={histMode}
+              onChange={(e) => {
+                const nextMode = e.target.value;
+                setHistMode(nextMode);
+                loadAgentData({ date: histDate, groupId: histGroup, paymentMethod: nextMode });
+              }}
+            >
               <option value="ALL">All Payment Modes</option>
               <option value="CASH">Cash</option>
               <option value="UPI">UPI</option>
-              <option value="BANK_TRANSFER">Bank Transfer</option>
-              <option value="CHEQUE">Cheque</option>
             </select>
           </div>
 
@@ -531,7 +591,16 @@ export default function AgentDashboard({ defaultTab = 'tasks' }) {
                             <button
                               type="button"
                               className="secondary"
-                              onClick={() => sendWhatsAppMessage(c.member_phone, getReceiptWhatsAppText(c))}
+                              onClick={() =>
+                                setWaRecipients([
+                                  {
+                                    key: String(c.id),
+                                    name: c.member_name || 'Member',
+                                    phone: c.member_phone,
+                                    message: getReceiptWhatsAppText(c),
+                                  },
+                                ])
+                              }
                             >
                               WhatsApp
                             </button>
@@ -888,20 +957,59 @@ export default function AgentDashboard({ defaultTab = 'tasks' }) {
 
       {/* Receipt Preview Dialog */}
       {receiptModal && (
-        <div className="app-dialog-backdrop">
-          <section className="app-dialog" role="dialog" aria-modal="true">
-            <div className="app-dialog-mark">✓</div>
-            <h3>Collection Receipt</h3>
-            <div className="app-dialog-message">
-              <b>{receiptModal.memberName}</b> · {receiptModal.groupName}
-              {'\n'}Amount: <b>{money(receiptModal.amount)}</b> ({receiptModal.paymentMethod})
-              {'\n'}Date: {formatDate(receiptModal.date)} · Ref: {receiptModal.receiptNumber || '—'}
+        <div className="app-dialog-backdrop" onClick={() => setReceiptModal(null)}>
+          <section className="app-dialog" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
+            <div className="app-dialog-head">
+              <div className="app-dialog-mark">✓</div>
+              <div className="app-dialog-head-copy">
+                <h3>Collection Receipt</h3>
+                <div className="app-dialog-sub">{receiptModal.groupName}</div>
+              </div>
+              <button type="button" className="app-dialog-close" onClick={() => setReceiptModal(null)} aria-label="Close">
+                ✕
+              </button>
             </div>
+
+            <div className="app-dialog-kv">
+              <div className="app-dialog-row">
+                <span>Member</span>
+                <b>{receiptModal.memberName}</b>
+              </div>
+              <div className="app-dialog-row">
+                <span>Amount</span>
+                <b className="positive">{money(receiptModal.amount)} ({receiptModal.paymentMethod})</b>
+              </div>
+              <div className="app-dialog-row">
+                <span>Date</span>
+                <b>{formatDate(receiptModal.date)}</b>
+              </div>
+              <div className="app-dialog-row">
+                <span>Receipt Ref</span>
+                <b>{receiptModal.receiptNumber || '—'}</b>
+              </div>
+              <div className="app-dialog-row">
+                <span>Collected By</span>
+                <b>{receiptModal.agentName || 'Collection Agent'}</b>
+              </div>
+            </div>
+
             <div className="app-dialog-actions">
               {receiptModal.memberPhone && (
                 <button
                   type="button"
-                  onClick={() => sendWhatsAppMessage(receiptModal.memberPhone, getReceiptWhatsAppText(receiptModal))}
+                  className="wa-btn"
+                  onClick={() => {
+                    const r = receiptModal;
+                    setReceiptModal(null);
+                    setWaRecipients([
+                      {
+                        key: r.receiptNumber || r.memberPhone,
+                        name: r.memberName || 'Member',
+                        phone: r.memberPhone,
+                        message: getReceiptWhatsAppText(r),
+                      },
+                    ]);
+                  }}
                 >
                   WhatsApp Receipt
                 </button>
@@ -916,20 +1024,50 @@ export default function AgentDashboard({ defaultTab = 'tasks' }) {
 
       {/* Member Info Dialog */}
       {infoTarget && (
-        <div className="app-dialog-backdrop">
-          <section className="app-dialog" role="dialog" aria-modal="true">
-            <div className="app-dialog-mark">#{infoTarget.ticketNo}</div>
-            <h3>{infoTarget.memberName}</h3>
-            <div className="app-dialog-message">
-              Chit: <b>{infoTarget.groupName}</b> ({infoTarget.frequency})
-              {'\n'}Phone: {infoTarget.phone || '—'}
-              {'\n'}Instalment: <b>{money(infoTarget.installmentAmt)}</b>
-              {'\n'}Status: {infoTarget.statusLabel}
-              {infoTarget.rawMember?.days_covered !== undefined && (
-                `\nProgress: ${infoTarget.rawMember.days_covered} paid · ${infoTarget.rawMember.days_remaining} remaining`
-              )}
-              {infoTarget.note ? `\nNote: ${infoTarget.note}` : ''}
+        <div className="app-dialog-backdrop" onClick={() => setInfoTarget(null)}>
+          <section className="app-dialog" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
+            <div className="app-dialog-head">
+              <div className="app-dialog-mark">#{infoTarget.ticketNo}</div>
+              <div className="app-dialog-head-copy">
+                <h3>{infoTarget.memberName}</h3>
+                <div className="app-dialog-sub">{infoTarget.groupName} · {infoTarget.frequency}</div>
+              </div>
+              <button type="button" className="app-dialog-close" onClick={() => setInfoTarget(null)} aria-label="Close">
+                ✕
+              </button>
             </div>
+
+            <div className="app-dialog-kv">
+              <div className="app-dialog-row">
+                <span>Chit Group</span>
+                <b>{infoTarget.groupName} ({infoTarget.frequency})</b>
+              </div>
+              <div className="app-dialog-row">
+                <span>Phone</span>
+                <b>{infoTarget.phone || '—'}</b>
+              </div>
+              <div className="app-dialog-row">
+                <span>Instalment</span>
+                <b>{money(infoTarget.installmentAmt)}</b>
+              </div>
+              <div className="app-dialog-row">
+                <span>Status</span>
+                <span className="pill">{infoTarget.statusLabel}</span>
+              </div>
+              {infoTarget.rawMember?.days_covered !== undefined && (
+                <div className="app-dialog-row">
+                  <span>Progress</span>
+                  <b>{infoTarget.rawMember.days_covered} paid · {infoTarget.rawMember.days_remaining} remaining</b>
+                </div>
+              )}
+              {infoTarget.note && (
+                <div className="app-dialog-row">
+                  <span>Note</span>
+                  <b>{infoTarget.note}</b>
+                </div>
+              )}
+            </div>
+
             <div className="app-dialog-actions">
               {!infoTarget.isCompleted && (
                 <button
@@ -953,12 +1091,17 @@ export default function AgentDashboard({ defaultTab = 'tasks' }) {
 
       {/* Unpaid Remark Dialog */}
       {noteTarget && (
-        <div className="app-dialog-backdrop">
-          <section className="app-dialog" role="dialog" aria-modal="true">
-            <div className="app-dialog-mark">✎</div>
-            <h3>Add Member Note</h3>
-            <div className="app-dialog-message">
-              {noteTarget.memberName} · {noteTarget.groupName}
+        <div className="app-dialog-backdrop" onClick={() => setNoteTarget(null)}>
+          <section className="app-dialog" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
+            <div className="app-dialog-head">
+              <div className="app-dialog-mark">✎</div>
+              <div className="app-dialog-head-copy">
+                <h3>Add Member Note</h3>
+                <div className="app-dialog-sub">{noteTarget.memberName} · {noteTarget.groupName}</div>
+              </div>
+              <button type="button" className="app-dialog-close" onClick={() => setNoteTarget(null)} aria-label="Close">
+                ✕
+              </button>
             </div>
             <form onSubmit={handleSaveNote}>
               <input
@@ -982,12 +1125,22 @@ export default function AgentDashboard({ defaultTab = 'tasks' }) {
 
       {/* Request Edit Dialog */}
       {requestEditModal.isOpen && (
-        <div className="app-dialog-backdrop">
-          <section className="app-dialog" role="dialog" aria-modal="true">
-            <div className="app-dialog-mark">✎</div>
-            <h3>Request Collection Edit</h3>
-            <div className="app-dialog-message">
-              {requestEditModal.member?.full_name} · Current: {money(requestEditModal.currentAmount)}
+        <div className="app-dialog-backdrop" onClick={() => setRequestEditModal((p) => ({ ...p, isOpen: false }))}>
+          <section className="app-dialog" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
+            <div className="app-dialog-head">
+              <div className="app-dialog-mark">✎</div>
+              <div className="app-dialog-head-copy">
+                <h3>Request Collection Edit</h3>
+                <div className="app-dialog-sub">{requestEditModal.member?.full_name} · Current: {money(requestEditModal.currentAmount)}</div>
+              </div>
+              <button
+                type="button"
+                className="app-dialog-close"
+                onClick={() => setRequestEditModal((p) => ({ ...p, isOpen: false }))}
+                aria-label="Close"
+              >
+                ✕
+              </button>
             </div>
             {requestEditModal.error && (
               <div className="note" style={{ borderColor: '#f7d6d8', background: '#fff0f0', color: '#a63e3e', marginTop: 10 }}>
@@ -1075,6 +1228,12 @@ export default function AgentDashboard({ defaultTab = 'tasks' }) {
           </section>
         </div>
       )}
+
+      <WhatsAppNotifyModal
+        isOpen={waRecipients.length > 0}
+        onClose={() => setWaRecipients([])}
+        recipients={waRecipients}
+      />
     </>
   );
 }

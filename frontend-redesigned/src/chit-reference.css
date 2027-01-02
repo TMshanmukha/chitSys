@@ -268,3 +268,44 @@ html{background:#f5f6f8;scroll-behavior:smooth}body{background:linear-gradient(1
 .field label,label,#modal:not(.hidden) .dialog .field label{color:#3d4b61!important;font-size:12px!important}
 .positive{color:#11744f!important}
 .negative{color:#b42c37!important}
+
+/* Clean Unified Apple-Light Dialog & WhatsApp Preview Styling */
+.app-dialog-backdrop{position:fixed!important;inset:0!important;z-index:9999!important;background:rgba(18,30,49,.46)!important;backdrop-filter:blur(6px)!important;-webkit-backdrop-filter:blur(6px)!important;display:flex!important;align-items:center!important;justify-content:center!important;padding:16px!important;overflow-y:auto!important;animation:none!important}
+.app-dialog{width:min(480px,100%)!important;max-height:92vh!important;overflow-y:auto!important;background:#ffffff!important;border:1px solid #e2e9f3!important;border-radius:20px!important;padding:22px 24px!important;box-shadow:0 24px 70px rgba(20,35,61,.20)!important;color:#172033!important;position:relative;animation:none!important;transform:none!important}
+.app-dialog-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px}
+.app-dialog-head-left{display:flex;align-items:center;gap:12px;min-width:0;flex:1}
+.app-dialog-head-copy,.app-dialog-title-wrap{flex:1;min-width:0}
+.app-dialog-mark{width:40px!important;height:40px!important;flex:none;border-radius:12px!important;background:#edf3ff!important;color:#2463c7!important;border:1px solid #dce7fb!important;display:grid!important;place-items:center!important;font-size:15px!important;font-weight:800!important;margin:0!important;animation:none!important}
+.app-dialog-mark.whatsapp,.app-dialog-mark.wa{background:#effaf5!important;color:#11744f!important;border-color:#d5eee1!important}
+.app-dialog-mark.warn{background:#fff8e8!important;color:#9a6700!important;border-color:#f4e2b4!important}
+.app-dialog-mark.danger{background:#fff0f0!important;color:#b42c37!important;border-color:#f7d6d8!important}
+.app-dialog h3{margin:0!important;font-size:17px!important;font-weight:750!important;line-height:1.25!important;color:#172033!important;letter-spacing:-.2px}
+.app-dialog-sub{font-size:12px;color:#566378;margin-top:2px;font-weight:500;overflow-wrap:anywhere}
+.app-dialog-close,:where(.cm-ref) .app-dialog-close{width:32px!important;height:32px!important;min-width:32px!important;min-height:32px!important;padding:0!important;border-radius:9px!important;background:#f0f3f8!important;color:#566378!important;border:1px solid #e4e9f0!important;box-shadow:none!important;display:inline-flex!important;align-items:center!important;justify-content:center!important;flex:none}
+.app-dialog-close:hover,:where(.cm-ref) .app-dialog-close:hover{background:#e6ebf3!important;color:#172033!important;transform:none!important}
+.app-dialog-message{white-space:pre-line;color:#566378!important;line-height:1.6;font-size:13px;background:transparent!important;border:0!important;border-radius:0!important;box-shadow:none!important;padding:0!important}
+.app-dialog-kv,.app-dialog-details{margin-top:12px;background:#f9fbfe;border:1px solid #e6ecf4;border-radius:14px;overflow:hidden}
+.app-dialog-row,.app-dialog-detail-row{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;padding:10px 14px;border-bottom:1px solid #edf1f6;font-size:13px}
+.app-dialog-row:last-child,.app-dialog-detail-row:last-child{border-bottom:0}
+.app-dialog-row span,.app-dialog-detail-row span{color:#566378;font-size:12px;font-weight:600;flex:none}
+.app-dialog-row strong,.app-dialog-row b,.app-dialog-detail-row b,.app-dialog-detail-row strong{color:#172033;font-weight:650;text-align:right;overflow-wrap:anywhere}
+.app-dialog-steps{display:grid;gap:8px;margin:12px 0;background:transparent!important;border:0!important;box-shadow:none!important;padding:0!important}
+.app-dialog-step{display:flex;gap:10px;align-items:center;padding:10px 12px;border:1px solid #e6ebf0!important;border-radius:12px!important;background:#f8fafc!important;color:#334155!important;font-size:12.5px}
+.app-dialog-step b{display:grid;place-items:center;flex:none;width:24px;height:24px;border-radius:50%;background:#edf3ff!important;color:#2463c7!important;font-size:11px}
+.app-dialog-wa-preview{margin-top:10px;background:#f8fafc;border:1px solid #dce7fb;border-radius:14px;padding:12px 14px}
+.app-dialog-wa-label{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:11px;font-weight:700;color:#566378;text-transform:uppercase;letter-spacing:.4px;margin-bottom:8px}
+.app-dialog input,.app-dialog select{width:100%;margin-top:10px;padding:10px 12px;min-height:42px;border:1px solid #dce4ef;border-radius:10px;background:#fbfcfe;color:#172033;font-size:13px;outline:none}
+.app-dialog textarea{width:100%;margin-top:10px;padding:10px 12px;border:1px solid #dce4ef;border-radius:10px;background:#fbfcfe;color:#172033;font-size:13px;outline:none}
+.app-dialog .app-dialog-wa-textarea{width:100%!important;margin-top:0!important;padding:11px 13px!important;border:1px solid #dbe3ef!important;border-radius:10px!important;background:#ffffff!important;color:#172033!important;font-size:13px!important;line-height:1.55!important;min-height:185px!important;height:auto!important;resize:vertical}
+.app-dialog .field label{display:block;font-size:11.5px;font-weight:700;color:#43536b;margin-bottom:4px}
+.app-dialog .field input,.app-dialog .field select{margin-top:0}
+.app-dialog-recipient-list{margin-top:12px;display:grid;gap:8px;max-height:240px;overflow-y:auto}
+.app-dialog-recipient-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;border-radius:12px;border:1px solid #e6ebf0;background:#f8fafc;font-size:12.5px}
+.app-dialog-actions{display:flex!important;align-items:center!important;justify-content:flex-end!important;gap:9px!important;flex-wrap:wrap!important;margin-top:18px!important;padding-top:14px!important;background:transparent!important;border:0!important;border-top:1px solid #edf1f6!important;border-radius:0!important;box-shadow:none!important}
+.app-dialog-actions button{min-width:96px;min-height:38px;padding:8px 16px!important;border-radius:10px!important;font-size:13px!important;font-weight:650!important;background:#2463c7;color:#ffffff;border:1px solid transparent;box-shadow:none!important}
+:where(.cm-ref) .app-dialog-actions button.secondary,:where(.cm-ref) .app-dialog-actions button.cancel,.app-dialog-actions button.secondary,.app-dialog-actions button.cancel{background:#f0f3f8!important;color:#42516a!important;border:1px solid #e4e9f0!important;box-shadow:none!important}
+:where(.cm-ref) .app-dialog-actions button.secondary:hover,:where(.cm-ref) .app-dialog-actions button.cancel:hover,.app-dialog-actions button.secondary:hover,.app-dialog-actions button.cancel:hover{background:#e5ebf3!important;color:#172033!important}
+.app-dialog-actions button.danger{background:#fff0f0!important;color:#b42c37!important;border:1px solid #f7d6d8!important;box-shadow:none!important}
+.app-dialog-actions button.whatsapp-btn,.app-dialog-actions button.wa-btn,:where(.cm-ref) .app-dialog-actions button.whatsapp-btn,:where(.cm-ref) .app-dialog-actions button.wa-btn{background:#11744f!important;color:#ffffff!important;border:1px solid #11744f!important;box-shadow:none!important}
+.app-dialog-actions button.whatsapp-btn:hover,.app-dialog-actions button.wa-btn:hover{background:#0e6242!important}
+@media(max-width:650px){.app-dialog{padding:18px!important;border-radius:16px!important}.app-dialog-row,.app-dialog-detail-row{flex-direction:column;gap:3px}.app-dialog-row strong,.app-dialog-row b,.app-dialog-detail-row b{text-align:left}.app-dialog-actions{justify-content:stretch}.app-dialog-actions button{flex:1}}

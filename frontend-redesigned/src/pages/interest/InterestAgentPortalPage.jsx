@@ -12,12 +12,14 @@ import { useAuth } from '../../context/AuthContext';
 import { useRealtimeSync } from '../../context/RealtimeContext';
 import { useNotifications } from '../../context/NotificationContext';
 import { formatCurrency, formatDate, getServerYMD, onServerTimeSync } from '../../utils/interestUtils';
+import { toYMD } from '../../utils/dateUtils';
 import { getFriendlyErrorMessage } from '../../utils/friendlyError';
 import FinLendChangePasswordModal from '../../components/interest-ui/FinLendChangePasswordModal';
 import FinLendAgentDayClosingPage from './FinLendAgentDayClosingPage';
 import NotificationsPage from '../NotificationsPage';
 import NotificationBell from '../../components/NotificationBell';
 import ConfirmModal from '../../components/ConfirmModal';
+import WhatsAppNotifyModal from '../../components/WhatsAppNotifyModal';
 import Pagination, { usePagination } from '../../components/Pagination';
 
 const AGENT_TABS = [
@@ -54,6 +56,8 @@ export default function InterestAgentPortalPage() {
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState('ALL'); // ALL | PENDING | PAID | OVERDUE
   const [receiptSearch, setReceiptSearch] = useState('');
+  const [receiptDate, setReceiptDate] = useState('');
+  const [receiptMode, setReceiptMode] = useState('ALL');
 
   // Modals
   const [selectedLoan, setSelectedLoan] = useState(null);
@@ -66,12 +70,13 @@ export default function InterestAgentPortalPage() {
   const [showCollectConfirm, setShowCollectConfirm] = useState(false);
   const [lastReceipt, setLastReceipt] = useState(null);
   const [infoLoan, setInfoLoan] = useState(null);
+  const [waRecipients, setWaRecipients] = useState([]);
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
 
   const [pwdForcedClosed, setPwdForcedClosed] = useState(false);
   const mustChangePassword = Boolean(user?.interest_profile?.must_change_password) && !pwdForcedClosed;
 
-  const loadData = async (isManual = false) => {
+  const loadData = async (isManual = false, overrides = {}) => {
     const token = localStorage.getItem('chit_token') || localStorage.getItem('token');
     if (!token) {
       setLoading(false);
@@ -83,9 +88,15 @@ export default function InterestAgentPortalPage() {
       else setLoading(true);
       setError('');
 
+      const activeDate = overrides.date !== undefined ? overrides.date : receiptDate;
+      const activeMode = overrides.paymentMethod !== undefined ? overrides.paymentMethod : receiptMode;
+      const summaryParams = {};
+      if (activeDate) summaryParams.date = activeDate;
+      if (activeMode && activeMode !== 'ALL') summaryParams.paymentMethod = activeMode;
+
       const [assignedRes, summaryRes] = await Promise.all([
         api.get('/interest/agent/assigned-customers'),
-        api.get('/interest/agent/summary').catch(() => ({ data: { success: false } })),
+        api.get('/interest/agent/summary', { params: summaryParams }).catch(() => ({ data: { success: false } })),
       ]);
 
       if (assignedRes.data?.success) {
@@ -159,17 +170,20 @@ export default function InterestAgentPortalPage() {
 
   const filteredRecentCollections = useMemo(() => {
     const q = receiptSearch.trim().toLowerCase();
-    if (!q) return recentCollections;
-    return recentCollections.filter(
-      (col) =>
+    return recentCollections.filter((col) => {
+      if (receiptDate && toYMD(col.collection_date || col.created_at) !== receiptDate) return false;
+      if (receiptMode !== 'ALL' && String(col.payment_method || '').trim().toUpperCase() !== receiptMode) return false;
+      if (!q) return true;
+      return (
         String(col.customer_name || '').toLowerCase().includes(q) ||
         String(col.receipt_number || '').toLowerCase().includes(q) ||
         String(col.payment_method || '').toLowerCase().includes(q)
-    );
-  }, [recentCollections, receiptSearch]);
+      );
+    });
+  }, [recentCollections, receiptDate, receiptMode, receiptSearch]);
 
   const agentLoansPg = usePagination(filteredLoans, 12, `${search}|${filter}`);
-  const agentColsPg = usePagination(filteredRecentCollections, 12, receiptSearch);
+  const agentColsPg = usePagination(filteredRecentCollections, 12, `${receiptDate}|${receiptMode}|${receiptSearch}`);
 
   const openCollectSheet = (loan) => {
     setSelectedLoan(loan);
@@ -226,21 +240,19 @@ export default function InterestAgentPortalPage() {
     }
   };
 
-  const getWhatsAppShareUrl = (receipt) => {
-    if (!receipt) return '#';
-    const phone = String(receipt.customer_phone || '').replace(/\D/g, '');
-    if (phone.length < 10) return '#';
-    const cleanPhone = phone.length === 10 ? `91${phone}` : phone;
-    const text = encodeURIComponent(
-      `*FinLend Pro Payment Receipt*\n` +
-      `Receipt No: ${receipt.receipt_number || 'REC'}\n` +
-      `Customer: ${receipt.customer_name || ''}\n` +
-      `Loan Acc: ${receipt.loan_account_number || ''}\n` +
-      `Amount Received: ₹${Number(receipt.amount_collected || 0).toLocaleString('en-IN')}\n` +
-      `Mode: ${receipt.payment_method || 'CASH'}\n` +
-      `Date: ${receipt.collection_date || todayStr}\n\nThank you for your payment!`
-    );
-    return `https://wa.me/${cleanPhone}?text=${text}`;
+  const buildFinLendWhatsAppText = (receipt) => {
+    if (!receipt) return '';
+    return `Dear ${receipt.customer_name || 'Customer'},
+
+PAYMENT RECEIPT
+Loan Account: ${receipt.loan_account_number || '—'}
+Amount Received: ₹${Number(receipt.amount_collected || 0).toLocaleString('en-IN')}
+Payment Mode: ${receipt.payment_method || 'Cash'}
+Payment Date: ${formatDate(receipt.collection_date || todayStr)}
+Receipt No: ${receipt.receipt_number || 'REC'}
+
+Thank you.
+FinLend Pro`;
   };
 
   const currentTabTitle = AGENT_TABS.find((t) => t.key === activeTab)?.label || 'Collect & Loans';
@@ -377,18 +389,54 @@ export default function InterestAgentPortalPage() {
                 <div className="panel">
                   <div className="panelhead">
                     <div>
-                      <h3>Today&apos;s Receipts ({filteredRecentCollections.length})</h3>
-                      <div className="muted">Confirmed loan repayments collected today</div>
+                      <h3>Collection Receipts ({filteredRecentCollections.length})</h3>
+                      <div className="muted">Confirmed loan repayments collected</div>
                     </div>
                   </div>
 
                   <div className="toolbar">
                     <input
                       type="search"
+                      aria-label="Search receipt #, customer, or mode"
                       value={receiptSearch}
                       onChange={(e) => setReceiptSearch(e.target.value)}
                       placeholder="Search receipt #, customer, or mode..."
                     />
+                    <input
+                      type="date"
+                      aria-label="Filter receipts by date"
+                      value={receiptDate}
+                      onChange={(e) => {
+                        const nextDate = e.target.value;
+                        setReceiptDate(nextDate);
+                        loadData(true, { date: nextDate, paymentMethod: receiptMode });
+                      }}
+                      style={{ maxWidth: 165 }}
+                    />
+                    <button
+                      type="button"
+                      className={receiptDate === todayStr ? '' : 'secondary'}
+                      onClick={() => {
+                        const nextDate = receiptDate === todayStr ? '' : todayStr;
+                        setReceiptDate(nextDate);
+                        loadData(true, { date: nextDate, paymentMethod: receiptMode });
+                      }}
+                    >
+                      {receiptDate === todayStr ? 'All Days' : 'Today'}
+                    </button>
+                    <select
+                      aria-label="Filter receipts by payment mode"
+                      value={receiptMode}
+                      onChange={(e) => {
+                        const nextMode = e.target.value;
+                        setReceiptMode(nextMode);
+                        loadData(true, { date: receiptDate, paymentMethod: nextMode });
+                      }}
+                    >
+                      <option value="ALL">All Payment Modes</option>
+                      <option value="CASH">Cash</option>
+                      <option value="UPI">UPI</option>
+                    </select>
                   </div>
 
                   <div className="tablewrap">
@@ -419,14 +467,22 @@ export default function InterestAgentPortalPage() {
                               <td>
                                 <div className="actions">
                                   {col.customer_phone && (
-                                    <a
-                                      href={getWhatsAppShareUrl(col)}
-                                      target="_blank"
-                                      rel="noreferrer"
-                                      style={{ textDecoration: 'none' }}
+                                    <button
+                                      type="button"
+                                      className="secondary"
+                                      onClick={() =>
+                                        setWaRecipients([
+                                          {
+                                            key: String(col.id),
+                                            name: col.customer_name || 'Customer',
+                                            phone: col.customer_phone,
+                                            message: buildFinLendWhatsAppText(col),
+                                          },
+                                        ])
+                                      }
                                     >
-                                      <button type="button" className="secondary">WhatsApp</button>
-                                    </a>
+                                      WhatsApp
+                                    </button>
                                   )}
                                 </div>
                               </td>
@@ -633,18 +689,42 @@ export default function InterestAgentPortalPage() {
 
       {/* Quick Loan Info Dialog */}
       {infoLoan && (
-        <div className="app-dialog-backdrop">
-          <section className="app-dialog" role="dialog" aria-modal="true">
-            <div className="app-dialog-mark">₹</div>
-            <h3>{infoLoan.customer_name}</h3>
-            <div className="app-dialog-message">
-              Loan Account: <b>{infoLoan.loan_account_number}</b>
-              {'\n'}Phone: {infoLoan.customer_phone || '—'}
-              {'\n'}Instalment: <b>{formatCurrency(infoLoan.installment_amount)}</b>
-              {'\n'}Due Today: <b>{formatCurrency(infoLoan.current_due_amount || 0)}</b>
-              {'\n'}Principal Outstanding: {formatCurrency(infoLoan.principal_outstanding || 0)}
-              {'\n'}Interest Outstanding: {formatCurrency(infoLoan.interest_outstanding || 0)}
+        <div className="app-dialog-backdrop" onClick={() => setInfoLoan(null)}>
+          <section className="app-dialog" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
+            <div className="app-dialog-head">
+              <div className="app-dialog-mark">₹</div>
+              <div className="app-dialog-head-copy">
+                <h3>{infoLoan.customer_name}</h3>
+                <div className="app-dialog-sub">Loan Account {infoLoan.loan_account_number}</div>
+              </div>
+              <button type="button" className="app-dialog-close" onClick={() => setInfoLoan(null)} aria-label="Close">
+                ✕
+              </button>
             </div>
+
+            <div className="app-dialog-kv">
+              <div className="app-dialog-row">
+                <span>Phone</span>
+                <b>{infoLoan.customer_phone || '—'}</b>
+              </div>
+              <div className="app-dialog-row">
+                <span>Instalment</span>
+                <b>{formatCurrency(infoLoan.installment_amount)}</b>
+              </div>
+              <div className="app-dialog-row">
+                <span>Due Today</span>
+                <b className="positive">{formatCurrency(infoLoan.current_due_amount || 0)}</b>
+              </div>
+              <div className="app-dialog-row">
+                <span>Principal Outstanding</span>
+                <b>{formatCurrency(infoLoan.principal_outstanding || 0)}</b>
+              </div>
+              <div className="app-dialog-row">
+                <span>Interest Outstanding</span>
+                <b>{formatCurrency(infoLoan.interest_outstanding || 0)}</b>
+              </div>
+            </div>
+
             <div className="app-dialog-actions">
               <button
                 type="button"
@@ -666,25 +746,54 @@ export default function InterestAgentPortalPage() {
 
       {/* Success Receipt Dialog */}
       {lastReceipt && (
-        <div className="app-dialog-backdrop">
-          <section className="app-dialog" role="dialog" aria-modal="true">
-            <div className="app-dialog-mark">✓</div>
-            <h3>Payment Recorded</h3>
-            <div className="app-dialog-message">
-              <b>{lastReceipt.customer_name}</b> · {lastReceipt.loan_account_number}
-              {'\n'}Amount: <b>{formatCurrency(lastReceipt.amount_collected)}</b> ({lastReceipt.payment_method})
-              {'\n'}Receipt: {lastReceipt.receipt_number || '—'}
+        <div className="app-dialog-backdrop" onClick={() => setLastReceipt(null)}>
+          <section className="app-dialog" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
+            <div className="app-dialog-head">
+              <div className="app-dialog-mark">✓</div>
+              <div className="app-dialog-head-copy">
+                <h3>Payment Recorded</h3>
+                <div className="app-dialog-sub">{lastReceipt.loan_account_number}</div>
+              </div>
+              <button type="button" className="app-dialog-close" onClick={() => setLastReceipt(null)} aria-label="Close">
+                ✕
+              </button>
             </div>
+
+            <div className="app-dialog-kv">
+              <div className="app-dialog-row">
+                <span>Customer</span>
+                <b>{lastReceipt.customer_name}</b>
+              </div>
+              <div className="app-dialog-row">
+                <span>Amount Collected</span>
+                <b className="positive">{formatCurrency(lastReceipt.amount_collected)} ({lastReceipt.payment_method})</b>
+              </div>
+              <div className="app-dialog-row">
+                <span>Receipt No</span>
+                <b>{lastReceipt.receipt_number || '—'}</b>
+              </div>
+            </div>
+
             <div className="app-dialog-actions">
               {lastReceipt.customer_phone && (
-                <a
-                  href={getWhatsAppShareUrl(lastReceipt)}
-                  target="_blank"
-                  rel="noreferrer"
-                  style={{ textDecoration: 'none' }}
+                <button
+                  type="button"
+                  className="wa-btn"
+                  onClick={() => {
+                    const r = lastReceipt;
+                    setLastReceipt(null);
+                    setWaRecipients([
+                      {
+                        key: r.receipt_number || r.customer_phone,
+                        name: r.customer_name || 'Customer',
+                        phone: r.customer_phone,
+                        message: buildFinLendWhatsAppText(r),
+                      },
+                    ]);
+                  }}
                 >
-                  <button type="button">WhatsApp Receipt</button>
-                </a>
+                  WhatsApp Receipt
+                </button>
               )}
               <button type="button" className="secondary" onClick={() => setLastReceipt(null)}>
                 Done
@@ -693,6 +802,12 @@ export default function InterestAgentPortalPage() {
           </section>
         </div>
       )}
+
+      <WhatsAppNotifyModal
+        isOpen={waRecipients.length > 0}
+        onClose={() => setWaRecipients([])}
+        recipients={waRecipients}
+      />
 
       <ConfirmModal
         isOpen={showCollectConfirm}

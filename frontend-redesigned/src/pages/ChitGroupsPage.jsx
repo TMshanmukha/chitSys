@@ -448,9 +448,23 @@ export default function ChitGroupsPage() {
         .filter((a) => a.payout_status === 'DISBURSED' || a.payout_status === 'PAID')
         .reduce((s, a) => s + Number(a.net_payable_amount || 0), 0);
     const commission = recentAuctions.reduce((s, a) => s + Number(a.foreman_commission || 0), 0);
+    const draw1Periods = new Set(
+      recentAuctions.filter((a) => Number(a.draw_number || 1) === 1).map((a) => a.period_number)
+    ).size;
+    const totalPoolContributed = draw1Periods * Number(g.total_pool_amount || 0);
+    const totalAllocatedFromPool = recentAuctions.reduce(
+      (s, a) =>
+        s +
+        Number(a.net_payable_amount || 0) +
+        Number(a.foreman_commission || 0) +
+        Number(a.total_dividend || 0),
+      0
+    );
+    const computedCarry = Math.max(0, Math.round((totalPoolContributed - totalAllocatedFromPool) * 100) / 100);
     const carry =
-      Number(detailGroup.financials?.totalDoubleChitReserve ?? 0) ||
-      recentAuctions.reduce((s, a) => s + Number(a.double_chit_reserve || 0), 0);
+      detailGroup.financials?.totalDoubleChitReserve !== undefined
+        ? Number(detailGroup.financials.totalDoubleChitReserve)
+        : computedCarry;
     const installment = Number(g.installment_amount || 0);
     const duration = Number(g.duration_periods || 0);
     const expected = installment * duration * enrolled.length;
@@ -773,6 +787,26 @@ export default function ChitGroupsPage() {
                     });
                     return grouped.map(({ key, p1, p2 }) => {
                       const main = p1 || p2;
+                      const p1Net = Number(p1?.net_payable_amount || 0);
+                      const p1Comm = Number(p1?.foreman_commission || 0);
+                      const p2Net = Number(p2?.net_payable_amount || 0);
+                      const p2Comm = Number(p2?.foreman_commission || 0);
+                      const periodDiv = Number(main?.total_dividend || 0);
+                      const effectiveFromApi = (p2 || p1)?.effective_carry_forward;
+                      const storedReserve = Number((p2 || p1)?.double_chit_reserve || 0);
+                      const periodCarry =
+                        effectiveFromApi !== undefined
+                          ? Number(effectiveFromApi)
+                          : periodDiv > 0
+                            ? 0
+                            : storedReserve > 0
+                              ? storedReserve
+                              : Math.max(
+                                  0,
+                                  Math.round(
+                                    (Number(g.total_pool_amount || 0) - (p1Net + p1Comm + p2Net + p2Comm)) * 100
+                                  ) / 100
+                                );
                       return (
                         <tr key={key}>
                           <td>Period {main.period_number}</td>
@@ -783,7 +817,7 @@ export default function ChitGroupsPage() {
                           <td><b>{p2?.winner_name || '—'}</b></td>
                           <td>{p2 ? money(p2.net_payable_amount) : '—'}</td>
                           <td>{p2 ? money(p2.foreman_commission) : '—'}</td>
-                          <td>{money((p2 || p1)?.double_chit_reserve || 0)}</td>
+                          <td>{money(periodCarry)}</td>
                           <td>
                             {Number(main.total_dividend || 0) > 0
                               ? `${money(main.total_dividend)} total · ${money(main.dividend_per_member)} each`

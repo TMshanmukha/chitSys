@@ -80,7 +80,7 @@ export default function PassbookPage() {
   const auctions = Array.isArray(passbookData?.auctionsWon) ? passbookData.auctionsWon : [];
   const dividends = Array.isArray(passbookData?.dividendsLedger) ? passbookData.dividendsLedger : [];
   const sum = passbookData?.summary || {};
-  const totalPayable = enrolled.reduce((s, eg) => s + Number(eg.total_chit_value || 0), 0);
+  const totalPayable = enrolled.reduce((s, eg) => s + Number(eg.total_payable_in_group || eg.total_chit_value || 0), 0);
   const net = Number(sum.netPosition || 0);
   const netPct = totalPayable > 0 ? Math.min(100, (Math.abs(net) / totalPayable) * 100) : 0;
 
@@ -299,7 +299,7 @@ export default function PassbookPage() {
                   <div className="cards">
                     <div className="card">
                       <small>Chit payable</small>
-                      <div className="metric">{money(x.total_chit_value)}</div>
+                      <div className="metric">{money(x.total_payable_in_group || x.total_chit_value)}</div>
                     </div>
                     <div className="card">
                       <small>Paid in this chit</small>

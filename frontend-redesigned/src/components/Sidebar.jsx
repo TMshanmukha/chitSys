@@ -18,7 +18,6 @@ import {
   ChevronDown,
   ChevronUp,
   ArrowUpRight,
-  BookOpen,
 } from 'lucide-react';
 import { useNotifications } from '../context/NotificationContext';
 
@@ -32,7 +31,6 @@ const OVERVIEW_ITEMS = [
   { name: 'Collections', path: '/admin/collections', icon: Receipt },
   { name: 'Auctions', path: '/admin/auctions', icon: Gavel },
   { name: 'Payouts', path: '/admin/payouts', icon: ArrowUpRight },
-  { name: 'Member Passbook', path: '/admin/passbook', icon: BookOpen },
   { name: 'Reports', path: '/admin/reports', icon: FileBarChart },
 ];
 

@@ -1,5 +1,5 @@
 import crypto from 'crypto';
-import { pool } from '../config/db.js';
+import { pool, ensureSettingsTable } from '../config/db.js';
 import bcrypt from 'bcryptjs';
 import { recordAuditLog } from '../services/authService.js';
 import { createNotification } from './notificationController.js';
@@ -7,6 +7,7 @@ import { getMonthlyCycleInfo } from '../utils/cycleHelper.js';
 import { getTodayIST, getCurrentTimeIST } from '../utils/dateUtils.js';
 import { broadcastSync } from '../services/realtimeService.js';
 import { normalizeGender, sanitizePhotoUrl } from '../utils/profileUtils.js';
+import { computeGroupReserveSummary } from '../utils/auctionReserve.js';
 
 export async function getAuditLogs(req, res, next) {
   try {
@@ -217,6 +218,8 @@ export async function getDashboardOverview(req, res, next) {
       [recentAuctions],
       [filterGroupsRows],
       [filterAgentsRows],
+      [[allTimeCollRow]],
+      [allAuctionsForReserve],
     ] = await Promise.all([
       pool.query(`
         SELECT 
@@ -290,10 +293,14 @@ export async function getDashboardOverview(req, res, next) {
           COUNT(CASE WHEN g.frequency = 'DAILY' THEN a.id END) as dailyAuctionsCount,
           COUNT(CASE WHEN g.frequency = 'MONTHLY' THEN a.id END) as monthlyAuctionsCount,
           COALESCE(SUM(a.total_dividend), 0) as totalDividendsGenerated,
-          COALESCE(SUM(a.net_payable_amount), 0) as totalPrizeMoneyDisbursed
+          COALESCE(SUM(a.net_payable_amount), 0) as totalPrizeMoneyDisbursed,
+          COALESCE(SUM(CASE WHEN a.payout_status IN ('DISBURSED', 'PAID') THEN a.net_payable_amount ELSE 0 END), 0) as totalPayoutsPaid,
+          COALESCE(SUM(CASE WHEN a.payout_status IN ('DISBURSED', 'PAID') AND (DATE(a.auction_date) = ? OR DATE(a.updated_at) = ?) THEN a.net_payable_amount ELSE 0 END), 0) as todayPayoutsPaid,
+          COALESCE(SUM(a.foreman_commission), 0) as totalCommissionEarned,
+          COALESCE(SUM(CASE WHEN DATE(a.auction_date) = ? THEN a.foreman_commission ELSE 0 END), 0) as todayCommissionEarned
         FROM auctions a
         LEFT JOIN chit_groups g ON a.group_id = g.id
-      `, [todayIST]),
+      `, [todayIST, todayIST, todayIST, todayIST]),
       pool.query(`
         SELECT COALESCE(SUM(advance_amount), 0) as totalPendingAdvances
         FROM admin_member_advances
@@ -374,6 +381,15 @@ export async function getDashboardOverview(req, res, next) {
       `, aucListParams),
       pool.query('SELECT id, group_name, group_code, frequency, chit_type FROM chit_groups ORDER BY group_name ASC'),
       pool.query("SELECT id, full_name, username FROM users WHERE role = 'COLLECTION_AGENT' AND is_active = 1 AND (assigned_business = 'CHITFUND' OR (assigned_business = 'ALL' AND role IN ('SUPER_ADMIN', 'ADMIN')) OR (assigned_business IS NULL AND id NOT IN (SELECT user_id FROM interest_user_profiles))) AND (assigned_business != 'INTEREST' OR assigned_business IS NULL) ORDER BY full_name ASC"),
+      pool.query("SELECT COALESCE(SUM(amount), 0) as totalCollectedAllTime FROM collections WHERE verification_status != 'CANCELLED'"),
+      pool.query(`
+        SELECT a.id, a.group_id, a.period_number, a.draw_number, a.auction_type,
+               a.net_payable_amount, a.foreman_commission, a.total_dividend,
+               a.double_chit_reserve, a.opening_carry, a.available_pool_amount,
+               g.total_pool_amount
+        FROM auctions a
+        JOIN chit_groups g ON g.id = a.group_id
+      `),
     ]);
 
     const groupCounts = groupCountRows[0] || { totalGroups: 0, dailyChitGroups: 0, auctionChitGroups: 0, doubleChitGroups: 0, dailyRoutes: 0, monthlyRoutes: 0 };
@@ -403,6 +419,21 @@ export async function getDashboardOverview(req, res, next) {
         totalPendingAdvances += (exp - paid);
       }
     }
+
+    const totalCollectedAllTime = parseFloat(allTimeCollRow?.totalCollectedAllTime || 0);
+    const totalAuctionCommitted = parseFloat(auctionStats.totalPrizeMoneyDisbursed || 0);
+    const liveAmountInHand = Math.round((totalCollectedAllTime - totalAuctionCommitted) * 100) / 100;
+
+    const aucByGroup = new Map();
+    for (const a of allAuctionsForReserve || []) {
+      if (!aucByGroup.has(a.group_id)) aucByGroup.set(a.group_id, []);
+      aucByGroup.get(a.group_id).push(a);
+    }
+    let totalCarryBalance = 0;
+    for (const gAucs of aucByGroup.values()) {
+      totalCarryBalance += computeGroupReserveSummary(gAucs, gAucs[0]?.total_pool_amount || 0).currentCarryBalance;
+    }
+    totalCarryBalance = Math.round(totalCarryBalance * 100) / 100;
 
     res.status(200).json({
       success: true,
@@ -456,6 +487,13 @@ export async function getDashboardOverview(req, res, next) {
         totalPendingAdvances: totalPendingAdvances || 0,
         totalDividendsGenerated: auctionStats.totalDividendsGenerated,
         totalPrizeMoneyDisbursed: auctionStats.totalPrizeMoneyDisbursed,
+        totalCollectedAllTime,
+        liveAmountInHand,
+        totalCarryBalance,
+        todayPayoutsPaid: parseFloat(auctionStats.todayPayoutsPaid || 0),
+        todayCommissionEarned: parseFloat(auctionStats.todayCommissionEarned || 0),
+        totalPayoutsPaid: parseFloat(auctionStats.totalPayoutsPaid || 0),
+        totalCommissionEarned: parseFloat(auctionStats.totalCommissionEarned || 0),
         recentCollections,
         groupsList,
         agentsSummary,
@@ -507,6 +545,13 @@ export async function getReportsAnalytics(req, res, next) {
     if (groupId && groupId !== 'ALL') {
       aucWhere += " AND a.group_id = ?";
       aucParams.push(groupId);
+    }
+    if (period === 'TODAY') {
+      aucWhere += " AND DATE(a.auction_date) = ?";
+      aucParams.push(reportTodayIST);
+    } else if (period === 'MONTH') {
+      aucWhere += " AND MONTH(a.auction_date) = ? AND YEAR(a.auction_date) = ?";
+      aucParams.push(reportMonthIST, reportYearIST);
     }
 
     let memWhere = "gm.status = 'ACTIVE' AND g.status = 'ACTIVE' AND m.is_active = 1";
@@ -758,6 +803,9 @@ export async function getReportsAnalytics(req, res, next) {
     const totalForemanCommission = auctions.reduce((s, a) => s + parseFloat(a.foreman_commission || 0), 0);
     const totalDividendsDistributed = auctions.reduce((s, a) => s + parseFloat(a.total_dividend || 0), 0);
     const totalPrizeDisbursed = auctions.reduce((s, a) => s + parseFloat(a.net_payable_amount || 0), 0);
+    const paidPayouts = auctions
+      .filter((a) => a.payout_status === 'DISBURSED' || a.payout_status === 'PAID')
+      .reduce((s, a) => s + parseFloat(a.net_payable_amount || 0), 0);
 
     const memberSummaries = memberSummariesRaw.map((row) => {
       const paid = parseFloat(row.total_paid_in_chit || 0);
@@ -804,6 +852,7 @@ export async function getReportsAnalytics(req, res, next) {
           totalForemanCommission,
           totalDividendsDistributed,
           totalPrizeDisbursed,
+          paidPayouts,
           collectionEfficiency,
           totalReceiptsCount: collections.length,
         },
@@ -2198,6 +2247,104 @@ export async function settleAdminAdvance(req, res, next) {
     return res.status(200).json({
       success: true,
       message: `Amount of ₹${recAmount.toLocaleString('en-IN')} successfully recorded and settled for ${memberInfo.member_name}.`,
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function getCompanySettings(req, res, next) {
+  try {
+    await ensureSettingsTable();
+    const [rows] = await pool.query('SELECT * FROM company_settings WHERE id = 1 LIMIT 1');
+    const row = rows[0] || {};
+    res.status(200).json({
+      success: true,
+      data: {
+        companyName: row.company_name || 'ChitFund Pro Enterprise',
+        branchOffice: row.branch_office || 'Main Bazar Branch',
+        contactPhone: row.contact_phone || '',
+        supportEmail: row.support_email || '',
+        registrationNumber: row.registration_number || '',
+        defaultForemanCommission: String(row.default_foreman_commission ?? '5.0'),
+        defaultMaxBidDiscount: String(row.default_max_bid_discount ?? '35.0'),
+        defaultDailyDuration: String(row.default_daily_duration ?? '50'),
+        defaultMonthlyDuration: String(row.default_monthly_duration ?? '20'),
+      },
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function updateCompanySettings(req, res, next) {
+  try {
+    await ensureSettingsTable();
+    const body = req.body || {};
+    const companyName = String(body.companyName || '').trim();
+    if (!companyName) {
+      return res.status(400).json({ success: false, message: 'Company name is required.' });
+    }
+    const payload = {
+      company_name: companyName.slice(0, 255),
+      branch_office: String(body.branchOffice || '').trim().slice(0, 255),
+      contact_phone: String(body.contactPhone || '').trim().slice(0, 60),
+      support_email: String(body.supportEmail || '').trim().slice(0, 160),
+      registration_number: String(body.registrationNumber || '').trim().slice(0, 120),
+      default_foreman_commission: String(body.defaultForemanCommission ?? '5.0').trim().slice(0, 20),
+      default_max_bid_discount: String(body.defaultMaxBidDiscount ?? '35.0').trim().slice(0, 20),
+      default_daily_duration: String(body.defaultDailyDuration ?? '50').trim().slice(0, 20),
+      default_monthly_duration: String(body.defaultMonthlyDuration ?? '20').trim().slice(0, 20),
+    };
+
+    await pool.query(
+      `INSERT INTO company_settings
+         (id, company_name, branch_office, contact_phone, support_email, registration_number, default_foreman_commission, default_max_bid_discount, default_daily_duration, default_monthly_duration)
+       VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       ON DUPLICATE KEY UPDATE
+         company_name = VALUES(company_name),
+         branch_office = VALUES(branch_office),
+         contact_phone = VALUES(contact_phone),
+         support_email = VALUES(support_email),
+         registration_number = VALUES(registration_number),
+         default_foreman_commission = VALUES(default_foreman_commission),
+         default_max_bid_discount = VALUES(default_max_bid_discount),
+         default_daily_duration = VALUES(default_daily_duration),
+         default_monthly_duration = VALUES(default_monthly_duration)`,
+      [
+        payload.company_name,
+        payload.branch_office,
+        payload.contact_phone,
+        payload.support_email,
+        payload.registration_number,
+        payload.default_foreman_commission,
+        payload.default_max_bid_discount,
+        payload.default_daily_duration,
+        payload.default_monthly_duration,
+      ]
+    );
+
+    await recordAuditLog({
+      userId: req.user?.id || 1,
+      action: 'UPDATE_COMPANY_SETTINGS',
+      resource: 'SETTINGS',
+      details: { companyName: payload.company_name, branchOffice: payload.branch_office },
+    });
+
+    res.status(200).json({
+      success: true,
+      message: 'Settings saved successfully.',
+      data: {
+        companyName: payload.company_name,
+        branchOffice: payload.branch_office,
+        contactPhone: payload.contact_phone,
+        supportEmail: payload.support_email,
+        registrationNumber: payload.registration_number,
+        defaultForemanCommission: payload.default_foreman_commission,
+        defaultMaxBidDiscount: payload.default_max_bid_discount,
+        defaultDailyDuration: payload.default_daily_duration,
+        defaultMonthlyDuration: payload.default_monthly_duration,
+      },
     });
   } catch (error) {
     next(error);

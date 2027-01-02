@@ -14,6 +14,7 @@ import {
 import api from '../../api/client';
 import { useRealtimeSync } from '../../context/RealtimeContext';
 import { formatCurrency, formatDate } from '../../utils/interestUtils';
+import { getServerYMD, toYMD } from '../../utils/dateUtils';
 import ExportCsvModal from '../../components/ExportCsvModal';
 import Pagination, { usePagination } from '../../components/Pagination';
 
@@ -21,6 +22,7 @@ export default function FinLendReportsPage() {
 
   const [activeReport, setActiveReport] = useState('COLLECTIONS'); // 'COLLECTIONS' | 'PENDING' | 'SUMMARY'
   const [dateRange, setDateRange] = useState('THIS_MONTH'); // 'TODAY' | 'THIS_WEEK' | 'THIS_MONTH' | 'ALL'
+  const [modeFilter, setModeFilter] = useState('ALL'); // 'ALL' | 'CASH' | 'UPI'
   const [searchQuery, setSearchQuery] = useState('');
   const [isExportModalOpen, setIsExportModalOpen] = useState(false);
 
@@ -61,24 +63,28 @@ export default function FinLendReportsPage() {
     loadReportData(true);
   });
 
-  // Filter collections by dateRange & search
+  // Filter collections by dateRange, payment mode & search (IST-safe)
   const filteredCollections = useMemo(() => {
-    const now = new Date();
-    const todayStr = now.toISOString().slice(0, 10);
+    const todayStr = getServerYMD();
+    const thisMonthStr = todayStr.slice(0, 7);
+    const todayMs = new Date(`${todayStr}T00:00:00+05:30`).getTime();
 
     return collectionsData.filter((c) => {
-      const cDate = (c.collection_date || '').slice(0, 10);
+      const cDate = toYMD(c.collection_date || c.created_at);
 
       // Date Range Filter
       if (dateRange === 'TODAY' && cDate !== todayStr) return false;
       if (dateRange === 'THIS_WEEK') {
-        const d = new Date(cDate);
-        const diffDays = Math.floor((now - d) / (1000 * 60 * 60 * 24));
-        if (diffDays > 7 || diffDays < 0) return false;
+        const dMs = new Date(`${cDate}T00:00:00+05:30`).getTime();
+        const diffDays = Math.floor((todayMs - dMs) / (1000 * 60 * 60 * 24));
+        if (isNaN(diffDays) || diffDays > 7 || diffDays < 0) return false;
       }
       if (dateRange === 'THIS_MONTH') {
-        const thisMonthStr = now.toISOString().slice(0, 7);
         if (!cDate.startsWith(thisMonthStr)) return false;
+      }
+
+      if (modeFilter !== 'ALL' && String(c.payment_method || '').trim().toUpperCase() !== modeFilter) {
+        return false;
       }
 
       // Search Query
@@ -93,9 +99,9 @@ export default function FinLendReportsPage() {
       }
       return true;
     });
-  }, [collectionsData, dateRange, searchQuery]);
+  }, [collectionsData, dateRange, modeFilter, searchQuery]);
 
-  const reportColsPg = usePagination(filteredCollections, 15);
+  const reportColsPg = usePagination(filteredCollections, 15, `${dateRange}|${modeFilter}|${searchQuery}`);
 
   // Aggregate Metrics
   const totalCollectionsAmount = useMemo(() => {
@@ -263,6 +269,17 @@ export default function FinLendReportsPage() {
         >
           All Time
         </button>
+
+        <select
+          aria-label="Filter FinLend reports by payment mode"
+          value={modeFilter}
+          onChange={(e) => setModeFilter(e.target.value)}
+          className="px-3 py-1.5 rounded-xl text-xs font-bold bg-white dark:bg-[#0c1220] text-slate-700 dark:text-slate-200 border border-slate-200/80 dark:border-white/10 shrink-0"
+        >
+          <option value="ALL">All Payment Modes</option>
+          <option value="CASH">Cash</option>
+          <option value="UPI">UPI</option>
+        </select>
       </div>
 
       {/* Search Input */}

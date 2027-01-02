@@ -56,7 +56,7 @@ export default function CollectionEditRequestsPage() {
     });
   }, [requests, filterStatus, searchTerm]);
 
-  const editReqsPg = usePagination(filteredRequests, 10);
+  const editReqsPg = usePagination(filteredRequests, 10, `${filterStatus}|${searchTerm}`);
 
   const submitAction = async (e) => {
     e.preventDefault();

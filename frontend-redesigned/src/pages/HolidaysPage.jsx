@@ -213,11 +213,6 @@ export default function HolidaysPage() {
       {/* Concise Top Summary Cards */}
       <div className="cards">
         <div className="card">
-          <span className="card-scope">Policy</span>
-          <small>Weekly Off</small>
-          <div className="metric" style={{ fontSize: 20 }}>Every Tuesday</div>
-        </div>
-        <div className="card">
           <span className="card-scope today">Today</span>
           <small>Today&apos;s Status</small>
           <div className="metric" style={{ fontSize: 20, color: todayStatus?.isHoliday ? '#2463c7' : '#16845b' }}>
@@ -241,7 +236,7 @@ export default function HolidaysPage() {
         <div className="panelhead">
           <div>
             <h3>Holidays &amp; Agent Calendar</h3>
-            <div className="muted">See company holidays, weekly Tuesday offs, and which agents are off by date</div>
+            <div className="muted">See declared company holidays and which agents are off by date</div>
           </div>
           <div className="actions">
             <button
@@ -287,7 +282,7 @@ export default function HolidaysPage() {
             <label>Calendar View</label>
             <select aria-label="Calendar View" value={calendarScope} onChange={(e) => setCalendarScope(e.target.value)}>
               <option value="ALL">Holidays + Agent Leaves</option>
-              <option value="HOLIDAYS">Holidays &amp; Tuesday Off Only</option>
+              <option value="HOLIDAYS">Company Holidays Only</option>
               <option value="LEAVES">Agent Leaves Only</option>
             </select>
           </div>
@@ -386,7 +381,7 @@ export default function HolidaysPage() {
               >
                 <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
                   <span style={{ width: 7, height: 7, borderRadius: '50%', background: '#2463c7' }} />
-                  Holiday / Tue Off
+                  Company Holiday
                 </span>
                 <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
                   <span style={{ width: 7, height: 7, borderRadius: '50%', background: '#172033' }} />
@@ -420,12 +415,10 @@ export default function HolidaysPage() {
             {days.map((date, idx) => {
               if (!date) return <div key={`b-${idx}`} className="h-16 sm:h-[74px]" />;
 
-              const [y, mStr, dStr] = date.split('-').map(Number);
-              const isTuesday = new Date(y, mStr - 1, dStr).getDay() === 2;
               const declaredHoliday = holidays.find((h) => String(h.holiday_date).slice(0, 10) === date);
               const dayLeaves = scopedLeaves.filter((l) => String(l.leave_date).slice(0, 10) === date);
 
-              const showHoliday = calendarScope !== 'LEAVES' && (isTuesday || Boolean(declaredHoliday));
+              const showHoliday = calendarScope !== 'LEAVES' && Boolean(declaredHoliday);
               const showLeave = calendarScope !== 'HOLIDAYS' && dayLeaves.length > 0;
 
               const isToday = date === todayYmd;
@@ -471,26 +464,6 @@ export default function HolidaysPage() {
                       : dayLeaves.length === 1
                       ? `${firstAgentName} Off`
                       : `${dayLeaves.length} Off`}
-                  </span>
-                );
-              } else if (showHoliday && isTuesday) {
-                bgStyle = isSelected ? '#eef4ff' : '#f8fbff';
-                dotColor = '#2463c7';
-                badge = (
-                  <span
-                    style={{
-                      display: 'block',
-                      width: '100%',
-                      textAlign: 'center',
-                      padding: '2px 4px',
-                      borderRadius: 6,
-                      background: '#edf3ff',
-                      color: '#2463c7',
-                      fontSize: 10,
-                      fontWeight: 700,
-                    }}
-                  >
-                    Tue Off
                   </span>
                 );
               } else if (showHoliday && declaredHoliday) {
@@ -561,7 +534,6 @@ export default function HolidaysPage() {
                   }}
                   title={
                     [
-                      isTuesday ? 'Tuesday Weekly Off' : null,
                       declaredHoliday ? `Holiday: ${declaredHoliday.title}` : null,
                       ...dayLeaves.map((l) => `${l.agent_name || 'Agent'}: ${l.status}`),
                     ]
@@ -619,14 +591,12 @@ export default function HolidaysPage() {
           {selectedDate && (
             <div style={{ marginBottom: 12 }}>
               {(() => {
-                const [yy, mm, dd] = selectedDate.split('-').map(Number);
-                const isTue = new Date(yy, mm - 1, dd).getDay() === 2;
                 const hol = holidays.find((h) => String(h.holiday_date).slice(0, 10) === selectedDate);
-                if (!isTue && !hol) return null;
+                if (!hol) return null;
                 return (
                   <div className="note" style={{ margin: 0, background: '#edf3ff', borderColor: '#cfe0fb', color: '#2463c7' }}>
-                    <b>{hol ? hol.title : 'Tuesday Weekly Off'}</b>
-                    {hol?.description ? ` · ${hol.description}` : ' · Weekly business off'}
+                    <b>{hol.title}</b>
+                    {hol.description ? ` · ${hol.description}` : ' · Declared holiday'}
                   </div>
                 );
               })()}

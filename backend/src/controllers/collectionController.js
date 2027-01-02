@@ -23,10 +23,11 @@ const collectionSchema = z.object({
 
 export async function listCollections(req, res, next) {
   try {
-    const { date, groupId, agentId, paymentMethod } = req.query;
+    const { date, groupId, agentId, paymentMethod, search } = req.query;
     let query = `
       SELECT 
-        c.id, c.receipt_number, c.amount, c.normal_amount, c.advance_amount, c.payment_method, c.payment_reference,
+        c.id, c.group_id, c.member_id, c.agent_id,
+        c.receipt_number, c.amount, c.normal_amount, c.advance_amount, c.payment_method, c.payment_reference,
         c.collection_date, c.collection_time, c.verification_status, c.notes, c.created_at,
         g.group_name, g.group_code, g.frequency,
         m.full_name as member_name, m.phone as member_phone, m.member_code,
@@ -37,28 +38,36 @@ export async function listCollections(req, res, next) {
       LEFT JOIN users u ON c.agent_id = u.id
     `;
     const params = [];
-    const conditions = [];
+    const conditions = [`c.verification_status != 'CANCELLED'`];
 
     // If logged in as agent, restrict to agent's own collections
     if (req.user.role === 'COLLECTION_AGENT') {
       conditions.push('c.agent_id = ?');
       params.push(req.user.id);
-    } else if (agentId) {
+    } else if (agentId && String(agentId).toUpperCase() !== 'ALL') {
       conditions.push('c.agent_id = ?');
       params.push(agentId);
     }
 
-    if (date) {
-      conditions.push('c.collection_date = ?');
-      params.push(date);
+    const cleanDate = date ? String(date).trim().slice(0, 10) : '';
+    if (/^\d{4}-\d{2}-\d{2}$/.test(cleanDate)) {
+      conditions.push('DATE(c.collection_date) = ?');
+      params.push(cleanDate);
     }
-    if (groupId) {
+    if (groupId && String(groupId).toUpperCase() !== 'ALL') {
       conditions.push('c.group_id = ?');
       params.push(groupId);
     }
-    if (paymentMethod) {
+    const normalizedMode = paymentMethod ? String(paymentMethod).trim().toUpperCase() : '';
+    if (normalizedMode === 'CASH' || normalizedMode === 'UPI') {
       conditions.push('c.payment_method = ?');
-      params.push(paymentMethod.toUpperCase());
+      params.push(normalizedMode);
+    }
+    const cleanSearch = search ? String(search).trim() : '';
+    if (cleanSearch) {
+      const like = `%${cleanSearch}%`;
+      conditions.push('(m.full_name LIKE ? OR g.group_name LIKE ? OR c.receipt_number LIKE ? OR c.notes LIKE ?)');
+      params.push(like, like, like, like);
     }
 
     if (conditions.length > 0) {

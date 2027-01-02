@@ -97,6 +97,47 @@ export async function ensureHolidaysTable() {
   }
 }
 
+export async function ensureSettingsTable() {
+  try {
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS company_settings (
+        id INT PRIMARY KEY,
+        company_name VARCHAR(255) NOT NULL DEFAULT 'ChitFund Pro Enterprise',
+        branch_office VARCHAR(255) DEFAULT 'Main Bazar Branch',
+        contact_phone VARCHAR(60) DEFAULT '',
+        support_email VARCHAR(160) DEFAULT '',
+        registration_number VARCHAR(120) DEFAULT '',
+        default_foreman_commission VARCHAR(20) DEFAULT '5.0',
+        default_max_bid_discount VARCHAR(20) DEFAULT '35.0',
+        default_daily_duration VARCHAR(20) DEFAULT '50',
+        default_monthly_duration VARCHAR(20) DEFAULT '20',
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    `);
+    await pool.query(`
+      INSERT IGNORE INTO company_settings (id, company_name, branch_office)
+      VALUES (1, 'ChitFund Pro Enterprise', 'Main Bazar Branch')
+    `);
+  } catch (err) {
+    logger.warn('Non-fatal: ensureSettingsTable check skipped', { message: err.message });
+  }
+}
+
+export async function ensureAuctionCarryColumns() {
+  try {
+    const [cols] = await pool.query('SHOW COLUMNS FROM auctions');
+    const existing = new Set(cols.map((c) => c.Field));
+    if (!existing.has('opening_carry')) {
+      await pool.query('ALTER TABLE auctions ADD COLUMN opening_carry DECIMAL(15,2) NOT NULL DEFAULT 0.00 AFTER bid_discount');
+    }
+    if (!existing.has('available_pool_amount')) {
+      await pool.query('ALTER TABLE auctions ADD COLUMN available_pool_amount DECIMAL(15,2) NULL AFTER opening_carry');
+    }
+  } catch (err) {
+    logger.warn('Non-fatal: ensureAuctionCarryColumns check skipped', { message: err.message });
+  }
+}
+
 export async function testConnection() {
   try {
     const connection = await pool.getConnection();
@@ -110,6 +151,8 @@ export async function testConnection() {
     // Auto-seed required default entities if database was wiped
     await ensureDefaultSchemes();
     await ensureHolidaysTable();
+    await ensureSettingsTable();
+    await ensureAuctionCarryColumns();
 
     // Warm 4 pooled TLS connections in background so first dashboard load avoids cold TLS handshakes
     Promise.allSettled(

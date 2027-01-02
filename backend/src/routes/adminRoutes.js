@@ -11,6 +11,8 @@ import {
   getPendingDuesAndAdvances,
   recordAdminAdvance,
   settleAdminAdvance,
+  getCompanySettings,
+  updateCompanySettings,
 } from '../controllers/adminController.js';
 import { listGroups, createGroup, updateGroup, getGroupDetails, completeGroup, toggleGroupStatus, deleteGroup } from '../controllers/groupController.js';
 import { listMembers, createMember, updateMember, enrollMemberInGroup, getMemberPassbook } from '../controllers/memberController.js';
@@ -134,5 +136,8 @@ router.get('/leaves', listLeaves);
 router.post('/leaves', createLeave);
 router.get('/leaves/coverage-history', listCoverageHistory);
 router.put('/leaves/:id/review', reviewLeave);
+
+router.get('/settings', getCompanySettings);
+router.put('/settings', updateCompanySettings);
 
 export default router;

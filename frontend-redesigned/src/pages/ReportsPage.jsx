@@ -20,14 +20,15 @@ export default function ReportsPage() {
   const loadReports = async () => {
     setError('');
     try {
-      const [repRes, grpRes, aucRes] = await Promise.all([
+      const [repRes, grpRes] = await Promise.all([
         api.get('/admin/reports', { params: { period, groupId } }),
         api.get('/admin/groups'),
-        api.get('/admin/auctions'),
       ]);
-      if (repRes.data?.success) setReports(repRes.data.data);
+      if (repRes.data?.success) {
+        setReports(repRes.data.data);
+        setAuctions(Array.isArray(repRes.data.data?.auctions) ? repRes.data.data.auctions : []);
+      }
       if (grpRes.data?.success) setGroups(grpRes.data.data || []);
-      if (aucRes.data?.success) setAuctions(aucRes.data.data || []);
     } catch (err) {
       setError(getFriendlyErrorMessage(err, 'Failed to load financial reports.'));
     } finally {
@@ -45,24 +46,39 @@ export default function ReportsPage() {
 
   const summary = reports?.summary || {};
   const collections = reports?.collections || [];
+  const reportAuctions = Array.isArray(reports?.auctions) ? reports.auctions : auctions;
   const totalCollected = Number(summary.totalCollected || 0);
-  const totalPayouts = auctions
-    .filter((a) => groupId === 'ALL' || String(a.group_id) === String(groupId))
-    .reduce((s, a) => s + Number(a.net_payable_amount || 0), 0);
-  const paidPayouts = auctions
-    .filter((a) => (groupId === 'ALL' || String(a.group_id) === String(groupId)) && a.payout_status === 'PAID')
-    .reduce((s, a) => s + Number(a.net_payable_amount || 0), 0);
-  const totalCommission = auctions
-    .filter((a) => groupId === 'ALL' || String(a.group_id) === String(groupId))
-    .reduce((s, a) => s + Number(a.foreman_commission || 0), 0);
+  const totalPayouts = Number(
+    summary.totalPrizeDisbursed ??
+      reportAuctions
+        .filter((a) => groupId === 'ALL' || String(a.group_id) === String(groupId))
+        .reduce((s, a) => s + Number(a.net_payable_amount || 0), 0)
+  );
+  const paidPayouts = Number(
+    summary.paidPayouts ??
+      reportAuctions
+        .filter(
+          (a) =>
+            (groupId === 'ALL' || String(a.group_id) === String(groupId)) &&
+            (a.payout_status === 'DISBURSED' || a.payout_status === 'PAID')
+        )
+        .reduce((s, a) => s + Number(a.net_payable_amount || 0), 0)
+  );
+  const totalCommission = Number(
+    summary.totalForemanCommission ??
+      reportAuctions
+        .filter((a) => groupId === 'ALL' || String(a.group_id) === String(groupId))
+        .reduce((s, a) => s + Number(a.foreman_commission || 0), 0)
+  );
 
   const chitRows = useMemo(() => {
     const q = search.trim().toLowerCase();
     return groups
+      .filter((g) => groupId === 'ALL' || String(g.id) === String(groupId))
       .map((g) => {
         const cols = collections.filter((c) => Number(c.group_id) === Number(g.id));
         const gCollected = cols.reduce((s, c) => s + Number(c.amount || 0), 0);
-        const gPayouts = auctions
+        const gPayouts = reportAuctions
           .filter((a) => Number(a.group_id) === Number(g.id))
           .reduce((s, a) => s + Number(a.net_payable_amount || 0), 0);
         return {
@@ -79,7 +95,7 @@ export default function ReportsPage() {
           String(ch.status || '').toLowerCase().includes(q)
         );
       });
-  }, [groups, collections, auctions, search]);
+  }, [groups, collections, reportAuctions, groupId, search]);
 
   const chitRowsPg = usePagination(chitRows, 10, `${search}|${period}|${groupId}`);
 

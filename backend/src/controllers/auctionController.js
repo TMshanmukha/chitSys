@@ -5,6 +5,7 @@ import { recordAuditLog } from '../services/authService.js';
 import { createNotification } from './notificationController.js';
 import { getTodayIST } from '../utils/dateUtils.js';
 import { broadcastSync } from '../services/realtimeService.js';
+import { computeGroupReserveSummary } from '../utils/auctionReserve.js';
 
 const draw2Schema = z.object({
   winning_member_id: z
@@ -70,7 +71,8 @@ export async function listAuctions(req, res, next) {
       SELECT 
         a.id, a.group_id, a.period_number, a.draw_number, a.auction_type,
         a.winning_member_id, a.winning_ticket_number,
-        a.bid_discount, a.foreman_commission, a.total_dividend, a.double_chit_reserve, a.dividend_per_member,
+        a.bid_discount, a.opening_carry, a.available_pool_amount,
+        a.foreman_commission, a.total_dividend, a.double_chit_reserve, a.dividend_per_member,
         a.net_payable_amount, a.next_installment_payable, a.auction_date,
         a.payout_status, a.payout_reference, a.notes, a.created_at,
         g.group_name, g.group_code, g.chit_type, g.frequency, g.route_category, g.total_pool_amount, g.installment_amount,
@@ -100,6 +102,41 @@ export async function listAuctions(req, res, next) {
     query += ' ORDER BY a.auction_date DESC, a.period_number DESC, a.draw_number DESC LIMIT 100';
 
     const [rows] = await pool.query(query, params);
+
+    if (rows.length > 0) {
+      const gIds = [...new Set(rows.map((r) => r.group_id))];
+      const [allGroupAuctions] = await pool.query(
+        `SELECT a.id, a.group_id, a.period_number, a.draw_number, a.auction_type,
+                a.net_payable_amount, a.foreman_commission, a.total_dividend,
+                a.double_chit_reserve, a.opening_carry, a.available_pool_amount,
+                g.total_pool_amount
+         FROM auctions a
+         JOIN chit_groups g ON g.id = a.group_id
+         WHERE a.group_id IN (?)`,
+        [gIds]
+      );
+      const byGroup = new Map();
+      for (const a of allGroupAuctions) {
+        if (!byGroup.has(a.group_id)) byGroup.set(a.group_id, []);
+        byGroup.get(a.group_id).push(a);
+      }
+      const metaByAuctionId = new Map();
+      for (const [, gAucs] of byGroup.entries()) {
+        const poolAmt = gAucs[0]?.total_pool_amount || 0;
+        const summary = computeGroupReserveSummary(gAucs, poolAmt);
+        for (const [aid, meta] of summary.auctionMetaMap.entries()) {
+          metaByAuctionId.set(aid, meta);
+        }
+      }
+      for (const row of rows) {
+        const meta = metaByAuctionId.get(Number(row.id));
+        if (meta) {
+          row.opening_carry = meta.opening_carry;
+          row.effective_pool_amount = meta.effective_pool_amount;
+          row.effective_carry_forward = meta.effective_carry_forward;
+        }
+      }
+    }
 
     res.status(200).json({
       success: true,
@@ -281,12 +318,14 @@ export async function conductAuction(req, res, next) {
     const groupPoolAmount = parseFloat(group.total_pool_amount);
 
     let effectivePoolAmount = groupPoolAmount;
-    // Fetch accumulated saved reserve for this scheme
-    const [reserveRows] = await pool.execute(
-      'SELECT COALESCE(SUM(double_chit_reserve), 0) as totalReserve FROM auctions WHERE group_id = ?',
+    // Fetch accurate accumulated carry-forward balance for this scheme
+    const [existingGroupAucs] = await pool.execute(
+      `SELECT id, period_number, draw_number, auction_type, net_payable_amount,
+              foreman_commission, total_dividend, double_chit_reserve, opening_carry, available_pool_amount
+       FROM auctions WHERE group_id = ?`,
       [validated.group_id]
     );
-    const accumulatedReserve = parseFloat(reserveRows[0]?.totalReserve || 0);
+    const accumulatedReserve = computeGroupReserveSummary(existingGroupAucs, groupPoolAmount).currentCarryBalance;
 
     if (validated.custom_pool_amount && parseFloat(validated.custom_pool_amount) > 0) {
       effectivePoolAmount = parseFloat(validated.custom_pool_amount);
@@ -299,6 +338,9 @@ export async function conductAuction(req, res, next) {
     } else if (isDoubleChit && validated.pool_source === 'SAVED_RESERVE' && validated.custom_pool_amount && parseFloat(validated.custom_pool_amount) > 0) {
       effectivePoolAmount = parseFloat(validated.custom_pool_amount);
     }
+    const openingCarryUsed = (validated.pool_source === 'SAVED_RESERVE' || validated.draw_number === 2)
+      ? effectivePoolAmount
+      : Math.max(0, Math.round((effectivePoolAmount - groupPoolAmount) * 100) / 100);
 
     // Track whether collections covered the pool; never block auction recording when uncollected
     let actualCollected = 0;
@@ -393,19 +435,33 @@ export async function conductAuction(req, res, next) {
       }
     } else {
       // AUCTION CHIT:
-      // Single auction round per period (no Draw #1 / Draw #2 choice)
-      // Dividend per member comes directly from the bid discount (or Admin override)!
-      finalDrawNumber = 1;
+      // Single auction round per period unless Draw #2 / Pole 2 was enabled
+      finalDrawNumber = validated.draw_number || 1;
       finalAuctionType = 'AUCTION';
-      doubleChitReserve = 0.00;
-      totalDividend = validated.custom_total_dividend !== null && validated.custom_total_dividend !== undefined
-        ? parseFloat(validated.custom_total_dividend)
-        : bidDiscount;
-      dividendPerMember = validated.custom_dividend_per_member !== null && validated.custom_dividend_per_member !== undefined
-        ? parseFloat(validated.custom_dividend_per_member)
-        : (totalMembers > 0 ? parseFloat((totalDividend / totalMembers).toFixed(2)) : 0.00);
+      const noDistributionRequested =
+        validated.custom_total_dividend !== null &&
+        validated.custom_total_dividend !== undefined &&
+        parseFloat(validated.custom_total_dividend) <= 0;
+
+      if (noDistributionRequested) {
+        totalDividend = 0.00;
+        dividendPerMember = 0.00;
+        doubleChitReserve = validated.custom_double_chit_reserve !== null && validated.custom_double_chit_reserve !== undefined
+          ? parseFloat(validated.custom_double_chit_reserve)
+          : bidDiscount;
+      } else {
+        totalDividend = validated.custom_total_dividend !== null && validated.custom_total_dividend !== undefined
+          ? parseFloat(validated.custom_total_dividend)
+          : bidDiscount;
+        dividendPerMember = validated.custom_dividend_per_member !== null && validated.custom_dividend_per_member !== undefined
+          ? parseFloat(validated.custom_dividend_per_member)
+          : (totalMembers > 0 ? parseFloat((totalDividend / totalMembers).toFixed(2)) : 0.00);
+        doubleChitReserve = validated.custom_double_chit_reserve !== null && validated.custom_double_chit_reserve !== undefined && totalDividend <= 0
+          ? parseFloat(validated.custom_double_chit_reserve)
+          : 0.00;
+      }
       // CRITICAL BUSINESS RULE:
-      // Always the next installment due is the full chit installment amount (e.g. ₹500 only) unless overridden.
+      // Always the next installment due is the full chit installment amount unless overridden.
       // Dividend is credited to the respective member, but NOT subtracted from the installment due.
     }
 
@@ -454,9 +510,9 @@ export async function conductAuction(req, res, next) {
       const [insertResult] = await connection.execute(
         `INSERT INTO auctions 
           (group_id, period_number, draw_number, auction_type, winning_member_id, winning_ticket_number,
-           bid_discount, foreman_commission, total_dividend, double_chit_reserve, dividend_per_member,
+           bid_discount, opening_carry, available_pool_amount, foreman_commission, total_dividend, double_chit_reserve, dividend_per_member,
            net_payable_amount, next_installment_payable, auction_date, payout_status, conducted_by, notes)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'PENDING', ?, ?)`,
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'PENDING', ?, ?)`,
         [
           validated.group_id,
           validated.period_number,
@@ -465,6 +521,8 @@ export async function conductAuction(req, res, next) {
           validated.winning_member_id,
           validated.winning_ticket_number,
           validated.bid_discount,
+          openingCarryUsed,
+          effectivePoolAmount,
           foremanCommission,
           totalDividend,
           doubleChitReserve,
@@ -860,6 +918,25 @@ export async function getAuctionSummary(req, res, next) {
         COALESCE(SUM(CASE WHEN payout_status = 'PENDING' THEN net_payable_amount ELSE 0 END), 0) as pendingPayoutAmount
       FROM auctions
     `);
+
+    const [allAucs] = await pool.execute(`
+      SELECT a.id, a.group_id, a.period_number, a.draw_number, a.auction_type,
+             a.net_payable_amount, a.foreman_commission, a.total_dividend,
+             a.double_chit_reserve, a.opening_carry, a.available_pool_amount,
+             g.total_pool_amount
+      FROM auctions a
+      JOIN chit_groups g ON g.id = a.group_id
+    `);
+    const byGroup = new Map();
+    for (const a of allAucs) {
+      if (!byGroup.has(a.group_id)) byGroup.set(a.group_id, []);
+      byGroup.get(a.group_id).push(a);
+    }
+    let trueReserveTotal = 0;
+    for (const gAucs of byGroup.values()) {
+      trueReserveTotal += computeGroupReserveSummary(gAucs, gAucs[0]?.total_pool_amount || 0).currentCarryBalance;
+    }
+    stats.totalDoubleChitReserve = Math.round(trueReserveTotal * 100) / 100;
 
     res.status(200).json({
       success: true,

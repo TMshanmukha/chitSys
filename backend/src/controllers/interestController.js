@@ -1313,9 +1313,10 @@ export async function getCollectionReport(req, res) {
       query += ' AND c.collection_date <= ?';
       params.push(to_date);
     }
-    if (payment_method && payment_method !== 'ALL') {
-      query += ' AND c.payment_method = ?';
-      params.push(payment_method);
+    const cleanMethod = payment_method ? String(payment_method).trim().toUpperCase() : '';
+    if (cleanMethod && cleanMethod !== 'ALL') {
+      query += ' AND UPPER(TRIM(c.payment_method)) = ?';
+      params.push(cleanMethod);
     }
     if (String(req.interestUser?.role || '').toUpperCase() === 'AGENT') {
       query += ' AND c.collected_by_user_id = ?';
@@ -1325,7 +1326,7 @@ export async function getCollectionReport(req, res) {
       params.push(agent_id);
     }
 
-    query += ' ORDER BY c.collection_date DESC, c.id DESC LIMIT 200';
+    query += ' ORDER BY c.collection_date DESC, c.id DESC LIMIT 300';
 
     const [collections] = await pool.query(query, params);
 
@@ -1360,6 +1361,7 @@ export async function getAgentSummary(req, res) {
   try {
     const agentId = req.user?.id;
     const todayStr = getTodayIST();
+    const { date, paymentMethod, search } = req.query || {};
 
     // Today's collections for this agent
     const [todayRows] = await pool.query(`
@@ -1372,7 +1374,29 @@ export async function getAgentSummary(req, res) {
       WHERE collected_by_user_id = ? AND collection_date = ? AND status = 'CONFIRMED'
     `, [agentId, todayStr]);
 
-    // Recent 50 collections by this agent
+    // Collections list for this agent with optional day-wise & Cash/UPI filtering
+    const colConds = ["c.collected_by_user_id = ?", "c.status = 'CONFIRMED'"];
+    const colParams = [agentId];
+
+    const cleanDate = date ? String(date).trim().slice(0, 10) : '';
+    if (/^\d{4}-\d{2}-\d{2}$/.test(cleanDate)) {
+      colConds.push('c.collection_date = ?');
+      colParams.push(cleanDate);
+    }
+
+    const cleanMode = paymentMethod ? String(paymentMethod).trim().toUpperCase() : '';
+    if (cleanMode === 'CASH' || cleanMode === 'UPI') {
+      colConds.push('UPPER(TRIM(c.payment_method)) = ?');
+      colParams.push(cleanMode);
+    }
+
+    const cleanSearch = search ? String(search).trim() : '';
+    if (cleanSearch) {
+      const like = `%${cleanSearch}%`;
+      colConds.push('(cust.full_name LIKE ? OR c.receipt_number LIKE ? OR l.loan_account_number LIKE ?)');
+      colParams.push(like, like, like);
+    }
+
     const [recentCollections] = await pool.query(`
       SELECT c.*, cust.full_name as customer_name, cust.phone as customer_phone,
              l.loan_account_number, COALESCE(s.scheme_name, 'Daily Micro-Finance (100 Days)') as scheme_name
@@ -1380,10 +1404,10 @@ export async function getAgentSummary(req, res) {
       JOIN interest_customers cust ON c.customer_id = cust.id
       JOIN interest_loans l ON c.loan_id = l.id
       LEFT JOIN interest_schemes s ON l.scheme_id = s.id
-      WHERE c.collected_by_user_id = ? AND c.status = 'CONFIRMED'
+      WHERE ${colConds.join(' AND ')}
       ORDER BY c.collection_date DESC, c.id DESC
-      LIMIT 50
-    `, [agentId]);
+      LIMIT 200
+    `, colParams);
 
     res.json({
       success: true,
